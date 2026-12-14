@@ -1271,6 +1271,96 @@ async function polKR(fresh){
   throw new Error('기준금리 자료를 받지 못했습니다'+(m0?' ('+m0.slice(0,60)+')':''));
 }
 
+/* ══════════ 2026-12-14 (§0-AW) — 한국 기준금리도 결정 당일에 (회장님이 고른 제안) ══════════
+   한국은행 통계(ECOS)는 금통위 결정 뒤 며칠 늦게 올라온다(2026-11-26 인상 당일 ECOS 최신은 11/23 · 100대 지표도 11/22).
+   그래서 결정 당일에는 [✎ 한국 직접 넣기]로 넣어야 했다. 이제 한국은행 홈페이지의 '한국은행 기준금리 추이' 표
+   (변경일자 · 기준금리 — 결정 당일에 바뀐다)를 읽는다. **인증키가 필요 없다** — ECOS 키가 없어도 한국 기준금리가 실제 값이 된다.
+     · 내 Worker v19 의 /bok → 없으면(옛 Worker 404) 그 페이지를 공용 프록시로 받아 직접 읽는다.
+     · 표의 가장 최근 줄 = 지금 금리 · 그 앞 줄과의 차이 = 마지막 결정(▲ +0.25%p · 3주 동안).
+     · ECOS 자료가 그 날짜 이상이면 ECOS 를 보여 주고(같은 값), 한국은행 발표가 더 새로우면 그것을. 직접 넣은 값보다 새로우면 그것도 내려놓는다.
+     · 금통위 결정일(BOK_DAYS) 한국 시각 오전 9시 50분 ~ 오후 6시에는 20분마다, 그 밖에는 3시간마다(받기 실패도 시각을 남겨 두드리지 않는다).
+     · 동결이면 표가 바뀌지 않는다 — 그날은 '…인상 이후 그대로'로 보인다(값은 맞다). */
+var BOK_URL='https://www.bok.or.kr/portal/singl/baseRate/list.do?menuNo=200765';
+/* 표 읽기 — 줄(<tr>)마다 칸 글을 꺼내 '2026' · '11월 26일' · '3.25' 를 찾는다. 연도가 앞 줄에만 있어도(rowspan) 이어 쓴다.
+   표 모양이 아니면 글 전체에서 '2026 11월 26일 3.25' 를 찾는다. Worker(worker.js)의 bokParse 와 같은 규칙 */
+function bokParse(html){
+  var s=String(html||''), rows=[], year='';
+  var clean=function(c){ return c.replace(/<[^>]+>/g,' ').replace(/&nbsp;|&#160;/gi,' ').replace(/\s+/g,' ').trim(); };
+  var trs=s.match(/<tr\b[\s\S]*?<\/tr>/gi)||[];
+  trs.forEach(function(tr){
+    var cells=(tr.match(/<t[dh]\b[^>]*>[\s\S]*?<\/t[dh]>/gi)||[]).map(clean);
+    if(!cells.length) return;
+    var y='', md=null, rate=null;
+    cells.forEach(function(c){
+      if(!y && /^(19|20)\d{2}(년)?$/.test(c)){ y=c.slice(0,4); return; }
+      var m=/(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(c) || /^(\d{1,2})[.\/](\d{1,2})\.?$/.exec(c);
+      if(!md && m){ md=[+m[1], +m[2]]; return; }
+      var v=/^(\d{1,2}(?:\.\d{1,3})?)\s*%?$/.exec(c);
+      if(v) rate=+v[1];
+    });
+    if(y) year=y;
+    if(!md || rate==null || !year) return;
+    if(md[0]<1 || md[0]>12 || md[1]<1 || md[1]>31 || rate<0 || rate>25) return;
+    rows.push({ date:year+'-'+String(md[0]).padStart(2,'0')+'-'+String(md[1]).padStart(2,'0'), rate:rate });
+  });
+  if(!rows.length){
+    var t=clean(s), re=/((?:19|20)\d{2})\s*년?\s+(\d{1,2})\s*월\s*(\d{1,2})\s*일\s+(\d{1,2}(?:\.\d{1,3})?)\s*%?/g, m2;
+    while((m2=re.exec(t))) rows.push({ date:m2[1]+'-'+m2[2].padStart(2,'0')+'-'+m2[3].padStart(2,'0'), rate:+m2[4] });
+  }
+  if(!rows.length) return null;
+  rows.sort(function(a,b){ return b.date.localeCompare(a.date); });
+  var top=rows[0], prev=null;
+  for(var i=1;i<rows.length;i++){ if(rows[i].date<top.date){ prev=rows[i]; break; } }
+  var chg=prev ? Math.round((top.rate-prev.rate)*100)/100 : null;
+  return { date:top.date, rate:top.rate, prev:prev?prev.rate:null, chg:chg, act:chg==null?'':(chg>0?'raise':chg<0?'lower':'hold'), n:rows.length };
+}
+window.__nnBok={ parse:bokParse, url:BOK_URL };
+/* 한국 — ③ 한국은행 '기준금리 추이' (키 없음) — 내 Worker v19 /bok → 없으면 그 페이지를 공용 프록시로 */
+async function polKRbok(fresh){
+  var W=(typeof workerUrl==='function')?workerUrl():'';
+  if(W && !polSkip['worker|bok']){
+    try{
+      var j=JSON.parse(await polGet(W+'/bok', 9000, fresh));
+      if(j && j.ok && j.rate!=null && j.date) return { v:+j.rate, date:String(j.date), prev:(j.prev==null?null:+j.prev), chg:(j.chg==null?null:+j.chg), act:String(j.act||''), url:String(j.url||BOK_URL), src:'BOK' };
+      if(!(j && +j.v>=19)) polSkip['worker|bok']=1;   /* v18 이하 Worker — /bok 가 없다 */
+    }catch(e){
+      if(e && (e.status===404 || e.name==='TimeoutError' || e.name==='SyntaxError')) polSkip['worker|bok']=1;
+    }
+  }
+  var html=await polFetch(BOK_URL, null, function(b){ return /기준금리/.test(b) && /\d{1,2}\s*월\s*\d{1,2}\s*일/.test(b); }, {budget:12000, each:7000, fresh:fresh, html:true});
+  var r=bokParse(html);
+  if(!r) throw new Error('한국은행 기준금리 표를 읽지 못했습니다');
+  return { v:r.rate, date:r.date, prev:r.prev, chg:r.chg, act:r.act, url:BOK_URL, src:'BOK' };
+}
+/* 금통위 통화정책방향 결정회의 (2026 · 2027 — 한국은행 2026-10-29 발표) · 결정은 오전 10시 무렵 */
+var BOK_DAYS=['2026-01-15','2026-02-26','2026-04-10','2026-05-28','2026-07-16','2026-08-27','2026-10-22','2026-11-26',
+              '2027-01-14','2027-02-25','2027-04-09','2027-05-27','2027-07-15','2027-08-26','2027-10-15','2027-11-25'];
+/* 결정일 한국 시각 9:50 ~ 18:00 이고 그날 바뀐 금리를 아직 못 받았으면 그 날짜 */
+function polKRDue(P, now){
+  P=P||polLoad(); now=now||Date.now();
+  for(var i=BOK_DAYS.length-1;i>=0;i--){
+    var d=BOK_DAYS[i], t0=Date.parse(d+'T00:50:00Z'), t1=Date.parse(d+'T09:00:00Z');
+    if(now<t0) continue;
+    if(now>t1) break;
+    return (P.krb && String(P.krb.date||'')>=d) ? '' : d;
+  }
+  return '';
+}
+window.__polKRDue=function(){ return polKRDue(); };
+/* 한국은행 발표가 ECOS 자료보다 새로우면 그것(없으면 null) */
+function polKRbNewer(P){
+  P=P||polLoad(); var b=P.krb;
+  if(!b || b.v==null || !b.date) return null;
+  if(P.kr && P.kr.date && polD8(P.kr.date) >= polD8(b.date)) return null;
+  return b;
+}
+function polKRNews(b){ return !!b && (b.act==='raise'||b.act==='lower') && b.chg!=null && +b.chg!==0 && polRecent(b.date,21); }
+function polKRChgHTML(b){
+  if(!polKRNews(b)) return '';
+  var c=+b.chg;
+  return '<div class="t-chg '+(c>0?'t-up':'t-dn')+'" title="'+polDTxt(b.date)+' 금통위 '+polActTxt(b.act)+'"><span class="t-chg-badge">'+(c>0?'▲ +':'▼ −')+Math.abs(c).toFixed(2)+'%p</span></div>';
+}
+
 async function polRefresh(manual){
   /* 이미 받는 중이면 기다린다 — 다만 45초가 넘었으면 걸린 것이므로 새로 시작한다 */
   if(polBusy && Date.now()-polBusyAt < 45000) return;
@@ -1292,7 +1382,10 @@ async function polRefresh(manual){
   var krJob=polEcosKey()
     ? polWithin(polKR(fresh), 25000).then(function(k){ got.kr=k; okN++; }, function(e){ krErr=(e && e.message) || '연결 실패'; errs.push('한국'); })
     : Promise.resolve();
-  try{ await Promise.all([usJob, krJob]); }
+  /* 2026-12-14: 한국은행 '기준금리 추이' — 키 없이 · 실패해도 조용히(ECOS · 참고값이 그대로 있다) */
+  var bokErr='';
+  var bokJob=polWithin(polKRbok(fresh), 25000).then(function(b){ got.krb=b; okN++; }, function(e){ bokErr=(e && e.message) || '연결 실패'; });
+  try{ await Promise.all([usJob, krJob, bokJob]); }
   finally{
     var P=polLoad(), now=Date.now();                 /* 그사이 '직접 넣기'가 바뀌었을 수 있어 다시 읽는다 */
     if(got.us){ if(got.us.eff!=null && got.us.hi==null) P.us={ eff:got.us.eff, date:got.us.date, src:got.us.src, at:now }; else polUSStore(P, got.us, now); }
@@ -1300,19 +1393,34 @@ async function polRefresh(manual){
       P.kr = { v:got.kr.v, date:got.kr.date, src:got.kr.src, cyc:got.kr.cyc, at:now };
       if(P.krOver && polD8(P.kr.date) >= polD8(P.krOver.date)) delete P.krOver;   /* ECOS 가 따라잡았으면 직접 넣은 값은 내려놓는다 */
     }
+    if(got.krb){
+      P.krb = { v:got.krb.v, date:got.krb.date, prev:got.krb.prev, chg:got.krb.chg, act:got.krb.act, url:got.krb.url, src:'BOK', at:now };
+      if(P.krOver && polD8(P.krb.date) >= polD8(P.krOver.date)) delete P.krOver;   /* 한국은행 발표가 그 결정일 이후면 직접 넣은 값도 내려놓는다 */
+    }
+    P.krbTry = now;
+    /* 한국은행 발표로 받았으면 ECOS 연결 실패는 알리지 않는다 — 인증키 문제만 */
+    if(got.krb && krErr && !/인증키/.test(krErr)){ krErr=''; errs=errs.filter(function(x){ return x!=='한국'; }); }
     P.check = now;
     polSave(P);
     polBusy=false;
-    polErr = { us: usErr, kr: krErr, at: now };
+    polErr = { us: usErr, kr: krErr, bok: bokErr, at: now };
     polMsg = errs.length ? (errs.join(' · ')+' 조회 실패') : '';
     renderRates();
   }
   if(manual && typeof fmpToast==='function'){
-    var P2=polLoad(), hasKey=!!polEcosKey(), msg, usMsg='';
+    /* 알림 — 새 결정(인상 · 인하 3주 안)이 있으면 그것부터: '✅ 미국 기준금리 4.00–4.25% — 12/9 FOMC 인상 결정 · 한국 기준금리 3.25% — 11/26 금통위 인상 결정' */
+    var P2=polLoad(), hasKey=!!polEcosKey(), msg, bits=[];
     var u2=P2.us, fd=polUSFomcOf(u2);
     if(!usErr && u2 && u2.hi!=null && fd && (fd.act==='raise'||fd.act==='lower') && polRecent(fd.date,21))
-      usMsg='✅ 미국 기준금리 '+u2.lo.toFixed(2)+'–'+u2.hi.toFixed(2)+'% — '+polDTxt(fd.date)+' FOMC '+polActTxt(fd.act);
-    if(hasKey && !krErr && P2.kr){
+      bits.push('미국 기준금리 '+u2.lo.toFixed(2)+'–'+u2.hi.toFixed(2)+'% — '+polDTxt(fd.date)+' FOMC '+polActTxt(fd.act));
+    var kb=got.krb ? polKRbNewer(P2) : null;
+    if(kb) bits.push('한국 기준금리 '+(+kb.v).toFixed(2)+'% — '+polDTxt(kb.date)+(polKRNews(kb)?' 금통위 '+polActTxt(kb.act):' 이후 그대로 (한국은행 발표)'));
+    else if(hasKey && !krErr && P2.kr && bits.length)
+      bits.push('한국 기준금리 '+P2.kr.v.toFixed(2)+'% ('+polDTxt(P2.kr.date)+' 자료)');
+    if(bits.length){
+      msg='✅ '+bits.join(' · ');
+      if(hasKey && krErr && /인증키/.test(krErr)) msg+=' · ECOS 인증키를 다시 확인해 주세요';
+    } else if(hasKey && !krErr && P2.kr){
       msg='✅ 한국 기준금리 '+P2.kr.v.toFixed(2)+'% ('+polDTxt(P2.kr.date)+' 자료) 받음'+(usErr?' · 미국은 실패':'');
       if(polStale(P2.kr)) msg+=' — 한국은행 통계는 결정 뒤 며칠 늦게 올라옵니다';
     } else if(hasKey && krErr){
@@ -1322,8 +1430,7 @@ async function polRefresh(manual){
     } else {
       msg='기준금리를 불러오지 못했습니다 · 이유는 금리 카드 아래에';
     }
-    if(usMsg) msg=usMsg+(msg && !/^✅ 기준금리를 새로 받았습니다$/.test(msg) ? ' · '+msg.replace(/^✅ /,'') : '');
-    fmpToast(msg, (usMsg || (hasKey ? !krErr : okN)) ? 'ok' : 'out');
+    fmpToast(msg, (bits.length || (hasKey ? !krErr : okN)) ? 'ok' : 'out');
   }
 }
 window.__polRefresh=polRefresh;
@@ -1333,7 +1440,10 @@ function polMaybeRefresh(){
   var usAge = (P.us && P.us.at) ? now-P.us.at : Infinity;
   var usOld = usAge > 6*3600000 || (!!polFomcDue(P, now) && usAge > 20*60000);   /* 2026-12-14: FOMC 결정 뒤 4일은 20분마다 */
   var krOld = !!polEcosKey() && (!(P.kr && P.kr.at) || now-P.kr.at > 3*3600000);
-  if(usOld || krOld) polRefresh(false);
+  /* 2026-12-14 (§0-AW): 한국은행 발표는 키 없이 — 3시간마다, 금통위 결정일 오전 9시 50분 ~ 오후 6시에는 20분마다(실패해도 시각을 남긴다) */
+  var bokAge = now-(P.krbTry||0);
+  var bokOld = bokAge > 3*3600000 || (!!polKRDue(P, now) && bokAge > 20*60000);
+  if(usOld || krOld || bokOld) polRefresh(false);
 }
 
 /* 날짜 — ECOS 는 일별 '20261123' · 월별 '202610', 뉴욕 연은 · FRED 는 '2026-11-25' */
@@ -1356,6 +1466,7 @@ function polKROver(P){
   P=P||polLoad();
   var o=P.krOver; if(!o || o.v==null || !o.date) return null;
   if(P.kr && P.kr.date && polD8(P.kr.date) >= polD8(o.date)) return null;
+  if(P.krb && P.krb.date && polD8(P.krb.date) >= polD8(o.date)) return null;   /* 2026-12-14: 한국은행 발표가 그날 이후면 */
   return o;
 }
 
@@ -1376,7 +1487,12 @@ function polUSTxt(){
 function polKRTxt(){
   var P=polLoad(), o=polKROver(P);
   if(o) return { txt:(+o.v).toFixed(2)+'%', sub:'BOK Base · '+polDTxt(o.date)+' 결정 · 직접 넣음 (한국은행 통계에 들어오면 자동으로 바뀜)', live:true, over:true };
-  if(P.kr && P.kr.v!=null) return { txt:P.kr.v.toFixed(2)+'%', sub:'BOK Base · '+polDTxt(P.kr.date)+' 자료 · '+polAgo(P.kr.at), live:true };
+  var b=polKRbNewer(P);
+  if(b) return { txt:(+b.v).toFixed(2)+'%', sub:'BOK Base · '+polDTxt(b.date)+(polKRNews(b)?' 금통위 '+polActTxt(b.act):(b.act==='raise'?' 인상':b.act==='lower'?' 인하':' 변경')+' 이후 그대로')+' · '+polAgo(b.at), live:true, chgHtml:polKRChgHTML(b) };
+  if(P.kr && P.kr.v!=null){
+    var kb=P.krb, same=!!(kb && kb.v!=null && Math.abs(+kb.v-P.kr.v)<1e-9 && polKRNews(kb));
+    return { txt:P.kr.v.toFixed(2)+'%', sub:'BOK Base · '+polDTxt(P.kr.date)+' 자료 · '+(same?polDTxt(kb.date)+' 금통위 '+polActTxt(kb.act).replace(' 결정','')+' 반영 · ':'')+polAgo(P.kr.at), live:true, chgHtml:same?polKRChgHTML(kb):'' };
+  }
   var m=(P.manual&&P.manual.kr||'').trim();
   if(m) return { txt:(/%$/.test(m)?m:m+'%'), sub:'BOK Base · 직접 입력', live:false };
   return { txt:'3.25%', sub:'BOK Base · 참고값 (2026.11.26 인상 반영)', live:false };
@@ -1453,7 +1569,7 @@ function paintRates(o){
   var sp=(o && o.y10!=null && o.y2!=null) ? (o.y10-o.y2) : null;
   host.innerHTML=
     tRow('미국 기준금리',pu.sub,0,null,{raw:pu.txt, chgHtml:pu.chgHtml})+
-    tRow('한국 기준금리',pk.sub,0,null,{raw:pk.txt})+
+    tRow('한국 기준금리',pk.sub,0,null,{raw:pk.txt, chgHtml:pk.chgHtml})+
     yRow('미국 2년물','US 2Y', o&&o.y2, o)+
     yRow('미국 10년물','US 10Y', o&&o.y10, o)+
     yRow('미국 30년물','US 30Y', o&&o.y30, o)+
@@ -1474,14 +1590,16 @@ function paintRates(o){
 var polEditOpen=false;
 function polBarHTML(){
   var P=polLoad(), o=polKROver(P), hasKey=!!polEcosKey(), bits=[];
-  if(P.kr && P.kr.date) bits.push('한국 <b>'+polDTxt(P.kr.date)+'</b> 자료');
+  var kbn=polKRbNewer(P);
+  if(kbn) bits.push('한국 <b>'+polDTxt(kbn.date)+'</b> 금통위');
+  else if(P.kr && P.kr.date) bits.push('한국 <b>'+polDTxt(P.kr.date)+'</b> 자료');
   else if(!hasKey) bits.push('한국은 ECOS 키를 넣으면 자동');
   if(P.us && P.us.date) bits.push('미국 '+polDTxt(P.us.date)+(P.us.src==='FOMC'?' FOMC':''));
   if(P.check) bits.push(polAgo(P.check));
   var note='';
   if(o) note='<div class="pol-note">직접 넣은 한국 기준금리 <b>'+(+o.v).toFixed(2)+'%</b>('+polDTxt(o.date)+' 결정)를 보여 주는 중 — 한국은행 통계에 그날 이후 자료가 들어오면 저절로 그 값으로 바뀝니다. '
     +'<button type="button" class="pol-lnk" onclick="window.__polClearOver&&window.__polClearOver()">직접 넣은 값 지우기</button></div>';
-  else if(P.kr && polStale(P.kr)) note='<div class="pol-note">한국은행 통계(ECOS)는 금리 결정 뒤 며칠 늦게 올라옵니다 — 지금 받은 최신 자료가 '+polDTxt(P.kr.date)+' 것입니다. 오늘 결정이 있었다면 <b>✎ 한국 직접 넣기</b>로 먼저 넣어 두세요.</div>';
+  else if(P.kr && polStale(P.kr) && !kbn) note='<div class="pol-note">한국은행 통계(ECOS)는 금리 결정 뒤 며칠 늦게 올라옵니다 — 지금 받은 최신 자료가 '+polDTxt(P.kr.date)+' 것입니다. 오늘 결정이 있었다면 <b>✎ 한국 직접 넣기</b>로 먼저 넣어 두세요.</div>';
   var ed='';
   if(polEditOpen){
     var cur=o ? (+o.v) : (P.kr && P.kr.v!=null ? P.kr.v : parseFloat(polKRTxt().txt));
@@ -1533,7 +1651,10 @@ function polWarnHTML(){
       + (/인증키/.test(e.kr) ? '' : ' <span>프록시(Worker)에 <code>/ecos</code> 를 추가하면 가장 확실합니다.</span>') + '</li>');
   }
   if(!lines.length) return '';
-  return '<div class="rt-warn"><div class="rt-warn-h">⚠ 기준금리를 실제 값으로 받지 못했습니다 — 지금 보이는 건 <b>참고값</b>입니다'
+  /* 2026-12-14: 한국은 한국은행 발표로 받았고 ECOS 키만 문제면 — '참고값'이 아니다 */
+  var head = (!e.us && e.kr && polLoad().krb) ? '⚠ 한국은행 ECOS 인증키를 다시 확인해 주세요 — 지금 한국 기준금리는 <b>한국은행 발표</b>(기준금리 추이)에서 받은 값입니다'
+                                             : '⚠ 기준금리를 실제 값으로 받지 못했습니다 — 지금 보이는 건 <b>참고값</b>입니다';
+  return '<div class="rt-warn"><div class="rt-warn-h">'+head
     + '<button type="button" class="rt-retry" onclick="window.__polRefresh&&window.__polRefresh(true)">다시 시도</button></div>'
     + '<ul>' + lines.join('') + '</ul></div>';
 }

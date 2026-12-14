@@ -68,6 +68,14 @@
       · 정답 보기(Space · 뜻 칸 누르기)를 하면 단어 · 발음기호 · 뜻이 평소처럼 나오고, 평가도 그대로.
       · 한글 단어는 평소처럼 글자로 묻는다. 켬/끔은 이 기기에 기억(nn_srs_ear_v1). 같은 카드를 다시 그려도 두 번 읽지 않는다.
 
+   ⑩ 받아쓰기 (2026-12-14 v15 · §0-AW — 회장님이 고른 제안)
+      · 🎧 로 소리를 들은 뒤 뜻 칸의 입력 칸에 단어를 쳐 보고 Enter → 맞으면 단어가 초록 · '✓ 받아쓰기', 틀리면 정답에서 놓친 글자는
+        빨간 물결 밑줄 · 머리 줄에 '✗ 쓴 것'(틀린 글자 빨강 취소선). 그다음 뜻 · 평가는 평소대로(기록은 그대로 — 평가는 내가 고른다).
+      · 비우고 Enter(또는 Space) = 그냥 정답 보기 · ↑ = 다시 듣기 · Esc = 입력 칸에서 나가기(그러면 P · F · Z 자판).
+      · 한글 자판인 채로 쳐도(ㅣㄷㅍㄷㄱㅁㅎㄷ · 갸나) 영문 자판 글자로 바꿔 맞춰 본다(두벌식) — '⌨ 한글 자판 → 영문'.
+      · 넓은 화면에서는 카드가 나오면 입력 칸에 바로 커서(다른 칸에서 쓰는 중이거나 퀴즈가 화면 밖이면 그대로) · 휴대폰은 누를 때만.
+      · 정답을 연 뒤 0.4초 안의 Space · Enter 는 넘긴다(Enter 를 두 번 눌러 바로 평가되지 않게).
+
    로딩 순서: … → nn-settings.js → nn-srs.js → nn-wordlink.js → nn-say.js → nn-media.js → nn-capture.js → nn-notes.js
    ══════════════════════════════════════════════════════════════════ */
 (function(){
@@ -645,6 +653,24 @@
   '@keyframes lqEarIn{from{opacity:0;transform:translateY(4px) scale(.96)}to{opacity:1;transform:none}}',
   '#lqFocus .lq-earb{height:52px;padding:0 22px 0 18px;gap:10px;font-size:17px}#lqFocus .lq-earb svg{width:22px;height:22px}#lqFocus .lq-earb kbd{font-size:12px;line-height:17px}',
   '@media (prefers-reduced-motion:reduce){.lex-quiz .lq-earb.say-on,.lex-quiz .lq-earb.lq-in{animation:none}}',
+  /* ✎ 받아쓰기 (2026-12-14 v15) — 뜻 칸 안의 입력 칸 · 결과 */
+  '.lex-quiz .lq-def.lq-dx{cursor:text;border-style:dashed}',
+  '.lex-quiz .lq-def.lq-dx::after{display:none}',
+  '.lex-quiz .lq-dx .lq-dsc{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;text-align:center;overflow:hidden}',
+  '.lex-quiz .lq-dxl{font:600 11.5px/1.25 \'Pretendard\',sans-serif;color:rgba(243,220,166,.78);letter-spacing:.01em}',
+  '.lex-quiz .lq-dxi{width:min(280px,88%);height:38px;box-sizing:border-box;padding:0 14px;margin:0;border-radius:10px;border:1px solid rgba(232,196,126,.45);background:rgba(0,0,0,.35);',
+  '  color:#fbf6ea;font:600 17px/1 \'Segoe UI\',\'Pretendard\',sans-serif;letter-spacing:.04em;text-align:center;outline:none;caret-color:#f3d79e;transition:border-color .2s,box-shadow .25s,background-color .2s}',
+  '.lex-quiz .lq-dxi::placeholder{color:rgba(240,237,230,.32);font-weight:500;font-size:13px;letter-spacing:0}',
+  '.lex-quiz .lq-dxi:hover{border-color:rgba(232,196,126,.68)}',
+  '.lex-quiz .lq-dxi:focus{border-color:#f1d08e;background:rgba(0,0,0,.45);box-shadow:0 0 0 3px rgba(232,196,126,.16),0 0 20px -4px rgba(232,196,126,.7)}',
+  '#lqFocus .lq-dxi{width:min(420px,88%);height:54px;font-size:24px;border-radius:12px}#lqFocus .lq-dxl{font-size:14px}#lqFocus .lq-dx .lq-dsc{gap:12px}',
+  '@media (max-width:760px){.lex-quiz .lq-dxi{height:36px;font-size:16px}}',
+  '.lex-quiz .lq-term .lq-dxok{color:#c9f7d6;text-shadow:0 0 22px rgba(95,216,138,.55),0 1px 0 rgba(0,0,0,.65)}',
+  '.lex-quiz .lq-dxm{color:#ff9a90;font-weight:inherit;text-decoration:underline wavy rgba(255,120,110,.95);text-decoration-thickness:1.5px;text-underline-offset:5px}',
+  '.lex-quiz .lq-meta .lq-dxt{flex:0 1 auto;min-width:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '.lex-quiz .lq-meta .lq-dxt.ok{color:#0f2a18;background:linear-gradient(180deg,#b6f3c8,#62d68c);border-color:#8fe6ad}',
+  '.lex-quiz .lq-meta .lq-dxt.no{color:#ffe0dc;background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.5)}',
+  '.lex-quiz .lq-dxt .lq-dxw{color:#ff8a80;font-weight:800;text-decoration:line-through}',
   '@media (prefers-reduced-motion:reduce){#lexQuizHost .lex-quiz::before,#lqFocus .lex-quiz::before,.lex-quiz .bk-goal-top .t,.lex-quiz .lq-def:not(.show)::after,.lex-quiz .lq-say.say-on{animation:none}',
   '  .lex-quiz .lq-act .lq-show::after,.lex-quiz .lq-act .lq-next:not(.sub)::after{transition:none}}',
 
@@ -890,6 +916,77 @@
     setTimeout(function(){ if (state.cur === n && !state.shown) sayCur(); }, 160);
   }
 
+  /* ✎ 받아쓰기 (2026-12-14 v15) — 들은 단어를 쳐 보고 Enter → 맞으면 ✓, 틀리면 틀린 글자만 */
+  /* 한글 자판인 채로 친 글 → 영문 자판 글자(두벌식): 갸나 → risk · ㅣㄷㅍ → lev */
+  var KO_L = ['r','R','s','e','E','f','a','q','Q','t','T','d','w','W','c','z','x','v','g'];
+  var KO_V = ['k','o','i','O','j','p','u','P','h','hk','ho','hl','y','n','nj','np','nl','b','m','ml','l'];
+  var KO_T = ['','r','R','rt','s','sw','sg','e','f','fr','fa','fq','ft','fx','fv','fg','a','q','qt','t','T','d','w','c','z','x','v','g'];
+  var KO_J = ['r','R','rt','s','sw','sg','e','E','f','fr','fa','fq','ft','fx','fv','fg','a','q','Q','qt','t','T','d','w','W','c','z','x','v','g',
+              'k','o','i','O','j','p','u','P','h','hk','ho','hl','y','n','nj','np','nl','b','m','ml','l'];
+  function kor2qwerty(str){
+    var out = '';
+    String(str == null ? '' : str).split('').forEach(function(ch){
+      var c = ch.charCodeAt(0);
+      if (c >= 0xAC00 && c <= 0xD7A3){ var x = c - 0xAC00; out += KO_L[Math.floor(x / 588)] + KO_V[Math.floor((x % 588) / 28)] + KO_T[x % 28]; }
+      else if (c >= 0x3131 && c <= 0x3163) out += KO_J[c - 0x3131];
+      else out += ch;
+    });
+    return out;
+  }
+  function dxNorm(t){ return String(t == null ? '' : t).toLowerCase().replace(/[^a-z0-9]/g, ''); }
+  /* 정답 a · 쓴 것 b 의 글자 맞춤(가장 긴 공통 부분) — 맞은 자리 { am: 정답 쪽, bm: 쓴 것 쪽 } (영문 · 숫자만 센다) */
+  function dxDiff(a, b){
+    var A = [], B = [];
+    String(a).slice(0, 80).split('').forEach(function(ch, i){ if (/[A-Za-z0-9]/.test(ch)) A.push({ c: ch.toLowerCase(), i: i }); });
+    String(b).slice(0, 80).split('').forEach(function(ch, i){ if (/[A-Za-z0-9]/.test(ch)) B.push({ c: ch.toLowerCase(), i: i }); });
+    var n = A.length, m = B.length, L = [], x, y;
+    for (x = 0; x <= n; x++){ L[x] = []; for (y = 0; y <= m; y++) L[x][y] = 0; }
+    for (x = n - 1; x >= 0; x--) for (y = m - 1; y >= 0; y--) L[x][y] = A[x].c === B[y].c ? L[x + 1][y + 1] + 1 : Math.max(L[x + 1][y], L[x][y + 1]);
+    var am = {}, bm = {}; x = 0; y = 0;
+    while (x < n && y < m){
+      if (A[x].c === B[y].c){ am[A[x].i] = 1; bm[B[y].i] = 1; x++; y++; }
+      else if (L[x + 1][y] >= L[x][y + 1]) x++; else y++;
+    }
+    return { am: am, bm: bm };
+  }
+  /* 맞지 않은 영문 · 숫자 글자를 <b class=cls> 로 */
+  function dxMark(str, marks, cls){
+    return String(str).split('').map(function(ch, i){ return (/[A-Za-z0-9]/.test(ch) && !marks[i]) ? '<b class="' + cls + '">' + esc(ch) + '</b>' : esc(ch); }).join('');
+  }
+  /* 단어 칸 — 제목 속 영어 부분에서 놓친 글자만 빨간 물결 밑줄(제목에 영어가 그대로 없으면 그냥) */
+  function dxTerm(title, w, am){
+    var t = String(title || ''), i = t.toLowerCase().indexOf(String(w).toLowerCase());
+    if (i < 0) return esc(t);
+    return esc(t.slice(0, i)) + dxMark(t.slice(i, i + w.length), am, 'lq-dxm') + esc(t.slice(i + w.length));
+  }
+  /* Enter — 비었으면 그냥 정답 보기, 아니면 맞춰 보고 정답 보기 */
+  function dxCheck(val){
+    var n = state.cur, w = sayWord(n);
+    if (!n || !w || state.shown) return;
+    var raw = String(val == null ? '' : val).replace(/\s+/g, ' ').trim();
+    if (!raw){ reveal(); return; }
+    var typed = raw, conv = false;
+    if (/[\u3131-\u318E\uAC00-\uD7A3]/.test(raw)){ typed = kor2qwerty(raw); conv = true; }
+    state.dx = { id: n.id, raw: raw, typed: typed, conv: conv, res: dxNorm(typed) === dxNorm(w) ? 'ok' : 'no' };
+    state.dxAt = Date.now();
+    reveal();
+  }
+  /* 카드가 나오면 입력 칸에 커서 — 넓은 화면에서만 · 다른 칸에서 쓰는 중이거나 퀴즈가 화면 밖이면 그대로 */
+  function dxAutoFocus(){
+    if (!state.cur || state.shown || !earQ(state.cur)) return;
+    try { if (window.matchMedia && matchMedia('(hover: none)').matches) return; } catch(e) {}
+    var ae = document.activeElement;
+    if (ae && ae !== document.body && !(ae.closest && ae.closest('#lexQuizHost, #lqFocusHost'))) return;
+    var host = document.getElementById(focusOn ? 'lqFocusHost' : 'lexQuizHost');
+    var inp = host && host.querySelector('.lq-dxi'); if (!inp) return;
+    if (!focusOn){
+      var pane = document.getElementById('page-lexicon'); if (!pane || !pane.offsetParent) return;
+      var r = host.getBoundingClientRect(); if (r.bottom < 40 || r.top > window.innerHeight - 40) return;
+    }
+    try { inp.focus({ preventScroll: true }); } catch(e) { try { inp.focus(); } catch(x) {} }
+    try { var Ln = inp.value.length; inp.setSelectionRange(Ln, Ln); } catch(e) {}
+  }
+
   /* 단어 길이에 맞춘 글자 크기 — 칸 높이는 그대로 두고 글자만 줄인다(한글 1 · 영문 0.58 로 셈) */
   function termSize(t){
     var w = 0; String(t || '').split('').forEach(function(ch){ w += /[ㄱ-힣一-鿿]/.test(ch) ? 1 : 0.58; });
@@ -995,6 +1092,10 @@
     var editing = shown && state.edit === cur.id;
     var eq = !!sw && earOn() && !shown && !editing;          /* 🎧 소리로 묻는 중 (2026-12-14) */
     if (eq) pk = ' · <b>P</b> 다시 듣기';
+    /* ✎ 받아쓰기 상태 — 카드가 바뀌면 새로 (v15) */
+    if (!state.dx || state.dx.id !== cur.id) state.dx = { id: cur.id, raw: '', typed: '', res: '' };
+    var dx = state.dx, dxr = (shown && sw && dx.res) ? dx.res : '';
+    var dd = dxr === 'no' ? dxDiff(sw, dx.typed) : null;
     if (editing){
       /* 뜻 고치기 (2026-12-02) — 같은 칸 · 같은 높이 안에서. 단추 줄은 [저장] [취소] */
       act = '<button type="button" class="lq-b lq-esave">저장</button><button type="button" class="lq-b lq-ecancel sub">취소</button>';
@@ -1002,7 +1103,8 @@
     } else if (!shown){
       act = '<button type="button" class="lq-b lq-show">정답 보기</button>'
         + (state.practice ? '<button type="button" class="lq-b lq-next sub">다음 →</button>' : '');
-      keys = '자판 <b>Space</b> 정답 보기' + pk + (state.practice ? ' · <b>→</b> 다음' : '') + (undoStack.length ? ' · <b>Z</b> 되돌리기' : '') + (big ? ' · <b>Esc</b> 작게' : ' · <b>F</b> 크게');
+      keys = eq ? '받아쓰기 <b>Enter</b> 확인 · 비우고 <b>Enter</b> 정답 · <b>↑</b> 다시 듣기' + (state.practice ? ' · <b>→</b> 다음' : '')
+                : '자판 <b>Space</b> 정답 보기' + pk + (state.practice ? ' · <b>→</b> 다음' : '') + (undoStack.length ? ' · <b>Z</b> 되돌리기' : '') + (big ? ' · <b>Esc</b> 작게' : ' · <b>F</b> 크게');
     } else if (state.practice){
       act = '<button type="button" class="lq-b lq-next">다음 단어 →</button><button type="button" class="lq-b lq-back sub">복습으로</button>';
       keys = '자판 <b>Space</b> · <b>→</b> 다음 단어' + pk + (big ? ' · <b>Esc</b> 작게' : '');
@@ -1018,18 +1120,23 @@
     var pl = state.pset ? practicePool().length : 0;
     var tags = (tagName ? '<span class="lq-tag">' + esc(tagName) + '</span>' : '')
       + (state.practice ? '<span class="lq-tag">' + (state.pset ? '헷갈린 단어 ' + (((state.pidx || 0) % Math.max(1, pl)) + 1) + '/' + pl + ' · 기록 안 함' : '연습 · 기록 안 함') + '</span>' : '')
-      + (eq ? '<span class="lq-tag lq-eartag">🎧 소리로 묻기</span>' : '');
+      + (eq ? '<span class="lq-tag lq-eartag">🎧 소리로 묻기</span>' : '')
+      + (dxr === 'ok' ? '<span class="lq-tag lq-dxt ok" title="받아쓰기 — 맞았어요' + (dx.conv ? ' (한글 자판으로 친 ‘' + esc(dx.raw) + '’ → ' + esc(dx.typed) + ')' : '') + '">✓ 받아쓰기' + (dx.conv ? ' ⌨' : '') + '</span>' : '')
+      + (dxr === 'no' ? '<span class="lq-tag lq-dxt no" title="받아쓰기 — 쓴 것: ' + esc(dx.typed) + (dx.conv ? ' (한글 자판으로 친 ‘' + esc(dx.raw) + '’ 를 영문 자판 글자로 바꿔 봤어요)' : '') + '">✗ ' + dxMark(dx.typed, dd.bm, 'lq-dxw') + (dx.conv ? ' ⌨' : '') + '</span>' : '');
     gp.innerHTML = top
       + '<div class="lq-stage">'
       +   metaRow(tags + (sw && !eq ? '<span class="lq-ipa" data-w="' + esc(sw) + '">' + esc(ipaNow) + '</span>' : ''))
       +   (eq
             ? '<div class="lq-term lq-earq"><button type="button" class="lq-earb' + anim + '" data-w="' + esc(sw) + '" title="다시 듣기 (자판 P · 곧바로 한 번 더 누르면 천천히)" aria-label="단어 다시 듣기">' + S.ICON + '<span>다시 듣기</span><kbd>P</kbd></button></div>'
-            : '<div class="lq-term' + termSize(cur.title) + (sw ? ' has-say' : '') + '"><span class="' + anim.trim() + '">' + esc(cur.title) + '</span>'
+            : '<div class="lq-term' + termSize(cur.title) + (sw ? ' has-say' : '') + '"><span class="' + (anim.trim() + (dxr === 'ok' ? ' lq-dxok' : '')).trim() + '">' + (dd ? dxTerm(cur.title, sw, dd.am) : esc(cur.title)) + '</span>'
               + (sw ? '<button type="button" class="lq-say" data-w="' + esc(sw) + '" title="‘' + esc(sw) + '’ 발음 듣기 (자판 P · 곧바로 한 번 더 누르면 천천히)" aria-label="‘' + esc(sw) + '’ 발음 듣기">' + S.ICON + '</button>' : '')
               + '</div>')
       +   (editing
             ? '<div class="lq-def show lq-editing"><textarea class="lq-edit" spellcheck="false" aria-label="뜻 고치기">' + esc(state.editText != null ? state.editText : def) + '</textarea></div>'
-            : '<div class="lq-def' + (shown ? ' show' : '') + '"><div class="lq-dsc"><span class="' + ((shown && x.justShown) || anim ? 'lq-in' : '') + '">' + (shown ? esc(def) : (eq ? '들은 단어와 뜻을 떠올려 보세요 · 누르면 정답' : '뜻을 떠올려 보세요 · 누르면 정답')) + '</span></div>'
+            : eq
+            ? '<div class="lq-def lq-dx"><div class="lq-dsc"><span class="lq-dxl">들은 단어를 적어 보세요 · 뜻도 떠올려 보세요</span>'
+              + '<input type="text" class="lq-dxi" lang="en" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done" placeholder="영어 철자대로" value="' + esc(dx.raw) + '" aria-label="들은 단어 적기 — Enter 확인"></div></div>'
+            : '<div class="lq-def' + (shown ? ' show' : '') + '"><div class="lq-dsc"><span class="' + ((shown && x.justShown) || anim ? 'lq-in' : '') + '">' + (shown ? esc(def) : '뜻을 떠올려 보세요 · 누르면 정답') + '</span></div>'
               + (shown ? '<button type="button" class="lq-pen" title="뜻 고치기 (자판 E)" aria-label="뜻 고치기">✎</button>' : '') + '</div>')
       +   '<div class="lq-act">' + act + '</div>'
       +   '<div class="lq-kbd">' + keys + '</div>'
@@ -1050,15 +1157,20 @@
   }
 
   function refresh(){
+    var ae0 = document.activeElement, hadDx = !!(ae0 && ae0.classList && ae0.classList.contains('lq-dxi'));
     var x = prep();
     var host = document.getElementById('lexQuizHost');
     if (host){ host.innerHTML = ''; host.appendChild(build(false, x)); markOverflow(host); fillIpa(host); }
     if (focusOn) paintFocus(x);
     state.anim = false; state.justShown = false;
     /* 🎧 소리로 묻는 카드면 한 번 읽어 준다(새 카드일 때만 — 같은 카드를 다시 그려도 두 번 읽지 않는다) */
+    var fresh = !!state.sayNext;
     if (earQ(state.cur) && !state.shown){ if (state.sayNext) lastEarId = ''; earSay(); }
     else if (state.sayNext) autoSay();
     state.sayNext = false;
+    /* ✎ 받아쓰기 — 쓰던 중이면 그대로 이어서, 새 카드면 입력 칸에 커서 (v15) */
+    if (hadDx || fresh || state.dxFocus) dxAutoFocus();
+    state.dxFocus = false;
     fitQuiz();
   }
 
@@ -1092,6 +1204,7 @@
     paintFocus();
     void ov.offsetWidth; ov.classList.add('on');
     try { document.getElementById('lqFocusHost').focus({ preventScroll: true }); } catch(e) {}
+    dxAutoFocus();   /* ✎ 받아쓰기 칸이 있으면 그리로 (v15) */
     /* 다른 탭으로 넘어가면(뒤로 가기 · 메뉴 등) 저절로 닫는다 */
     clearInterval(focusPoll);
     focusPoll = setInterval(function(){
@@ -1196,7 +1309,31 @@
     });
     var show = gp.querySelector('.lq-show'), d = gp.querySelector('.lq-def');
     if (show) show.onclick = go(reveal);
-    if (d) d.onclick = function(e){ e.stopPropagation(); if (!state.shown && settled(e)) reveal(); };
+    if (d) d.onclick = function(e){
+      e.stopPropagation();
+      var di0 = d.querySelector('.lq-dxi');
+      if (di0){ if (e.target !== di0){ try { di0.focus({ preventScroll: true }); } catch(x) { di0.focus(); } } return; }   /* 받아쓰기 칸이면 커서만 */
+      if (!state.shown && settled(e)) reveal();
+    };
+    /* ✎ 받아쓰기 입력 칸 (v15) — Enter 확인 · 비우고 Enter/Space = 정답 · ↑ 다시 듣기 · Esc 나가기 */
+    var di = gp.querySelector('.lq-dxi');
+    if (di){
+      var pend = false;
+      di.addEventListener('click', function(e){ e.stopPropagation(); });
+      di.addEventListener('input', function(){ if (state.dx && state.cur && state.dx.id === state.cur.id) state.dx.raw = di.value; });
+      di.addEventListener('compositionend', function(){ if (pend){ pend = false; setTimeout(function(){ dxCheck(di.value); }, 0); } });
+      di.addEventListener('keydown', function(e){
+        if (e.key === 'Enter'){
+          e.preventDefault(); e.stopPropagation();
+          if (e.isComposing || e.keyCode === 229){ pend = true; return; }   /* 한글 조합 중 — 조합이 끝나면 확인 */
+          if (!e.repeat) dxCheck(di.value);
+          return;
+        }
+        if ((e.key === ' ' || e.code === 'Space') && !di.value && !e.isComposing){ e.preventDefault(); e.stopPropagation(); if (!e.repeat) reveal(); return; }
+        if (e.key === 'ArrowUp'){ e.preventDefault(); e.stopPropagation(); sayCur(); return; }
+        if (e.key === 'Escape' || e.key === 'Esc'){ e.preventDefault(); e.stopPropagation(); di.blur(); return; }
+      });
+    }
     gp.querySelectorAll('.lq-r').forEach(function(b){
       b.onclick = go(function(){ grade(b.getAttribute('data-g')); });
     });
@@ -1245,8 +1382,8 @@
     var et = gp.querySelector('.lq-ear');
     if (et) et.onclick = function(e){
       e.stopPropagation();
-      var on = !earOn(); setEar(on); lastEarId = ''; state.at = Date.now();
-      if (window.__nnToast) window.__nnToast(on ? '🎧 듣고 맞히기 — 영어 단어는 소리로 먼저 물어요 (P 다시 듣기)' : '듣고 맞히기를 껐어요 — 단어를 글자로 물어요');
+      var on = !earOn(); setEar(on); lastEarId = ''; state.at = Date.now(); state.dxFocus = on;
+      if (window.__nnToast) window.__nnToast(on ? '🎧 듣고 맞히기 — 영어 단어는 소리로 먼저 물어요 · 들은 단어를 적고 Enter (↑ 다시 듣기)' : '듣고 맞히기를 껐어요 — 단어를 글자로 물어요');
       refresh();
     };
   }
@@ -1330,6 +1467,8 @@
       return;
     }
     var digit = /^(Digit|Numpad)[1-4]$/.test(e.code);
+    /* ✎ 받아쓰기로 정답을 연 바로 뒤(0.4초)의 Space · Enter 는 넘긴다 — Enter 를 두 번 눌러 바로 평가되지 않게 (v15) */
+    if (state.dxAt && Date.now() - state.dxAt < 400 && (space || enter)){ e.preventDefault(); return; }
     if (e.repeat && (space || enter || digit || e.key === 'ArrowRight')){ e.preventDefault(); return; }
     if (state.practice){
       if (!state.shown && (space || digit)){ e.preventDefault(); e.stopImmediatePropagation(); reveal(); return; }
@@ -2003,6 +2142,10 @@
                      focus: function(on){ if (on === false) closeFocus(); else openFocus(); }, focusOn: function(){ return focusOn; },
                      /* 🎧 듣고 맞히기 (2026-12-14) — ear() 지금 상태 · ear(true/false) 켜고 끄기 */
                      ear: function(on){ if (on === undefined) return earOn(); setEar(!!on); lastEarId = ''; refresh(); return earOn(); },
+                     /* ✎ 받아쓰기 (2026-12-14 v15) — dictate('leverage') 로 맞춰 보기 · dx() 지금 결과 · kor2qwerty('갸나') → 'risk' */
+                     dictate: function(t){ dxCheck(t); return state.dx ? { res: state.dx.res, typed: state.dx.typed, conv: state.dx.conv } : null; },
+                     dx: function(){ return state.dx ? { id: state.dx.id, res: state.dx.res, raw: state.dx.raw, typed: state.dx.typed, conv: !!state.dx.conv } : null; },
+                     kor2qwerty: kor2qwerty,
                      tricky: function(){ return trickyToday().map(function(o){ return { id: o.n.id, title: o.n.title, again: o.g === 1 }; }); },
                      /* 겹치는 단어 (2026-12-08) — 카드 하나를 다시 살핀다 · 그 카드로 간다 */
                      checkDup: function(id){ var c = document.getElementById('item-' + id); var t = c && c.querySelector('.lex-term'); if (t) checkDup(t); }, openCard: openCard };
