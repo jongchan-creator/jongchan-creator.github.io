@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v14
+   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v18
    - /kr      : 코스피·코스닥 실시간 지수 (네이버)
    - /news    : 경제 뉴스 헤드라인 (매경·한경·연합 RSS)
    - /rates   : 미국 국채 수익률 (재무부 공식 API)
@@ -11,9 +11,48 @@
    - /ecos    : 🆕 한국은행 기준금리 (ECOS)     예) /ecos?key=…&code=722Y001&cycle=M&item=0101000&from=202501&to=202609
    - /ecosword: 🆕 한국은행 경제용어사전         예) /ecosword?key=…&q=양적완화
    - /stdict  : 🆕 표준국어대사전 (국립국어원)   예) /stdict?key=…&q=천착
+   - /sec13f  : 🆕 SUPER INVESTORS — 13F 최신 분기 보유 종목 (SEC EDGAR)   예) /sec13f?cik=0001067983
+   - /figi    : 🆕 CUSIP → 티커 (OpenFIGI)                                예) /figi?cusips=037833100,025816109
+   - /company : 🆕 기업 한 장 — 업종 · 본사 · 최근 회계연도 매출 · 순이익 (SEC EDGAR)   예) /company?tk=AAPL
+   - /hist    : 🆕 v17 주가 기록 여러 종목 한 번에 (Yahoo)   예) /hist?s=AAPL,MSFT&r=10y&i=1mo
+   - /sec     : 🆕 v17 SEC EDGAR 공식 JSON 그대로 전달 (정해 둔 주소만)   예) /sec?p=api/xbrl/frames/us-gaap/Revenues/USD/CY2025.json
+   - /yq      : 🆕 v17 시가총액 · 다음 실적 발표일 (Yahoo — 막히면 사이트가 SEC 숫자로 대신 계산)   예) /yq?s=AAPL,MSFT
+   - /yh      : 🆕 v17 ETF 상위 보유 종목 · 실적 발표 일정 (Yahoo)   예) /yh?s=SMH&m=topHoldings
+   - /gnews   : 🆕 v17 종목 뉴스 (구글 뉴스 RSS)   예) /gnews?q=NVIDIA&hl=ko
+   - /fomc    : 🆕 v18 미국 기준금리 — 연준 FOMC 성명(결정 당일 오후 2시 ET)에서 새 목표 범위를 읽는다   예) /fomc
+   - /opendict: 🆕 v18 우리말샘 (국립국어원 · 신어 · 외래어 · 전문어)   예) /opendict?key=…&q=레퍼럴
    무료 플랜으로 충분 (하루 10만 요청)
 
    ※ 이 파일은 비밀값이 없다(인증키는 각자 브라우저가 넘겨준다). 누구나 그대로 복사해 자기 Worker 에 붙여 쓰면 된다.
+   ※ v15 부터 Worker 설정(Settings › Variables and Secrets)에 넣는 값 두 가지를 읽는다 — 이 파일에는 적지 않는다.
+       SEC_UA        (꼭 필요) SEC 가 요구하는 '보내는 사람' 표시. 예) Hong Gildong hong@example.com
+                     SEC 는 이름과 연락처가 없는 요청을 막는다(403). /sec13f 만 쓴다.
+       OPENFIGI_KEY  (선택) OpenFIGI 무료 키. 없어도 되지만 넣으면 한 번에 100개씩 티커를 찾는다(없으면 10개).
+
+   v18 변경 (2026-12-14)
+              /fomc     : 연준이 금리를 바꾼 날, 사이트가 하루 반 늦게 따라가던 것을 고친다.
+                          뉴욕 연은 실효금리(EFFR)는 '다음 영업일 오전 9시'에야 전날 값을 올리고, 새 목표 범위는 결정 다음 날부터
+                          적용된다 — 그래서 12/9 인상이 사이트에는 12/11 에야 보였다. 이제 연준 보도자료 RSS 에서 가장 최근
+                          'FOMC statement' 를 찾아 본문의 'decided to raise/lower/maintain the target range … to 4 to 4-1/4 percent'
+                          를 읽어 { date, eff(적용 시작일), lo, hi, act, chg } 로 돌려준다. 10분 동안 기억한다.
+              /opendict : 우리말샘(국립국어원) 검색 — 표준국어대사전에 없는 신어 · 외래어 · 전문어(레퍼럴 · 리밸런싱 …).
+                          /stdict 와 같은 방식 — 인증키는 각자 브라우저가 넘겨주고 저장하지 않는다.
+              새로 넣을 설정값은 없다
+
+   v17 변경 (2026-11-30) — 리서치 탭 개편(발굴 · 팔로업)용
+              /hist  : 여러 종목의 수정 주가(배당 · 분할 반영) · 거래량 · 배당 · 분할 기록을 한 번에 — 계산은 사이트가 한다
+              /sec   : SEC 의 공식 JSON(재무제표 XBRL · 공시 목록 · 상장사 목록)을 손대지 않고 그대로 넘겨준다.
+                       data.sec.gov 는 브라우저가 직접 부를 수 없어서(CORS 미지원 — SEC 문서) 이 Worker 가 SEC_UA 를 붙여 대신 받는다.
+                       정해 둔 주소 모양만 통과 — 다른 곳은 'not_allowed'
+              /yq · /yh : Yahoo 의 쿠키 · crumb 이 필요한 자료. Yahoo 가 막으면 {ok:false} — 사이트는 SEC 숫자로 계산한 값을 쓴다
+              /gnews : 구글 뉴스 RSS 를 제목 · 출처 · 시각 · 링크로 바꿔 준다
+              /fred  : from=YYYY-MM-DD 를 받아 더 긴 기간도 준다(샤프 비율의 무위험 금리 TB3MS)
+              새로 넣을 설정값은 없다 — SEC_UA 그대로
+
+   v16 변경 — /company 추가 (SUPER INVESTORS 상세에서 티커를 누르면 그 회사의 업종 · 본사 · 매출 · 순이익이 보인다)
+              SEC_UA 를 그대로 쓴다 — 새로 넣을 값은 없다
+
+   v15 변경 — /sec13f · /figi 추가 (홈 SUPER INVESTORS 가 매 분기 최신 13F 로 저절로 바뀐다)
 
    v14 변경 — /stdict 추가 (LEXICON '바로 찾기'의 한국어 낱말 뜻)
 
@@ -28,7 +67,7 @@
       그 코드를 원래 자리인 /quote 안으로 옮겼다
    ═══════════════════════════════════════════════════════ */
 export default {
-  async fetch(req) {
+  async fetch(req, env) {
     const url = new URL(req.url);
     const cors = {
       'Access-Control-Allow-Origin': '*',
@@ -67,8 +106,10 @@ export default {
         if (!/^[A-Z0-9_]{2,30}(,[A-Z0-9_]{2,30}){0,5}$/.test(id)) {
           return json({ error: 'id 가 올바르지 않습니다 (예: DFEDTARL,DFEDTARU)' }, 0);
         }
-        /* 최근 1년치만 — 전체 역사를 받으면 느리다 */
-        const from = new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
+        /* 기본은 최근 1년치(전체 역사를 받으면 느리다). v17 — from=YYYY-MM-DD 로 최대 12년까지 */
+        const fromQ = url.searchParams.get('from') || '';
+        const minFrom = new Date(Date.now() - 12 * 366 * 86400000).toISOString().slice(0, 10);
+        const from = /^\d{4}-\d{2}-\d{2}$/.test(fromQ) ? (fromQ < minFrom ? minFrom : fromQ) : new Date(Date.now() - 400 * 86400000).toISOString().slice(0, 10);
         const u = 'https://fred.stlouisfed.org/graph/fredgraph.csv?id=' + id + '&cosd=' + from;
         let t = '', st = 0;
         try {
@@ -155,6 +196,43 @@ export default {
         if (!t) return json({ channel: { total: 0, item: [] } }, 3600);
         if (!/"(channel|error)"/.test(t)) {
           return new Response(JSON.stringify({ proxy_error: '국립국어원 응답이 비정상입니다', status: r.status }), { status: 502, headers: cors });
+        }
+        return raw(t, 'application/json; charset=utf-8', /"error"/.test(t) ? 0 : 86400);
+      }
+
+      /* ── 🆕 v18 미국 기준금리 — 연준 FOMC 성명 ──
+         연준 보도자료(통화정책) RSS 에서 최근 'FOMC statement' 를 찾고, 성명 본문에서 새 목표 범위를 읽는다.
+         결정 당일 오후 2시(미 동부)에 올라오므로 뉴욕 연은 · FRED 보다 하루 넘게 빠르다. */
+      if (url.pathname === '/fomc') {
+        const r = await fetch('https://www.federalreserve.gov/feeds/press_monetary.xml', UA);
+        const xml = r.ok ? await r.text() : '';
+        const items = fomcItems(xml);
+        if (!items.length) return json({ ok: false, v: 18, error: 'feed', status: r.status }, 0);
+        for (const it of items.slice(0, 3)) {
+          try {
+            const pr = await fetch(it.link, UA);
+            if (!pr.ok) continue;
+            const got = fomcParse(await pr.text());
+            if (got) return json({ ok: true, v: 18, date: it.date, eff: fomcNext(it.date), lo: got.lo, hi: got.hi, act: got.act, chg: got.chg, url: it.link, title: it.title, at: Date.now() }, 600);
+          } catch (e) {}
+        }
+        return json({ ok: false, v: 18, error: 'parse' }, 0);
+      }
+
+      /* ── 🆕 v18 우리말샘 (국립국어원 Open API) ──
+         LEXICON '바로 찾기'가 표준국어대사전과 함께 부른다. 응답(JSON)을 그대로 돌려준다. 인증키는 저장하지 않는다. */
+      if (url.pathname === '/opendict') {
+        const key = (url.searchParams.get('key') || '').trim();
+        const q = (url.searchParams.get('q') || '').trim().slice(0, 40);
+        if (!/^[A-Za-z0-9]{16,64}$/.test(key)) return json({ error: { error_code: '020', message: '인증키가 비어 있거나 형식이 다릅니다' } }, 0);
+        if (!q) return json({ channel: { total: 0, item: [] } }, 0);
+        const u = 'https://opendict.korean.go.kr/api/search?key=' + encodeURIComponent(key)
+                + '&q=' + encodeURIComponent(q) + '&req_type=json&part=word&num=20&advanced=y&method=start';
+        const r = await fetch(u, UA);
+        const t = (await r.text()).trim();
+        if (!t) return json({ channel: { total: 0, item: [] } }, 3600);
+        if (!/"(channel|error)"/.test(t)) {
+          return new Response(JSON.stringify({ proxy_error: '우리말샘 응답이 비정상입니다', status: r.status }), { status: 502, headers: cors });
         }
         return raw(t, 'application/json; charset=utf-8', /"error"/.test(t) ? 0 : 86400);
       }
@@ -357,6 +435,309 @@ export default {
         return json(out, 30);
       }
 
+      /* ── 🆕 SUPER INVESTORS: 13F 최신 분기 (SEC EDGAR) ──
+         /sec13f?cik=0001067983[&top=20][&diff=0]
+         SEC 공식 자료만 쓴다: 제출 목록(data.sec.gov JSON) → 그 공시의 파일 목록(index.json) → 보유 종목표(XML).
+         가장 최근 13F-HR 두 건(서로 다른 분기)을 읽어 지난 분기와 비교한다 — 새로 산 것 · 늘리고 줄인 것 · 다 판 것.
+         금액은 달러(2023년 이전 공시는 천 달러 단위라 1,000을 곱한다). 같은 종목(CUSIP + 콜/풋)은 합친다. */
+      if (url.pathname === '/sec13f') {
+        const raw = (url.searchParams.get('cik') || '').replace(/\D/g, '');
+        if (!raw || raw.length > 10) return json({ ok: false, error: 'bad_cik' }, 0);
+        const cik10 = raw.padStart(10, '0'), cikN = String(parseInt(raw, 10));
+        const top = Math.max(5, Math.min(40, parseInt(url.searchParams.get('top') || '20', 10) || 20));
+        const wantDiff = url.searchParams.get('diff') !== '0';
+        const ua = String((env && env.SEC_UA) || '').trim();
+        const SEC = { headers: { 'User-Agent': ua || 'NEWNORMAL personal archive (SEC_UA not set)', 'Accept': 'application/json, application/xml, text/xml, */*' } };
+        const fail = (error, extra) => json(Object.assign({ ok: false, error, cik: cik10, uaSet: !!ua }, extra || {}), 0);
+
+        let sub;
+        try {
+          const r = await fetch('https://data.sec.gov/submissions/CIK' + cik10 + '.json', SEC);
+          if (r.status === 404) return fail('not_found');
+          if (r.status === 403 || r.status === 429) return fail('sec_forbidden', { status: r.status });
+          if (!r.ok) return fail('sec_error', { status: r.status });
+          sub = await r.json();
+        } catch (e) { return fail('sec_error', { detail: String(e) }); }
+
+        const rec = (sub && sub.filings && sub.filings.recent) || {};
+        const forms = rec.form || [], list = [];
+        for (let i = 0; i < forms.length; i++) {
+          if (forms[i] !== '13F-HR') continue;   /* 13F-HR/A(수정)·13F-NT(보고 안 함)는 뺀다 */
+          list.push({ acc: rec.accessionNumber[i], filed: rec.filingDate[i] || '', period: (rec.reportDate && rec.reportDate[i]) || '' });
+        }
+        if (!list.length) return fail('no_13f', { name: (sub && sub.name) || '' });
+        list.sort((a, b) => b.period.localeCompare(a.period) || b.filed.localeCompare(a.filed));
+        const picks = [];
+        for (const f of list) {
+          if (!picks.length || picks[picks.length - 1].period !== f.period) picks.push(f);
+          if (picks.length >= (wantDiff ? 2 : 1)) break;
+        }
+
+        const readTable = async (f) => {
+          const dir = 'https://www.sec.gov/Archives/edgar/data/' + cikN + '/' + f.acc.replace(/-/g, '') + '/';
+          const ix = await fetch(dir + 'index.json', SEC);
+          if (ix.status === 403 || ix.status === 429) throw new Error('sec_forbidden');
+          if (!ix.ok) throw new Error('index_' + ix.status);
+          const items = ((await ix.json()).directory || {}).item || [];
+          const xmls = items.filter(it => /\.xml$/i.test(it.name || '') && !/^primary_doc\.xml$/i.test(it.name || ''))
+            .sort((a, b) => (parseInt(b.size, 10) || 0) - (parseInt(a.size, 10) || 0));
+          for (const it of xmls.slice(0, 3)) {   /* 가장 큰 XML 이 보유 종목표 — 비어 있으면 다음 것 */
+            const tr = await fetch(dir + it.name, SEC);
+            if (tr.status === 403 || tr.status === 429) throw new Error('sec_forbidden');
+            if (!tr.ok) continue;
+            const rows = parse13F(await tr.text(), f.filed);
+            if (rows.size) return { dir, rows };
+          }
+          throw new Error('no_table');
+        };
+
+        let cur, prev = null;
+        try { cur = await readTable(picks[0]); }
+        catch (e) { const m = String((e && e.message) || e); return fail(m === 'sec_forbidden' ? 'sec_forbidden' : 'table_error', { detail: m }); }
+        if (picks[1]) { try { prev = await readTable(picks[1]); } catch (e) { prev = null; } }
+
+        const r1 = x => Math.round(x * 10) / 10;
+        const keyOf = x => x.cusip + '|' + x.pc.toLowerCase();
+        const all = [...cur.rows.values()].sort((a, b) => b.value - a.value);
+        const total = all.reduce((t, x) => t + x.value, 0);
+        const pm = prev ? prev.rows : null;
+        const holdings = all.slice(0, top).map(x => {
+          let chg = null;
+          if (pm) {
+            const p = pm.get(keyOf(x));
+            if (!p) chg = 'new';
+            else if (p.shares > 0) chg = Math.round((x.shares - p.shares) / p.shares * 1000) / 10;
+          }
+          return { name: x.name, cls: x.cls, cusip: x.cusip, pc: x.pc, value: Math.round(x.value), shares: x.shares, pct: total ? r1(x.value / total * 100) : 0, chg };
+        });
+        const out = { ok: true, v: 15, cik: cik10, name: (sub && sub.name) || '', form: '13F-HR', acc: picks[0].acc,
+          period: picks[0].period, filed: picks[0].filed, url: cur.dir, total: Math.round(total), count: all.length, holdings,
+          sold: [], prev: null, newCount: 0, soldCount: 0 };
+        if (pm) {
+          const ptotal = [...pm.values()].reduce((t, x) => t + x.value, 0);
+          const gone = [...pm.entries()].filter(([k]) => !cur.rows.has(k)).map(([, x]) => x).sort((a, b) => b.value - a.value);
+          out.sold = gone.slice(0, 8).map(x => ({ name: x.name, cusip: x.cusip, pc: x.pc, value: Math.round(x.value), pct: ptotal ? r1(x.value / ptotal * 100) : 0 }));
+          out.soldCount = gone.length;
+          out.newCount = all.filter(x => !pm.has(keyOf(x))).length;
+          out.prev = { period: picks[1].period, filed: picks[1].filed, total: Math.round(ptotal), count: pm.size };
+        }
+        return json(out, 21600);   /* 6시간 — 13F 는 분기에 한 번 바뀐다 */
+      }
+
+      /* ── 🆕 CUSIP → 티커 (OpenFIGI) ──
+         /figi?cusips=037833100,025816109   (키가 없으면 한 번에 10개 · 1분에 25번까지 — 사이트가 나눠서 부른다) */
+      if (url.pathname === '/figi') {
+        const key = String((env && env.OPENFIGI_KEY) || '').trim();
+        const list = [...new Set((url.searchParams.get('cusips') || '').toUpperCase().split(',').map(x => x.trim()).filter(x => /^[0-9A-Z]{8,9}$/.test(x)))].slice(0, key ? 100 : 10);
+        if (!list.length) return json({ ok: false, error: 'no_cusip' }, 0);
+        const r = await fetch('https://api.openfigi.com/v3/mapping', {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json' }, key ? { 'X-OPENFIGI-APIKEY': key } : {}),
+          body: JSON.stringify(list.map(c => ({ idType: 'ID_CUSIP', idValue: c, exchCode: 'US' })))
+        });
+        if (r.status === 429) return json({ ok: false, error: 'rate', retry: 60 }, 0);
+        if (!r.ok) return json({ ok: false, error: 'figi_' + r.status }, 0);
+        const arr = await r.json(), map = {};
+        list.forEach((c, i) => {
+          const d = arr && arr[i] && arr[i].data;
+          if (Array.isArray(d) && d.length) {
+            const p = d.find(x => x.marketSector === 'Equity') || d[0];
+            map[c] = { t: String(p.ticker || '').replace('/', '.'), n: p.name || '' };
+          } else map[c] = null;   /* 찾지 못함 — 사이트는 회사 이름을 대신 보여 준다 */
+        });
+        return json({ ok: true, map }, 604800);   /* 7일 */
+      }
+
+      /* ── 🆕 v16: 기업 한 장 (SEC EDGAR) ──
+         /company?tk=AAPL[&name=APPLE INC][&fin=0]
+         SUPER INVESTORS 상세에서 티커를 누르면 부른다. 분기마다 종목이 바뀌어도 그때그때 찾는다(미리 적어 둔 목록이 없다).
+         ① 티커 → CIK : SEC 의 상장사 목록(company_tickers.json · 이 Worker 가 12시간 기억)
+            티커가 없거나 목록에 없으면 name(13F 의 회사 이름 — 'BANK AMER CORP' 처럼 줄여 적혀 있다)으로 가장 비슷한 회사를 찾는다
+         ② 회사 기본 정보 : 제출 목록 JSON 의 머리(이름 · 업종 SIC · 거래소 · 본사 · 결산월 · 예전 이름)
+         ③ 최근 회계연도 매출 · 순이익(과 그 전 해) : XBRL companyconcept — 회사마다 쓰는 항목 이름이 달라 차례로 물어본다
+         SEC_UA(이름과 이메일)가 필요하다 — /sec13f 와 같다. */
+      if (url.pathname === '/company') {
+        const ua = String((env && env.SEC_UA) || '').trim();
+        const SEC = { headers: { 'User-Agent': ua || 'NEWNORMAL personal archive (SEC_UA not set)', 'Accept': 'application/json, */*' } };
+        const tkIn = (url.searchParams.get('tk') || '').trim().toUpperCase().replace(/\//g, '.');
+        const nameIn = (url.searchParams.get('name') || '').trim().slice(0, 120);
+        if (!/^[A-Z0-9.\- ]{0,12}$/.test(tkIn) || (!tkIn && nameIn.length < 2)) return json({ ok: false, error: 'bad_query' }, 0);
+        const fail = (error, extra) => json(Object.assign({ ok: false, v: 16, error, uaSet: !!ua }, extra || {}), 0);
+        let list;
+        try { list = await secTickers(SEC); }
+        catch (e) { const m = String((e && e.message) || e); return fail(m === 'sec_forbidden' ? 'sec_forbidden' : 'sec_error', { detail: m }); }
+        let hit = tkIn ? findTicker(list, tkIn) : null, how = hit ? 'ticker' : '';
+        if (!hit && nameIn) { hit = findByName(list, nameIn); if (hit) how = 'name'; }
+        if (!hit) return json({ ok: false, v: 16, error: 'not_found', tk: tkIn }, 86400);
+        const cik10 = String(hit.cik).padStart(10, '0');
+
+        let head;
+        try {
+          const r = await fetch('https://data.sec.gov/submissions/CIK' + cik10 + '.json', SEC);
+          if (r.status === 403 || r.status === 429) return fail('sec_forbidden', { status: r.status });
+          if (!r.ok) return fail('sec_error', { status: r.status });
+          const t = await r.text();
+          /* 제출 목록(filings)은 크다 — 회사 정보가 있는 머리만 읽는다 (Worker CPU 절약) */
+          const cut = t.indexOf(',"filings":');
+          try { head = JSON.parse(cut > 0 ? t.slice(0, cut) + '}' : t); } catch (x) { head = JSON.parse(t); }
+        } catch (e) { return fail('sec_error', { detail: String(e) }); }
+
+        const biz = (head.addresses && (head.addresses.business || head.addresses.mailing)) || {};
+        const out = {
+          ok: true, v: 16, how, tk: hit.ticker || tkIn, cik: cik10, name: head.name || hit.title || '',
+          sic: String(head.sic || ''), sicDesc: head.sicDescription || '', entity: head.entityType || '',
+          exch: (head.exchanges || []).filter(Boolean), tickers: (head.tickers || []).filter(Boolean),
+          city: biz.city || '', region: biz.stateOrCountry || '', regionDesc: biz.stateOrCountryDescription || '',
+          inc: head.stateOfIncorporationDescription || head.stateOfIncorporation || '', fye: head.fiscalYearEnd || '',
+          web: head.website || head.investorWebsite || '', desc: head.description || '', cat: head.category || '',
+          former: (head.formerNames || []).slice(0, 3).map(f => ({ name: f.name, to: String(f.to || '').slice(0, 10) })),
+          fin: null
+        };
+        if (String(out.entity).toLowerCase() === 'operating' && url.searchParams.get('fin') !== '0') {
+          const finance = /^6[0-7]\d\d$/.test(out.sic);   /* 은행 · 보험 · 증권은 '매출' 항목 이름이 다르다 */
+          const REV = finance
+            ? ['us-gaap/Revenues', 'us-gaap/RevenuesNetOfInterestExpense', 'us-gaap/RevenueFromContractWithCustomerExcludingAssessedTax', 'ifrs-full/Revenue']
+            : ['us-gaap/RevenueFromContractWithCustomerExcludingAssessedTax', 'us-gaap/Revenues', 'us-gaap/SalesRevenueNet',
+               'us-gaap/RevenueFromContractWithCustomerIncludingAssessedTax', 'ifrs-full/Revenue', 'ifrs-full/RevenueFromContractsWithCustomers'];
+          const NI = ['us-gaap/NetIncomeLoss', 'us-gaap/ProfitLoss', 'ifrs-full/ProfitLossAttributableToOwnersOfParent', 'ifrs-full/ProfitLoss'];
+          const [rev, ni] = await Promise.all([xbrlChain(cik10, REV, SEC), xbrlChain(cik10, NI, SEC)]);
+          if (rev || ni) out.fin = { rev, ni };
+        }
+        return json(out, 86400);   /* 하루 — 회사 정보는 자주 바뀌지 않는다 */
+      }
+
+      /* ── 🆕 v17: 주가 기록 여러 종목 한 번에 (Yahoo v8 chart) ──
+         /hist?s=AAPL,MSFT&r=10y&i=1mo
+         r(기간) 1d 5d 1mo 3mo 6mo 1y 2y 5y 10y max · i(간격) 5m 15m 30m 1h 1d 1wk 1mo
+         한 번에 받는 종목 수: 월봉 20 · 주봉 10 · 일봉 10(5년 이상은 4) · 분봉 5 — 무료 Worker 의 CPU 10ms 안에 들게
+         돌려주는 것: t(시각 · 초) c(종가 · 분할 반영) a(수정 종가 · 배당+분할 반영) h l v + 배당 · 분할 기록 + 시세 머리(meta)
+         종가가 빈 칸(거래 없음)인 줄은 뺀다. 계산(수익률 · 낙폭 · 변동성)은 사이트가 한다 — 여기서는 숫자를 바꾸지 않는다 */
+      if (url.pathname === '/hist') {
+        const R = ['1d', '5d', '1mo', '3mo', '6mo', '1y', '2y', '5y', '10y', 'max'];
+        const I = ['5m', '15m', '30m', '1h', '1d', '1wk', '1mo'];
+        const r = url.searchParams.get('r') || '1y', iv = url.searchParams.get('i') || '1d';
+        if (!R.includes(r) || !I.includes(iv)) return json({ ok: false, error: 'bad_range' }, 0);
+        const max = iv === '1mo' ? 20 : iv === '1wk' ? 10 : iv === '1d' ? ((r === '5y' || r === '10y' || r === 'max') ? 4 : 10) : 5;
+        const syms = [...new Set((url.searchParams.get('s') || '').split(',').map(x => x.trim().toUpperCase()).filter(x => /^[A-Z0-9.\-^=]{1,20}$/.test(x)))].slice(0, max);
+        if (!syms.length) return json({ ok: false, error: 'no_symbol' }, 0);
+        const data = {};
+        const one = async s => {
+          try {
+            const u = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=' + r + '&interval=' + iv + '&events=div%2Csplit&includeAdjustedClose=true';
+            const resp = await fetch(u, UA);
+            if (!resp.ok) { data[s] = { ok: false, error: 'http_' + resp.status }; return; }
+            data[s] = compactChart(await resp.json());
+          } catch (e) { data[s] = { ok: false, error: 'fetch' }; }
+        };
+        /* 한꺼번에 20개를 던지면 Yahoo 가 막을 수 있어 6개씩 */
+        for (let k = 0; k < syms.length; k += 6) await Promise.all(syms.slice(k, k + 6).map(one));
+        return json({ ok: true, v: 17, r, i: iv, at: Date.now(), data }, iv === '1mo' || iv === '1wk' ? 21600 : iv === '1d' ? 1800 : 60);
+      }
+
+      /* ── 🆕 v17: SEC EDGAR 공식 JSON 그대로 전달 ──
+         /sec?p=<경로>  — 아래 모양의 주소만 통과시킨다(나머지는 not_allowed).
+           submissions/CIK##########.json                         공시 목록 (거의 실시간 · SEC 문서: 1초 안팎)
+           api/xbrl/companyfacts/CIK##########.json               한 회사의 XBRL 재무 숫자 전부
+           api/xbrl/companyconcept/CIK##########/{분류}/{항목}.json
+           api/xbrl/frames/{분류}/{항목}/{단위}/CY####(Q#)(I).json  같은 기간 · 같은 항목의 모든 회사 값 (분기 · 연간 · 시점)
+           files/company_tickers.json · files/company_tickers_exchange.json   티커 ↔ CIK
+         본문은 손대지 않고 흘려보낸다(파싱하지 않음 → Worker CPU 거의 0). SEC 규칙: 초당 10회 이하 · 보내는 사람(SEC_UA) 표시 */
+      if (url.pathname === '/sec') {
+        const p = (url.searchParams.get('p') || '').replace(/^\/+/, '');
+        let host = '', ttl = 0;
+        if (/^submissions\/CIK\d{10}\.json$/.test(p)) { host = 'https://data.sec.gov/'; ttl = 600; }
+        else if (/^api\/xbrl\/companyfacts\/CIK\d{10}\.json$/.test(p)) { host = 'https://data.sec.gov/'; ttl = 21600; }
+        else if (/^api\/xbrl\/companyconcept\/CIK\d{10}\/(us-gaap|dei|ifrs-full|srt)\/[A-Za-z0-9]{2,180}\.json$/.test(p)) { host = 'https://data.sec.gov/'; ttl = 21600; }
+        else if (/^api\/xbrl\/frames\/(us-gaap|dei|ifrs-full|srt)\/[A-Za-z0-9]{2,180}\/[A-Za-z0-9\-]{1,40}\/CY\d{4}(Q[1-4]I?)?\.json$/.test(p)) { host = 'https://data.sec.gov/'; ttl = 21600; }
+        else if (p === 'files/company_tickers.json' || p === 'files/company_tickers_exchange.json') { host = 'https://www.sec.gov/'; ttl = 86400; }
+        else return json({ ok: false, error: 'not_allowed' }, 0);
+        const ua = String((env && env.SEC_UA) || '').trim();
+        let r;
+        try { r = await fetch(host + p, { headers: { 'User-Agent': ua || 'NEWNORMAL personal archive (SEC_UA not set)', 'Accept': 'application/json' } }); }
+        catch (e) { return new Response(JSON.stringify({ ok: false, error: 'sec_error', detail: String(e) }), { status: 502, headers: cors }); }
+        const h = { ...cors, 'Cache-Control': 'public, max-age=' + (r.ok ? ttl : 60), 'X-SEC-Status': String(r.status) };
+        if (r.status === 404) return new Response(JSON.stringify({ ok: false, error: 'not_found' }), { status: 404, headers: h });
+        if (r.status === 403 || r.status === 429) return new Response(JSON.stringify({ ok: false, error: 'sec_forbidden', status: r.status, uaSet: !!ua }), { status: 503, headers: h });
+        if (!r.ok) return new Response(JSON.stringify({ ok: false, error: 'sec_error', status: r.status }), { status: 502, headers: h });
+        return new Response(r.body, { status: 200, headers: h });
+      }
+
+      /* ── 🆕 v17: 시가총액 · 다음 실적 발표일 (Yahoo v7 quote — 쿠키 · crumb 필요) ──
+         /yq?s=AAPL,MSFT (최대 50)  → { ok, data: { AAPL: { mcap, sh, et, ets, ete, est, pe, eps, px, t, type, name, cur, ex } } }
+         Yahoo 가 막으면 { ok:false } — 사이트는 'SEC 발행주식수 × 주가'로 계산한 값을 쓴다 */
+      if (url.pathname === '/yq') {
+        const syms = [...new Set((url.searchParams.get('s') || '').toUpperCase().split(',').map(x => x.trim()).filter(x => /^[A-Z0-9.\-^=]{1,20}$/.test(x)))].slice(0, 50);
+        if (!syms.length) return json({ ok: false, error: 'no_symbol' }, 0);
+        const got = await yahooAuthed('https://query2.finance.yahoo.com/v7/finance/quote?symbols=' + encodeURIComponent(syms.join(',')));
+        if (!got.ok) return json({ ok: false, v: 17, error: got.error }, 0);
+        const out = {};
+        (((got.data || {}).quoteResponse || {}).result || []).forEach(o => {
+          if (!o || !o.symbol) return;
+          out[o.symbol] = { mcap: o.marketCap ?? null, sh: o.sharesOutstanding ?? null, et: o.earningsTimestamp ?? null, ets: o.earningsTimestampStart ?? null,
+            ete: o.earningsTimestampEnd ?? null, est: o.isEarningsDateEstimate ?? null, pe: o.trailingPE ?? null, eps: o.epsTrailingTwelveMonths ?? null,
+            px: o.regularMarketPrice ?? null, t: o.regularMarketTime ?? null, type: o.quoteType || '', name: o.longName || o.shortName || '', cur: o.currency || '', ex: o.fullExchangeName || '' };
+        });
+        return json({ ok: true, v: 17, at: Date.now(), data: out }, 300);
+      }
+
+      /* ── 🆕 v17: ETF 상위 보유 종목 · 실적 발표 일정 · 회사 소개 (Yahoo quoteSummary) ──
+         /yh?s=SMH&m=topHoldings[,calendarEvents,summaryDetail,defaultKeyStatistics,assetProfile] */
+      if (url.pathname === '/yh') {
+        const s = (url.searchParams.get('s') || '').trim().toUpperCase();
+        if (!/^[A-Z0-9.\-^=]{1,20}$/.test(s)) return json({ ok: false, error: 'bad_symbol' }, 0);
+        const ALLOW = ['topHoldings', 'calendarEvents', 'summaryDetail', 'defaultKeyStatistics', 'assetProfile'];
+        const mods = (url.searchParams.get('m') || 'topHoldings').split(',').filter(x => ALLOW.includes(x)).slice(0, 4);
+        if (!mods.length) return json({ ok: false, error: 'bad_module' }, 0);
+        const got = await yahooAuthed('https://query2.finance.yahoo.com/v10/finance/quoteSummary/' + encodeURIComponent(s) + '?modules=' + mods.join(','));
+        if (!got.ok) return json({ ok: false, v: 17, error: got.error }, 0);
+        const qs = (got.data || {}).quoteSummary || {};
+        const res = qs.result && qs.result[0];
+        if (!res) return json({ ok: false, v: 17, error: (qs.error && qs.error.code) || 'no_result' }, 0);
+        const raw = o => (o && typeof o === 'object') ? (o.raw ?? null) : (typeof o === 'number' ? o : null);
+        const out = { ok: true, v: 17, s, at: Date.now() };
+        if (res.topHoldings) out.holdings = (res.topHoldings.holdings || []).map(h => ({ s: h.symbol || '', n: h.holdingName || '', w: raw(h.holdingPercent) }));
+        if (res.calendarEvents) {
+          const e = res.calendarEvents.earnings || {};
+          out.earn = (e.earningsDate || []).map(raw).filter(x => x != null);
+          out.exDiv = raw(res.calendarEvents.exDividendDate);
+        }
+        if (res.summaryDetail) out.mcap = raw(res.summaryDetail.marketCap);
+        if (res.defaultKeyStatistics) out.sh = raw(res.defaultKeyStatistics.sharesOutstanding);
+        if (res.assetProfile) {
+          const a = res.assetProfile;
+          out.profile = { sector: a.sector || '', industry: a.industry || '', web: a.website || '', emp: a.fullTimeEmployees ?? null, country: a.country || '', summary: String(a.longBusinessSummary || '').slice(0, 1500) };
+        }
+        return json(out, 21600);
+      }
+
+      /* ── 🆕 v17: 종목 뉴스 (구글 뉴스 RSS · 영어는 막히면 Yahoo 검색 뉴스로) ──
+         /gnews?q=NVIDIA&hl=ko|en  → { ok, items: [{ title, link, pub, src }] } */
+      if (url.pathname === '/gnews') {
+        const q = (url.searchParams.get('q') || '').trim().slice(0, 120);
+        const en = url.searchParams.get('hl') === 'en';
+        if (!q) return json({ ok: false, error: 'no_query', items: [] }, 0);
+        const feed = 'https://news.google.com/rss/search?q=' + encodeURIComponent(q) + (en ? '&hl=en-US&gl=US&ceid=US:en' : '&hl=ko&gl=KR&ceid=KR:ko');
+        const items = [];
+        try {
+          const xml = await fetch(feed, UA).then(r => r.text());
+          for (const c of xml.split('<item>').slice(1, 21)) {
+            const g = t => { const m = c.match(new RegExp('<' + t + '[^>]*>([\\s\\S]*?)</' + t + '>')); return m ? m[1].replace(/<!\[CDATA\[|\]\]>/g, '').replace(/<[^>]+>/g, '').trim() : ''; };
+            const src = unXml(g('source'));
+            let title = unXml(g('title'));
+            if (src && title.endsWith(' - ' + src)) title = title.slice(0, -(src.length + 3));
+            const link = g('link');
+            if (title && link) items.push({ title, link, pub: g('pubDate'), src });
+          }
+        } catch (e) {}
+        if (!items.length && en) {
+          try {
+            const d = await fetch('https://query1.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(q) + '&quotesCount=0&newsCount=12&listsCount=0', UA).then(r => r.json());
+            ((d && d.news) || []).forEach(n => { if (n && n.title && n.link) items.push({ title: n.title, link: n.link, pub: n.providerPublishTime ? new Date(n.providerPublishTime * 1000).toUTCString() : '', src: n.publisher || '' }); });
+          } catch (e) {}
+        }
+        return json({ ok: true, v: 17, items }, 600);
+      }
+
       /* ── 뉴스 ── */
       if (url.pathname === '/news') {
         const feeds = [['매일경제', 'https://www.mk.co.kr/rss/30100041/'], ['한국경제', 'https://www.hankyung.com/feed/economy'], ['연합뉴스', 'https://www.yna.co.kr/rss/economy.xml']];
@@ -381,9 +762,237 @@ export default {
       if (url.pathname !== '/' && url.pathname !== '') {
         return new Response(JSON.stringify({ error: 'unknown path', path: url.pathname }), { status: 404, headers: cors });
       }
-      return json({ ok: true, v: 14, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict'] }, 0);
+      return json({ ok: true, v: 18, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
     } catch (e) {
       return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: cors });
     }
   }
 };
+
+
+/* ── v16 /company 도우미 ── */
+/* SEC 상장사 목록 — 이 Worker(아이솔레이트)가 살아 있는 동안 12시간 기억한다. 통째로 JSON 으로 풀지 않고 글자로 찾는다(CPU 절약) */
+let SEC_TK = null;
+async function secTickers(SEC) {
+  if (SEC_TK && Date.now() - SEC_TK.at < 12 * 3600e3) return SEC_TK.text;
+  const r = await fetch('https://www.sec.gov/files/company_tickers.json', SEC);
+  if (r.status === 403 || r.status === 429) throw new Error('sec_forbidden');
+  if (!r.ok) throw new Error('tickers_' + r.status);
+  const text = await r.text();
+  if (text.indexOf('"cik_str"') < 0) throw new Error('tickers_format');
+  SEC_TK = { at: Date.now(), text };
+  return text;
+}
+function tkEntryAt(text, i) {
+  const s = text.lastIndexOf('{', i), e = text.indexOf('}', i);
+  if (s < 0 || e < 0) return null;
+  try { const o = JSON.parse(text.slice(s, e + 1)); return o && o.cik_str ? { cik: o.cik_str, ticker: o.ticker, title: o.title } : null; } catch (x) { return null; }
+}
+/* BRK.B · BRK/B · BRK B → SEC 는 BRK-B 로 적는다 */
+function findTicker(text, tk) {
+  const cands = [...new Set([tk, tk.replace(/[.\/ ]/g, '-'), tk.replace(/[.\-\/ ]/g, '')])];
+  for (const c of cands) {
+    const i = text.indexOf('"ticker":"' + c + '"');
+    if (i >= 0) { const h = tkEntryAt(text, i); if (h) return h; }
+  }
+  return null;
+}
+/* 13F 이름은 줄여 적는다 (BANK AMER CORP · OCCIDENTAL PETE CORP · ALLY FINL INC) — 풀어서 견준다 */
+const NM_STOP = new Set(['INC', 'CORP', 'CORPORATION', 'CO', 'COMPANY', 'LTD', 'LIMITED', 'PLC', 'HOLDINGS', 'HOLDING', 'HLDGS', 'HLDG', 'GROUP', 'GRP', 'THE',
+  'CL', 'CLASS', 'NEW', 'DEL', 'DE', 'COM', 'SA', 'NV', 'AG', 'SE', 'LLC', 'LP', 'TRUST', 'TR', 'SHS', 'ADR', 'ADS', 'SPONSORED', 'SPON', 'ORD', 'OF', 'AND', 'A', 'B', 'C', 'N', 'V']);
+const NM_ABBR = { AMER: 'AMERICA', PETE: 'PETROLEUM', FINL: 'FINANCIAL', INTL: 'INTERNATIONAL', SVCS: 'SERVICES', SYS: 'SYSTEMS', TECH: 'TECHNOLOGIES', MGMT: 'MANAGEMENT',
+  PPTYS: 'PROPERTIES', RLTY: 'REALTY', INDS: 'INDUSTRIES', LABS: 'LABORATORIES', PHARMA: 'PHARMACEUTICALS', ENTMT: 'ENTERTAINMENT', MTRS: 'MOTORS', RES: 'RESOURCES',
+  NATL: 'NATIONAL', GEN: 'GENERAL', ELEC: 'ELECTRIC', CHEM: 'CHEMICAL', MFG: 'MANUFACTURING', PRODS: 'PRODUCTS', COMMUNICATIONS: 'COMMUNICATIONS', COMMNS: 'COMMUNICATIONS', BANCORPORATION: 'BANCORP' };
+function nmWords(s) {
+  return String(s || '').toUpperCase().replace(/['’]/g, '').replace(/\/[A-Z]{2,3}\/?/g, ' ').replace(/[^A-Z0-9 ]+/g, ' ')
+    .split(/\s+/).filter(w => w && !NM_STOP.has(w)).map(w => NM_ABBR[w] || w);
+}
+function findByName(text, name) {
+  const q = nmWords(name); if (!q.length) return null;
+  const key = q.slice().sort((a, b) => b.length - a.length)[0].slice(0, 5);
+  if (key.length < 3) return null;
+  const re = new RegExp('\\{"cik_str":(\\d+),"ticker":"([^"]+)","title":"([^"]*' + key.replace(/[^A-Z0-9]/g, '') + '[^"]*)"\\}', 'gi');
+  let m, best = null, bestScore = 0, n = 0;
+  while ((m = re.exec(text)) && n < 400) {
+    n++;
+    const tw = nmWords(m[3]);
+    let hitN = 0;
+    q.forEach(w => { if (tw.some(t => t === w || (w.length >= 3 && t.startsWith(w)) || (t.length >= 3 && w.startsWith(t)))) hitN++; });
+    const score = hitN / q.length - Math.max(0, tw.length - q.length) * 0.02;
+    if (score > bestScore + 1e-9) { bestScore = score; best = { cik: +m[1], ticker: m[2], title: m[3] }; }   /* 같은 점수면 앞(큰 회사)이 이긴다 */
+  }
+  return bestScore >= 0.5 ? best : null;
+}
+/* XBRL — 최근 회계연도(1년짜리) 값과 그 전 해 값 */
+function pickAnnual(j) {
+  const units = (j && j.units) || {};
+  const unit = units.USD ? 'USD' : (Object.keys(units).find(u => /^[A-Z]{3}$/.test(u)) || '');
+  const day = s => Date.parse(s + 'T00:00:00Z');
+  const arr = (units[unit] || []).filter(f => f && f.start && f.end && /^(10-K|20-F|40-F)/.test(f.form || '')
+    && (day(f.end) - day(f.start)) / 864e5 >= 340 && (day(f.end) - day(f.start)) / 864e5 <= 380 && typeof f.val === 'number');
+  if (!arr.length) return null;
+  arr.sort((a, b) => b.end.localeCompare(a.end) || String(b.filed || '').localeCompare(String(a.filed || '')));
+  const cur = arr[0], want = day(cur.end) - 365 * 864e5;
+  const prev = arr.find(f => Math.abs(day(f.end) - want) < 25 * 864e5);
+  return { val: cur.val, end: cur.end, start: cur.start, fy: cur.fy, form: cur.form, filed: cur.filed, unit, prev: prev ? { val: prev.val, end: prev.end } : null };
+}
+/* 항목 이름을 차례로 — 최근 것(18개월 안)을 찾으면 멈춘다. 못 찾으면 그중 가장 최근 것 */
+async function xbrlChain(cik10, tags, SEC) {
+  let best = null;
+  for (const t of tags) {
+    let r;
+    try { r = await fetch('https://data.sec.gov/api/xbrl/companyconcept/CIK' + cik10 + '/' + t + '.json', SEC); } catch (e) { continue; }
+    if (r.status === 403 || r.status === 429) break;
+    if (!r.ok) continue;
+    let a = null;
+    try { a = pickAnnual(await r.json()); } catch (e) { a = null; }
+    if (!a) continue;
+    a.tag = t;
+    if (!best || a.end > best.end) best = a;
+    if (Date.now() - Date.parse(a.end + 'T00:00:00Z') < 550 * 864e5) return a;
+  }
+  return best;
+}
+
+/* ── 13F 보유 종목표(XML) 읽기 ──
+   <infoTable> 마다 회사 이름 · 종류 · CUSIP · 금액 · 수량 · 콜/풋. 이름공간 접두어(ns1: 등)가 붙어 와도 읽는다.
+   같은 CUSIP(+ 콜/풋)은 하나로 합친다 — 여러 운용 주체로 나눠 적는 곳이 많다. */
+const T13 = {};
+['nameOfIssuer', 'titleOfClass', 'cusip', 'value', 'sshPrnamt', 'sshPrnamtType', 'putCall'].forEach(t => {
+  T13[t] = new RegExp('<(?:[\\w-]+:)?' + t + '\\b[^>]*>([^<]*)<');
+});
+function x13(b, t) { const m = T13[t].exec(b); return m ? m[1].trim() : ''; }
+function unXml(s) { return String(s || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'"); }
+function parse13F(xml, filed) {
+  const mult = (filed && filed < '2023-01-03') ? 1000 : 1;   /* 2023-01-03 이전 공시는 천 달러 단위 */
+  const agg = new Map();
+  const re = /<(?:[\w-]+:)?infoTable\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?infoTable>/gi;
+  let m;
+  while ((m = re.exec(xml))) {
+    const b = m[1];
+    const cusip = x13(b, 'cusip').toUpperCase();
+    if (!cusip) continue;
+    const pc = x13(b, 'putCall');
+    const key = cusip + '|' + pc.toLowerCase();
+    const value = (parseFloat(x13(b, 'value').replace(/,/g, '')) || 0) * mult;
+    const shares = parseFloat(x13(b, 'sshPrnamt').replace(/,/g, '')) || 0;
+    const o = agg.get(key);
+    if (o) { o.value += value; o.shares += shares; }
+    else agg.set(key, { name: unXml(x13(b, 'nameOfIssuer')), cls: unXml(x13(b, 'titleOfClass')), cusip, pc, value, shares });
+  }
+  return agg;
+}
+
+
+/* ── v17 /hist 도우미 — Yahoo 차트 응답을 작게 줄인다 (값은 소수 4자리까지 · 1 미만은 6자리) ── */
+function compactChart(d) {
+  const res = d && d.chart && d.chart.result && d.chart.result[0];
+  if (!res) return { ok: false, error: (d && d.chart && d.chart.error && d.chart.error.code) || 'no_result' };
+  const m = res.meta || {};
+  const ts = res.timestamp || [];
+  const q = (res.indicators && res.indicators.quote && res.indicators.quote[0]) || {};
+  const adjA = res.indicators && res.indicators.adjclose && res.indicators.adjclose[0] && res.indicators.adjclose[0].adjclose;
+  const rp = v => (v == null || !isFinite(v)) ? null : (Math.abs(v) >= 1 ? Math.round(v * 1e4) / 1e4 : Math.round(v * 1e6) / 1e6);
+  const t = [], c = [], a = [], h = [], l = [], vo = [];
+  for (let k = 0; k < ts.length; k++) {
+    const cl = q.close ? q.close[k] : null;
+    if (cl == null || !isFinite(cl)) continue;
+    t.push(ts[k]); c.push(rp(cl)); a.push(adjA ? rp(adjA[k]) : null);
+    h.push(q.high ? rp(q.high[k]) : null); l.push(q.low ? rp(q.low[k]) : null);
+    vo.push(q.volume && q.volume[k] != null ? Math.round(q.volume[k]) : null);
+  }
+  const ev = res.events || {};
+  const div = Object.values(ev.dividends || {}).filter(x => x && x.date != null).map(x => [x.date, rp(x.amount)]).sort((x, y) => x[0] - y[0]);
+  const spl = Object.values(ev.splits || {}).filter(x => x && x.date != null).map(x => [x.date, x.numerator, x.denominator]).sort((x, y) => x[0] - y[0]);
+  return {
+    ok: true,
+    meta: { sym: m.symbol || '', cur: m.currency || '', ex: m.exchangeName || '', fx: m.fullExchangeName || '', type: m.instrumentType || '', tz: m.exchangeTimezoneName || '',
+      gmt: m.gmtoffset || 0, px: m.regularMarketPrice ?? null, pxT: m.regularMarketTime ?? null, pc: m.chartPreviousClose ?? null, prev: m.previousClose ?? null,
+      hi52: m.fiftyTwoWeekHigh ?? null, lo52: m.fiftyTwoWeekLow ?? null, first: m.firstTradeDate ?? null, name: m.longName || m.shortName || '', gran: m.dataGranularity || '', rng: m.range || '' },
+    t, c, a, h, l, v: vo, div, spl
+  };
+}
+
+/* ── v17 Yahoo 쿠키 · crumb — 이 Worker(아이솔레이트)가 살아 있는 동안 1시간 기억. 401 · 403 이면 한 번 새로 받는다 ── */
+const BUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+let YC = null;
+async function yahooCrumb(force) {
+  if (!force && YC && Date.now() - YC.at < 3600e3) return YC;
+  YC = null;
+  const r1 = await fetch('https://fc.yahoo.com/', { headers: { 'User-Agent': BUA, 'Accept': 'text/html' }, redirect: 'manual' });
+  let sc = '';
+  try { sc = typeof r1.headers.getSetCookie === 'function' ? r1.headers.getSetCookie().join('; ') : (r1.headers.get('set-cookie') || ''); } catch (e) { sc = r1.headers.get('set-cookie') || ''; }
+  const m = /(?:^|[;,\s])(A3=[^;,\s]+)/.exec(sc);
+  if (!m) throw new Error('no_cookie');
+  const cookie = m[1];
+  const r2 = await fetch('https://query2.finance.yahoo.com/v1/test/getcrumb', { headers: { 'User-Agent': BUA, 'Cookie': cookie, 'Accept': 'text/plain' } });
+  const crumb = (await r2.text()).trim();
+  if (!r2.ok || !crumb || crumb.length > 40 || /[\s<>{}]/.test(crumb)) throw new Error('no_crumb_' + r2.status);
+  YC = { cookie, crumb, at: Date.now() };
+  return YC;
+}
+async function yahooAuthed(u) {
+  let err = 'crumb';
+  for (let k = 0; k < 2; k++) {
+    try {
+      const c = await yahooCrumb(k > 0);
+      const r = await fetch(u + (u.indexOf('?') >= 0 ? '&' : '?') + 'crumb=' + encodeURIComponent(c.crumb), { headers: { 'User-Agent': BUA, 'Cookie': c.cookie, 'Accept': 'application/json' } });
+      if (r.status === 401 || r.status === 403) { YC = null; err = 'auth_' + r.status; continue; }
+      if (r.status === 429) return { ok: false, error: 'rate' };
+      if (!r.ok) return { ok: false, error: 'http_' + r.status };
+      return { ok: true, data: await r.json() };
+    } catch (e) { YC = null; err = String((e && e.message) || e).slice(0, 60); }
+  }
+  return { ok: false, error: err };
+}
+
+
+/* ── v18 /fomc 도우미 ── */
+/* 연준 보도자료 RSS → FOMC 성명 목록 (최근 것 먼저). 주소 monetaryYYYYMMDDa.htm 에서 날짜를 읽는다 */
+function fomcItems(xml) {
+  const out = [];
+  const re = /<item\b[\s\S]*?<\/item>/gi;
+  let m;
+  while ((m = re.exec(String(xml || '')))) {
+    const c = m[0];
+    const g = t => { const x = c.match(new RegExp('<' + t + '[^>]*>([\\s\\S]*?)</' + t + '>', 'i')); return x ? x[1].replace(/<!\[CDATA\[|\]\]>/g, '').trim() : ''; };
+    const title = g('title'), link = g('link');
+    if (!/FOMC statement/i.test(title)) continue;
+    const d = /monetary(\d{4})(\d{2})(\d{2})[a-z]?\.htm/i.exec(link);
+    if (!d || !/^https:\/\/www\.federalreserve\.gov\//.test(link)) continue;
+    out.push({ title, link, date: d[1] + '-' + d[2] + '-' + d[3] });
+  }
+  out.sort((a, b) => b.date.localeCompare(a.date));
+  return out;
+}
+/* '3-3/4' → 3.75 · '1/4' → 0.25 · '4' → 4 */
+function fomcNum(s) {
+  s = String(s || '').replace(/[\u2010-\u2015\u2212]/g, '-').trim();
+  let m = /^(\d+)-(\d+)\/(\d+)$/.exec(s);
+  if (m) return +m[1] + (+m[2]) / (+m[3]);
+  m = /^(\d+)\/(\d+)$/.exec(s);
+  if (m) return (+m[1]) / (+m[2]);
+  m = /^(\d+(?:\.\d+)?)$/.exec(s);
+  return m ? +m[1] : null;
+}
+/* 성명 본문에서 'decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent' 를 읽는다 */
+function fomcParse(html) {
+  const t = String(html || '').replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;|&#160;/gi, ' ').replace(/&#8209;|&#x2011;|&ndash;|&#8211;|&mdash;|&#8212;/gi, '-')
+    .replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, ' ');
+  const m = /decided to (raise|increase|lower|reduce|cut|maintain|keep)[^.]{0,40}?target range for the federal funds rate(?: by ([0-9][0-9\-\/]*) percentage points?)? (?:to|at) ([0-9][0-9\-\/]*) to ([0-9][0-9\-\/]*) percent/i.exec(t);
+  if (!m) return null;
+  const lo = fomcNum(m[3]), hi = fomcNum(m[4]);
+  if (lo == null || hi == null || hi < lo || hi > 25) return null;
+  const v = m[1].toLowerCase();
+  const act = /raise|increase/.test(v) ? 'raise' : /lower|reduce|cut/.test(v) ? 'lower' : 'hold';
+  let chg = act === 'hold' ? 0 : (m[2] ? fomcNum(m[2]) : null);
+  if (chg != null && act === 'lower') chg = -chg;
+  return { lo, hi, act, chg };
+}
+/* 새 목표 범위가 적용되는 날 = 결정 다음 날 */
+function fomcNext(d) {
+  const t = Date.parse(String(d) + 'T00:00:00Z');
+  if (isNaN(t)) return '';
+  return new Date(t + 86400000).toISOString().slice(0, 10);
+}

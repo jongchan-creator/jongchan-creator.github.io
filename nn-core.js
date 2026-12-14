@@ -266,7 +266,7 @@ function tRow(label,sub,usdVal,chg,opts){
     '<div class="t-label">'+label+'</div>'+
     (sub?'<div class="t-sub">'+sub+'</div>':'')+
     '</div></div><div class="t-right"><div class="t-val">'+valStr+'</div>'+
-    krwStr+chgHtml(chg)+'</div></div>';
+    krwStr+(opts.chgHtml?opts.chgHtml:chgHtml(chg))+'</div></div>';
 }
 
 function rankChgHtml(rk,pr){
@@ -996,7 +996,8 @@ function polWithin(p, ms){
 /* 프록시 경유 (Worker 우선 → 직접 → 공용 프록시)
    ⚠ check(body) — 받은 내용이 '진짜 그 자료'인지 확인한다 (2026-09-21)
    프록시(Worker)에 /fred · /ecos 기능이 없으면 모르는 주소에도 200 과 엉뚱한 JSON 을 돌려주던 때가 있었다 — 내용이 틀리면 다음 경로로.
-   opt.noPublic — 인증키가 든 주소는 공용 프록시로 보내지 않는다 · opt.budget — 이 자료 하나에 쓸 전체 시간 */
+   opt.noPublic — 인증키가 든 주소는 공용 프록시로 보내지 않는다 · opt.budget — 이 자료 하나에 쓸 전체 시간
+   opt.html — 받으려는 것이 웹페이지(FOMC 성명)일 때: HTML 이라고 버리지 않고 check() 로만 가린다 (2026-12-14) */
 var polSkip={};   /* 이번 방문에서 '엉뚱한 응답' · CORS · 시간 초과로 실패한 경로는 다시 두드리지 않는다([↻ 지금 받기]는 처음부터) */
 async function polFetch(target, workerPath, check, opt){
   opt=opt||{};
@@ -1020,7 +1021,7 @@ async function polFetch(target, workerPath, check, opt){
     try{
       var body=await polGet(tries[i].u, Math.min(opt.each||8000, left), opt.fresh);
       /* 프록시가 오류 페이지(HTML)를 200 으로 돌려주는 경우를 걸러 낸다 */
-      if(/^\s*<(!doctype|html)/i.test(body)){ polSkip[key]=1; throw new Error('proxy html'); }
+      if(!opt.html && /^\s*<(!doctype|html)/i.test(body)){ polSkip[key]=1; throw new Error('proxy html'); }
       if(check && !check(body)){ polSkip[key]=1; throw new Error('엉뚱한 응답'); }
       return body;
     }catch(e){
@@ -1043,8 +1044,8 @@ async function polUSnyfed(fresh){
   if(!a.length) throw new Error('no data');
   return { lo:+a[0].targetRateFrom, hi:+a[0].targetRateTo, date:String(a[0].effectiveDate||''), src:'NY Fed' };
 }
-async function polUS(fresh){
-  try{ return await polUSnyfed(fresh); }catch(e){}
+/* 미국 — ② FRED 목표 범위 상·하단 (일별 — 새 범위가 적용되는 날짜로 바뀐다) */
+async function polUSfred(fresh){
   var txt=await polFetch('https://fred.stlouisfed.org/graph/fredgraph.csv?id=DFEDTARL,DFEDTARU', '/fred?id=DFEDTARL,DFEDTARU', function(b){ return /^\s*(observation_date|DATE)\s*,/i.test(b); }, {budget:12000, fresh:fresh});
   var lines=String(txt||'').trim().split(/\r?\n/);
   if(lines.length<2) throw new Error('no data');
@@ -1055,6 +1056,169 @@ async function polUS(fresh){
     if(!isNaN(lo)&&!isNaN(hi)) return { lo:lo, hi:hi, date:(c[0]||'').trim(), src:'FRED' };
   }
   throw new Error('no valid row');
+}
+
+/* ══════════ 2026-12-14 (§0-AV) — 연준이 금리를 올렸는데 사이트는 그대로이던 것 ══════════
+   회장님: "fed 가 미국 기준금리 올린 걸로 아는데 자동으로 변경되지 않고, 지금 받기를 눌러도 그대로네."
+   원인
+     ① 미국은 뉴욕 연은 실효금리(EFFR) API 하나만 보고, 그게 되면 FRED 는 묻지도 않았다.
+     ② 뉴욕 연은은 '다음 영업일 오전 9시(미 동부)'에 전날 값을 올리고, 새 목표 범위는 결정 '다음 날'부터 적용된다.
+        12/9 오후 2시 인상 → 12/10 부터 4.00–4.25% → 뉴욕 연은에는 12/11 오전에야 나타난다(한국 시각 12/11 밤).
+        그 사이 [↻ 지금 받기]를 눌러도 뉴욕 연은의 최신은 12/8 자료(3.75–4.00%)였다.
+   지금
+     - 세 곳을 **함께** 묻는다: 뉴욕 연은 · FRED · **연준 FOMC 성명**(결정 당일 오후 2시에 올라온다 — 가장 빠르다).
+       성명은 내 Worker v18 의 /fomc 로, 없으면 연준 보도자료 RSS → 성명 페이지를 공용 프록시로 받아 직접 읽는다.
+     - 받은 것 중 '가장 늦게 적용되는' 값을 보여 준다(성명은 적용 시작일 = 결정 다음 날로 비교).
+       같은 날이면 실제 자료(뉴욕 연은 › FRED)를 앞세우고, 지난번에 받은 값보다 오래된 자료로는 되돌아가지 않는다.
+     - 먼저 도착한 것부터 바로 그린다 — 느린 공용 프록시를 기다리느라 카드가 멈춰 있지 않게.
+     - 결정 뒤 3주 동안 금리 칸에 ▲ +0.25%p(인하면 ▼) · 아래 글에 '12/9 FOMC 인상 결정 · 12/10부터'.
+     - 자동 갱신: 평소 6시간마다 — 예정된 FOMC 결정 시각(오후 2시 ET)이 지난 뒤 4일 동안은 새 결정을 받을 때까지 20분마다. */
+
+/* 연준 보도자료 RSS → FOMC 성명 목록(최근 것 먼저) · 주소 monetaryYYYYMMDDa.htm 에서 날짜를 읽는다 */
+var FOMC_RSS='https://www.federalreserve.gov/feeds/press_monetary.xml';
+function fomcItems(xml){
+  var out=[], re=/<item\b[\s\S]*?<\/item>/gi, m;
+  while((m=re.exec(String(xml||'')))){
+    var c=m[0];
+    var g=function(t){ var x=c.match(new RegExp('<'+t+'[^>]*>([\\s\\S]*?)</'+t+'>','i')); return x ? x[1].replace(/<!\[CDATA\[|\]\]>/g,'').trim() : ''; };
+    var title=g('title'), link=g('link');
+    if(!/FOMC statement/i.test(title)) continue;
+    var d=/monetary(\d{4})(\d{2})(\d{2})[a-z]?\.htm/i.exec(link);
+    if(!d || !/^https:\/\/www\.federalreserve\.gov\//.test(link)) continue;
+    out.push({ title:title, link:link, date:d[1]+'-'+d[2]+'-'+d[3] });
+  }
+  out.sort(function(a,b){ return b.date.localeCompare(a.date); });
+  return out;
+}
+/* '3-3/4' → 3.75 · '1/4' → 0.25 · '4' → 4 */
+function fomcNum(s){
+  s=String(s||'').replace(/[\u2010-\u2015\u2212]/g,'-').trim();
+  var m=/^(\d+)-(\d+)\/(\d+)$/.exec(s);
+  if(m) return +m[1] + (+m[2])/(+m[3]);
+  m=/^(\d+)\/(\d+)$/.exec(s);
+  if(m) return (+m[1])/(+m[2]);
+  m=/^(\d+(?:\.\d+)?)$/.exec(s);
+  return m ? +m[1] : null;
+}
+/* 성명 본문: 'decided to raise the target range for the federal funds rate by 1/4 percentage point to 4 to 4-1/4 percent' */
+function fomcParse(html){
+  var t=String(html||'').replace(/<[^>]+>/g,' ')
+    .replace(/&nbsp;|&#160;/gi,' ').replace(/&#8209;|&#x2011;|&ndash;|&#8211;|&mdash;|&#8212;/gi,'-')
+    .replace(/[\u2010-\u2015\u2212]/g,'-').replace(/\s+/g,' ');
+  var m=/decided to (raise|increase|lower|reduce|cut|maintain|keep)[^.]{0,40}?target range for the federal funds rate(?: by ([0-9][0-9\-\/]*) percentage points?)? (?:to|at) ([0-9][0-9\-\/]*) to ([0-9][0-9\-\/]*) percent/i.exec(t);
+  if(!m) return null;
+  var lo=fomcNum(m[3]), hi=fomcNum(m[4]);
+  if(lo==null || hi==null || hi<lo || hi>25) return null;
+  var v=m[1].toLowerCase();
+  var act=/raise|increase/.test(v)?'raise':/lower|reduce|cut/.test(v)?'lower':'hold';
+  var chg=act==='hold' ? 0 : (m[2] ? fomcNum(m[2]) : null);
+  if(chg!=null && act==='lower') chg=-chg;
+  return { lo:lo, hi:hi, act:act, chg:chg };
+}
+/* 새 목표 범위가 적용되는 날 = 결정 다음 날 */
+function fomcNext(d){
+  var t=Date.parse(String(d||'')+'T00:00:00Z');
+  if(isNaN(t)) return '';
+  return new Date(t+86400000).toISOString().slice(0,10);
+}
+window.__nnFomc={ items:fomcItems, num:fomcNum, parse:fomcParse, next:fomcNext };
+
+/* 미국 — ③ 연준 FOMC 성명 (결정 당일 오후 2시 ET) — 내 Worker v18 /fomc → 없으면 RSS · 성명 페이지를 공용 프록시로 */
+async function polUSfomc(fresh){
+  var W=(typeof workerUrl==='function')?workerUrl():'';
+  if(W && !polSkip['worker|fomc']){
+    try{
+      var j=JSON.parse(await polGet(W+'/fomc', 9000, fresh));
+      if(j && j.ok && j.lo!=null && j.hi!=null && j.date){
+        return { lo:+j.lo, hi:+j.hi, date:String(j.date), from:String(j.eff||fomcNext(j.date)), act:String(j.act||''), chg:(j.chg==null?null:+j.chg), url:String(j.url||''), src:'FOMC' };
+      }
+      if(!(j && +j.v>=18)) polSkip['worker|fomc']=1;   /* v17 이하 Worker — /fomc 가 없다 */
+    }catch(e){
+      if(e && (e.status===404 || e.name==='TimeoutError' || e.name==='SyntaxError')) polSkip['worker|fomc']=1;
+    }
+  }
+  var rss=await polFetch(FOMC_RSS, null, function(b){ return /<item/i.test(b) && /FOMC/i.test(b); }, {budget:12000, each:7000, fresh:fresh});
+  var items=fomcItems(rss);
+  if(!items.length) throw new Error('FOMC 성명 목록이 비어 있습니다');
+  for(var i=0;i<Math.min(items.length,3);i++){
+    try{
+      var html=await polFetch(items[i].link, null, function(b){ return /federal funds rate/i.test(b); }, {budget:9000, each:7000, fresh:fresh, html:true});
+      var r=fomcParse(html);
+      if(r) return { lo:r.lo, hi:r.hi, date:items[i].date, from:fomcNext(items[i].date), act:r.act, chg:r.chg, url:items[i].link, src:'FOMC' };
+    }catch(e){}
+  }
+  throw new Error('FOMC 성명을 읽지 못했습니다');
+}
+
+/* 받은 것 중 '가장 늦게 적용되는' 값 — 성명은 적용 시작일(from), 나머지는 자료 날짜로 비교한다.
+   같은 날이면 뉴욕 연은 › FRED › 성명 › 지난번 값. 실제 자료가 이기면 최근 성명을 fomc 로 붙여 둔다(▲ 표시용) */
+function polUSKey(u){ return String((u.src==='FOMC' ? u.from : u.date)||'').replace(/[^0-9]/g,'').slice(0,8); }
+function polPickUS(c){
+  var PR={ 'NY Fed':0, 'FRED':1, 'FOMC':2 };
+  var a=c.filter(function(u){ return u && u.hi!=null && u.lo!=null; }).slice();
+  if(!a.length) return null;
+  a.sort(function(x,y){
+    var kx=polUSKey(x), ky=polUSKey(y);
+    if(kx!==ky) return ky.localeCompare(kx);
+    var px=x.__prev?9:(PR[x.src]!=null?PR[x.src]:5), py=y.__prev?9:(PR[y.src]!=null?PR[y.src]:5);
+    return px-py;
+  });
+  var w={}; for(var k in a[0]) if(Object.prototype.hasOwnProperty.call(a[0],k) && k!=='__prev') w[k]=a[0][k];
+  if(w.src!=='FOMC'){
+    var f=null;
+    a.forEach(function(u){ var cand=(u.src==='FOMC')?u:(u.fomc||null); if(cand && cand.date && (!f || cand.date>f.date)) f=cand; });
+    if(f) w.fomc={ date:f.date, from:f.from, act:f.act, chg:f.chg, lo:f.lo, hi:f.hi, url:f.url };
+    else delete w.fomc;
+  }
+  return w;
+}
+/* 세 곳을 함께 묻는다 — 도착하는 대로 onPart(지금까지 고른 값)를 부르고, 셋이 다 끝나면 최종 값 */
+function polUS(fresh, onPart){
+  var prev=polLoad().us, base=[];
+  if(prev && prev.hi!=null && prev.lo!=null && prev.src && prev.src!=='FMP'){ var pc={}; for(var k in prev) if(Object.prototype.hasOwnProperty.call(prev,k)) pc[k]=prev[k]; pc.__prev=1; base.push(pc); }
+  return new Promise(function(resolve, reject){
+    var got=[], left=3, errs=[];
+    function fin(){ if(--left>0) return; if(got.length) resolve(polPickUS(got.concat(base))); else reject(errs[0]||new Error('연결 실패')); }
+    [polUSnyfed, polUSfred, polUSfomc].forEach(function(fn){
+      polWithin(fn(fresh), 22000).then(function(u){
+        if(u){ got.push(u); if(onPart){ try{ onPart(polPickUS(got.concat(base))); }catch(e){} } }
+        fin();
+      }, function(e){ errs.push(e); fin(); });
+    });
+  });
+}
+function polUSStore(P, u, now){
+  var o={}; for(var k in u) if(Object.prototype.hasOwnProperty.call(u,k) && k!=='__prev' && k!=='at') o[k]=u[k];
+  o.at=now; P.us=o;
+}
+
+/* 예정된 FOMC 결정일(미 동부 기준 · 둘째 날) — 2026 · 2027 일정 (2027-10-26~27 은 전략 점검 회의라 결정이 없다) */
+var FOMC_DAYS=['2026-01-28','2026-03-18','2026-04-29','2026-06-17','2026-07-29','2026-09-16','2026-10-28','2026-12-09',
+               '2027-01-27','2027-03-17','2027-04-28','2027-06-09','2027-07-28','2027-09-15','2027-11-17','2028-01-26'];
+/* 결정 시각(오후 2시 ET ≈ 18:00 UTC)이 지난 뒤 4일 안이고, 그 결정을 아직 받지 못했으면 그 날짜 */
+function polFomcDue(P, now){
+  P=P||polLoad(); now=now||Date.now();
+  var d='';
+  for(var i=FOMC_DAYS.length-1;i>=0;i--){ var t=Date.parse(FOMC_DAYS[i]+'T18:00:00Z'); if(t<=now){ if(now-t<4*86400000) d=FOMC_DAYS[i]; break; } }
+  if(!d) return '';
+  var u=P.us;
+  if(u && u.hi!=null){
+    if(u.src==='FOMC' && String(u.date||'')>=d) return '';
+    if(u.fomc && String(u.fomc.date||'')>=d) return '';
+    if(u.src!=='FOMC' && u.src!=='FMP' && String(u.date||'').slice(0,10)>d) return '';
+  }
+  return d;
+}
+window.__polFomcDue=function(){ return polFomcDue(); };
+function polActTxt(a){ return a==='raise'?'인상 결정':a==='lower'?'인하 결정':a==='hold'?'동결 결정':'결정'; }
+function polRecent(d, days){ var t=Date.parse(String(d||'').slice(0,10)+'T00:00:00Z'); return !isNaN(t) && Date.now()-t < days*86400000 && Date.now()-t > -86400000; }
+/* 금리 칸 오른쪽 — 최근 3주 안에 바뀌었으면 ▲ +0.25%p / ▼ −0.25%p */
+function polUSFomcOf(u){ return !u ? null : (u.src==='FOMC' ? u : (u.fomc||null)); }
+function polUSChgHTML(u){
+  var f=polUSFomcOf(u);
+  if(!f || !(f.act==='raise' || f.act==='lower') || f.chg==null || !polRecent(f.date,21)) return '';
+  var c=+f.chg; if(!c) return '';
+  return '<div class="t-chg '+(c>0?'t-up':'t-dn')+'" title="'+polDTxt(f.date)+' FOMC '+polActTxt(f.act)+'"><span class="t-chg-badge">'+(c>0?'▲ +':'▼ −')+Math.abs(c).toFixed(2)+'%p</span></div>';
 }
 
 /* 미국 — FMP 실효 연방기금금리 (FRED 가 막혔을 때의 대안) */
@@ -1116,7 +1280,7 @@ async function polRefresh(manual){
   var got={}, okN=0, errs=[], usErr='', krErr='';
   var fresh=!!manual;
   var usJob=polWithin((async function(){
-      try{ return await polUS(fresh); }
+      try{ return await polUS(fresh, function(pick){ if(!pick) return; var Pp=polLoad(); polUSStore(Pp, pick, Date.now()); polSave(Pp); renderRates(); }); }
       catch(e){
         /* 뉴욕 연은 · FRED 가 막히면 FMP 의 실효 연방기금금리로 대신한다 (키가 있을 때) */
         var eff=null; try{ eff=await polUSfmp(); }catch(e2){}
@@ -1131,7 +1295,7 @@ async function polRefresh(manual){
   try{ await Promise.all([usJob, krJob]); }
   finally{
     var P=polLoad(), now=Date.now();                 /* 그사이 '직접 넣기'가 바뀌었을 수 있어 다시 읽는다 */
-    if(got.us) P.us = got.us.eff!=null ? { eff:got.us.eff, date:got.us.date, src:got.us.src, at:now } : { lo:got.us.lo, hi:got.us.hi, date:got.us.date, src:got.us.src, at:now };
+    if(got.us){ if(got.us.eff!=null && got.us.hi==null) P.us={ eff:got.us.eff, date:got.us.date, src:got.us.src, at:now }; else polUSStore(P, got.us, now); }
     if(got.kr){
       P.kr = { v:got.kr.v, date:got.kr.date, src:got.kr.src, cyc:got.kr.cyc, at:now };
       if(P.krOver && polD8(P.kr.date) >= polD8(P.krOver.date)) delete P.krOver;   /* ECOS 가 따라잡았으면 직접 넣은 값은 내려놓는다 */
@@ -1144,7 +1308,10 @@ async function polRefresh(manual){
     renderRates();
   }
   if(manual && typeof fmpToast==='function'){
-    var P2=polLoad(), hasKey=!!polEcosKey(), msg;
+    var P2=polLoad(), hasKey=!!polEcosKey(), msg, usMsg='';
+    var u2=P2.us, fd=polUSFomcOf(u2);
+    if(!usErr && u2 && u2.hi!=null && fd && (fd.act==='raise'||fd.act==='lower') && polRecent(fd.date,21))
+      usMsg='✅ 미국 기준금리 '+u2.lo.toFixed(2)+'–'+u2.hi.toFixed(2)+'% — '+polDTxt(fd.date)+' FOMC '+polActTxt(fd.act);
     if(hasKey && !krErr && P2.kr){
       msg='✅ 한국 기준금리 '+P2.kr.v.toFixed(2)+'% ('+polDTxt(P2.kr.date)+' 자료) 받음'+(usErr?' · 미국은 실패':'');
       if(polStale(P2.kr)) msg+=' — 한국은행 통계는 결정 뒤 며칠 늦게 올라옵니다';
@@ -1155,14 +1322,16 @@ async function polRefresh(manual){
     } else {
       msg='기준금리를 불러오지 못했습니다 · 이유는 금리 카드 아래에';
     }
-    fmpToast(msg, (hasKey ? !krErr : okN) ? 'ok' : 'out');
+    if(usMsg) msg=usMsg+(msg && !/^✅ 기준금리를 새로 받았습니다$/.test(msg) ? ' · '+msg.replace(/^✅ /,'') : '');
+    fmpToast(msg, (usMsg || (hasKey ? !krErr : okN)) ? 'ok' : 'out');
   }
 }
 window.__polRefresh=polRefresh;
 /* 진입할 때(그리고 매크로를 보는 동안 5분마다) — 미국은 6시간, 한국은 3시간이 지났으면 다시 묻는다 (따로 본다) */
 function polMaybeRefresh(){
   var P=polLoad(), now=Date.now();
-  var usOld = !(P.us && P.us.at) || now-P.us.at > 6*3600000;
+  var usAge = (P.us && P.us.at) ? now-P.us.at : Infinity;
+  var usOld = usAge > 6*3600000 || (!!polFomcDue(P, now) && usAge > 20*60000);   /* 2026-12-14: FOMC 결정 뒤 4일은 20분마다 */
   var krOld = !!polEcosKey() && (!(P.kr && P.kr.at) || now-P.kr.at > 3*3600000);
   if(usOld || krOld) polRefresh(false);
 }
@@ -1193,7 +1362,12 @@ function polKROver(P){
 /* 표시용 문자열 — 직접 넣은 결정(ECOS 가 아직 못 따라온 동안) > 자동값 > 예전 수동값 > 내장 기본값 */
 function polUSTxt(){
   var P=polLoad();
-  if(P.us && P.us.hi!=null) return { txt:P.us.lo.toFixed(2)+'–'+P.us.hi.toFixed(2)+'%', sub:'Fed Funds · '+(P.us.date?polDTxt(P.us.date)+' · ':'')+polAgo(P.us.at), live:true };
+  if(P.us && P.us.hi!=null){
+    var u=P.us, f=polUSFomcOf(u), sub;
+    if(u.src==='FOMC') sub='Fed Funds · '+polDTxt(u.date)+' FOMC '+polActTxt(u.act)+(u.from?' · '+polDTxt(u.from)+'부터':'')+' · '+polAgo(u.at);
+    else sub='Fed Funds · '+(u.date?polDTxt(u.date)+' · ':'')+((f && (f.act==='raise'||f.act==='lower') && polRecent(f.date,21))?polDTxt(f.date)+' FOMC '+polActTxt(f.act).replace(' 결정','')+' 반영 · ':'')+polAgo(u.at);
+    return { txt:u.lo.toFixed(2)+'–'+u.hi.toFixed(2)+'%', sub:sub, live:true, chgHtml:polUSChgHTML(u) };
+  }
   if(P.us && P.us.eff!=null) return { txt:P.us.eff.toFixed(2)+'%', sub:'Fed Funds 실효 · '+polAgo(P.us.at), live:true };
   var m=(P.manual&&P.manual.us||'').trim();
   if(m) return { txt:m, sub:'Fed Funds · 직접 입력', live:false };
@@ -1278,7 +1452,7 @@ function paintRates(o){
   var pu=polUSTxt(), pk=polKRTxt();
   var sp=(o && o.y10!=null && o.y2!=null) ? (o.y10-o.y2) : null;
   host.innerHTML=
-    tRow('미국 기준금리',pu.sub,0,null,{raw:pu.txt})+
+    tRow('미국 기준금리',pu.sub,0,null,{raw:pu.txt, chgHtml:pu.chgHtml})+
     tRow('한국 기준금리',pk.sub,0,null,{raw:pk.txt})+
     yRow('미국 2년물','US 2Y', o&&o.y2, o)+
     yRow('미국 10년물','US 10Y', o&&o.y10, o)+
@@ -1302,7 +1476,7 @@ function polBarHTML(){
   var P=polLoad(), o=polKROver(P), hasKey=!!polEcosKey(), bits=[];
   if(P.kr && P.kr.date) bits.push('한국 <b>'+polDTxt(P.kr.date)+'</b> 자료');
   else if(!hasKey) bits.push('한국은 ECOS 키를 넣으면 자동');
-  if(P.us && P.us.date) bits.push('미국 '+polDTxt(P.us.date));
+  if(P.us && P.us.date) bits.push('미국 '+polDTxt(P.us.date)+(P.us.src==='FOMC'?' FOMC':''));
   if(P.check) bits.push(polAgo(P.check));
   var note='';
   if(o) note='<div class="pol-note">직접 넣은 한국 기준금리 <b>'+(+o.v).toFixed(2)+'%</b>('+polDTxt(o.date)+' 결정)를 보여 주는 중 — 한국은행 통계에 그날 이후 자료가 들어오면 저절로 그 값으로 바뀝니다. '
@@ -1348,8 +1522,8 @@ function polWarnHTML(){
   if(polBusy) return '';   /* 받는 중은 아래 한 줄의 [받는 중…] 단추가 보여 준다 (2026-11-26) */
   var e=polErr||{}, lines=[];
   if(e.us){
-    lines.push('<li><b>미국</b> — 뉴욕 연은·FRED 어느 쪽에도 닿지 못했습니다. '
-      + '<span>worker.js 를 v12 로 바꾸거나 FMP 키를 넣으면 해결됩니다.</span></li>');
+    lines.push('<li><b>미국</b> — 뉴욕 연은 · FRED · 연준 FOMC 성명 어디에도 닿지 못했습니다. '
+      + '<span>worker.js 를 v18 로 바꾸면 가장 확실합니다(FMP 키가 있으면 실효금리로 대신).</span></li>');
   }
   if(e.kr){
     var why = /인증키/.test(e.kr) ? '인증키가 올바르지 않다고 합니다. 한국은행에서 받은 키를 다시 확인해 주세요.'

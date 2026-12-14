@@ -31,6 +31,15 @@
 
    ⑦ 책 보드 높이 (V-4) — 아래 CSS 의 설명 참고
 
+   ⑧ READING GOAL — VOCAB QUIZ 와 같은 고급스러운 판 (2026-12-14 v9 · §0-AV)
+      회장님: "books 탭의 reading goal 섹션도 vocab quiz 처럼 같은 디자인을 적용해줘."
+      · 판: 짙은 유리(뒤 흐림) + 위에서 번지는 금빛 + 고운 입자 + 금빛 테두리를 따라 천천히 도는 빛(10초)
+      · 머리: 책 아이콘 + 금빛 그라데이션 'READING GOAL' · 은은히 숨 쉬는 네온 / 연도 · 목표 칸은 금빛 테두리(올리면 번짐)
+      · 막대: 25 · 50 · 75% 눈금 + 금빛 그라데이션 채움 + 지나가는 빛 + 끝에 빛나는 점(지금 위치)
+      · 목표를 다 채우면(100%) 판 전체가 금빛으로 천천히 숨 쉰다
+      · 크기 · 자리(높이 96px)는 그대로 — nn-core 가 그리는 판(_buildReadingGoal)을 고치지 않고 꾸미기만 덧입힌다
+        (#bkGoalHost 를 지켜보다 새로 그려지면 다시 꾸민다 · window.__nnGoalDeco)
+
    ③ 닫힌 서랍의 그림자 (F-3)
       INTEL 서랍(#intelDrawer)은 닫혀 있을 때 화면 오른쪽 밖 20px 지점에 있는데,
       그림자가 왼쪽으로 45px 번져서 밝은 바탕에서는 화면 오른쪽 끝이 회색 띠로 보였다.
@@ -42,6 +51,10 @@
   'use strict';
   if (window.__nnPolish) return;
   window.__nnPolish = true;
+
+  /* 고운 입자(질감) · 책 아이콘 — VOCAB QUIZ(nn-srs.js)와 같은 것 */
+  var GRAIN = 'url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".85" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 .94 0 0 0 0 .82 0 0 0 .055 0"/></filter><rect width="100%" height="100%" filter="url(#g)"/></svg>') + '")';
+  var BOOK_ICO = '<svg class="bg-ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 4.1C6.3 3 4.4 2.7 2.4 3.2v9.1c2-.5 3.9-.2 5.6.9 1.7-1.1 3.6-1.4 5.6-.9V3.2C11.6 2.7 9.7 3 8 4.1z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M8 4.1v9.1" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>';
 
   var CSS = [
   /* ── ① 메뉴 띠 ── */
@@ -192,6 +205,44 @@
   '  #books-editor-layout:not(.editing) .nnsb-side{display:none!important}',
   '}',
   '#books-editor-layout:not(.editing) .editor-sidebar-list > .note-group > .note-group-body{min-height:0!important}',
+
+  /* ── ⑧ READING GOAL (2026-12-14 v9) — VOCAB QUIZ 와 같은 판 · 크기는 그대로 ── */
+  '@property --bg-a{syntax:"<angle>";inherits:false;initial-value:0deg}',
+  '#bkGoalHost .bk-goal{position:relative;isolation:isolate;border-color:rgba(232,196,126,.2);',
+  '  background:radial-gradient(130% 95% at 50% -32%,rgba(232,196,126,.16),rgba(232,196,126,0) 60%),radial-gradient(90% 80% at 112% 126%,rgba(232,196,126,.08),rgba(232,196,126,0) 62%),' + GRAIN + ',linear-gradient(180deg,rgba(26,27,31,.88),rgba(12,12,15,.92));',
+  '  -webkit-backdrop-filter:blur(14px) saturate(1.12);backdrop-filter:blur(14px) saturate(1.12);',
+  '  box-shadow:inset 0 1px 0 rgba(255,236,190,.12),inset 0 -1px 0 rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.3),0 20px 44px -28px rgba(0,0,0,.95),0 0 38px -18px rgba(232,196,126,.4)}',
+  '#bkGoalHost .bk-goal::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1px;pointer-events:none;z-index:0;',
+  '  background:conic-gradient(from var(--bg-a),rgba(232,196,126,.14) 0deg,rgba(232,196,126,.6) 38deg,rgba(255,241,208,.95) 56deg,rgba(232,196,126,.52) 74deg,rgba(232,196,126,.14) 118deg,rgba(232,196,126,.14) 206deg,rgba(232,196,126,.4) 246deg,rgba(232,196,126,.14) 290deg);',
+  '  -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);',
+  '  animation:bgRing 10s linear infinite;opacity:.85;transition:opacity .3s}',
+  '#bkGoalHost .bk-goal:hover::before{opacity:1}',
+  '@keyframes bgRing{to{--bg-a:360deg}}',
+  /* 머리 — 책 아이콘 + 금빛 그라데이션 글자 · 숨 쉬는 네온 (연도 칸에는 번지지 않게 글자에만) */
+  '#bkGoalHost .bk-goal-top .t{gap:6px;text-shadow:none;animation:none}',
+  '#bkGoalHost .bk-goal-top .bg-ico{width:14px;height:14px;flex:none;color:#f3d79e;filter:drop-shadow(0 0 3px rgba(255,214,130,.6))}',
+  '#bkGoalHost .bk-goal-top .bg-tt{background:linear-gradient(180deg,#fff7de 0%,#f3d79e 48%,#c99a45 100%);-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent;',
+  '  animation:bgNeon 3.8s ease-in-out infinite;filter:drop-shadow(0 0 2px rgba(255,220,150,.6)) drop-shadow(0 0 9px rgba(232,196,126,.35))}',
+  '@keyframes bgNeon{0%,100%{filter:drop-shadow(0 0 2px rgba(255,220,150,.6)) drop-shadow(0 0 9px rgba(232,196,126,.35))}50%{filter:drop-shadow(0 0 3px rgba(255,232,178,.9)) drop-shadow(0 0 15px rgba(232,196,126,.55))}}',
+  /* 연도 · 목표 칸 — 금빛 테두리, 올리면 번짐 */
+  '#bkGoalHost .bk-goal-year,#bkGoalHost .bk-goal-set input{background:rgba(232,196,126,.07);border-color:rgba(232,196,126,.32);color:#f6e3b4;text-shadow:none;transition:border-color .2s,box-shadow .25s,background-color .2s}',
+  '#bkGoalHost .bk-goal-year:hover,#bkGoalHost .bk-goal-set input:hover{border-color:rgba(232,196,126,.58);background:rgba(232,196,126,.11);box-shadow:0 0 12px -4px rgba(232,196,126,.65)}',
+  '#bkGoalHost .bk-goal-year:focus,#bkGoalHost .bk-goal-set input:focus{outline:none;border-color:#f1d08e;box-shadow:0 0 0 3px rgba(232,196,126,.14),0 0 14px -4px rgba(232,196,126,.75)}',
+  '#bkGoalHost .bk-goal-set{color:rgba(240,237,230,.6)}',
+  /* 막대 — 25 · 50 · 75% 눈금 · 금빛 채움 + 지나가는 빛 · 끝에 빛나는 점 */
+  '#bkGoalHost .bk-goal-bar{overflow:visible;background:rgba(255,255,255,.06);box-shadow:inset 0 1px 2px rgba(0,0,0,.55),0 0 0 1px rgba(232,196,126,.1)}',
+  '#bkGoalHost .bk-goal-bar::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:2;',
+  '  background:linear-gradient(90deg,transparent calc(25% - 1px),rgba(255,255,255,.16) calc(25% - 1px),rgba(255,255,255,.16) 25%,transparent 25%,transparent calc(50% - 1px),rgba(255,255,255,.16) calc(50% - 1px),rgba(255,255,255,.16) 50%,transparent 50%,transparent calc(75% - 1px),rgba(255,255,255,.16) calc(75% - 1px),rgba(255,255,255,.16) 75%,transparent 75%)}',
+  '#bkGoalHost .bk-goal-fill{position:relative;overflow:hidden;background:linear-gradient(90deg,#a87d2e,#f3d79e 70%,#fff4d6);box-shadow:0 0 10px rgba(255,214,130,.65),0 0 2px rgba(255,236,190,.8)}',
+  '#bkGoalHost .bk-goal-fill::after{content:"";position:absolute;top:0;bottom:0;left:-45%;width:45%;pointer-events:none;background:linear-gradient(90deg,rgba(255,250,235,0),rgba(255,250,235,.6),rgba(255,250,235,0));animation:bgShine 3.4s ease-in-out infinite}',
+  '@keyframes bgShine{0%{left:-45%}62%,100%{left:110%}}',
+  '#bkGoalHost .bg-head{position:absolute;top:50%;z-index:3;width:13px;height:13px;margin:-6.5px 0 0 -6.5px;border-radius:50%;pointer-events:none;',
+  '  background:radial-gradient(circle at 40% 35%,#fffaf0,#f3d79e 55%,#c99a45);box-shadow:0 0 0 2px rgba(20,18,14,.85),0 0 12px 2px rgba(255,214,130,.8);transition:left .5s ease}',
+  '#bkGoalHost .bk-goal-meta b{color:#ffdf9c;text-shadow:0 0 8px rgba(255,214,130,.5)}',
+  /* 목표 달성 — 판 전체가 금빛으로 천천히 숨 쉰다 */
+  '#bkGoalHost .bk-goal.bg-full{animation:bgFull 2.8s ease-in-out infinite}',
+  '@keyframes bgFull{0%,100%{box-shadow:inset 0 1px 0 rgba(255,236,190,.12),inset 0 -1px 0 rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.3),0 20px 44px -28px rgba(0,0,0,.95),0 0 38px -18px rgba(232,196,126,.4)}50%{box-shadow:inset 0 1px 0 rgba(255,236,190,.2),inset 0 -1px 0 rgba(0,0,0,.4),0 0 0 1px rgba(232,196,126,.35),0 20px 44px -28px rgba(0,0,0,.95),0 0 46px -10px rgba(232,196,126,.75)}}',
+  '@media (prefers-reduced-motion:reduce){#bkGoalHost .bk-goal::before,#bkGoalHost .bk-goal-top .bg-tt,#bkGoalHost .bk-goal-fill::after,#bkGoalHost .bk-goal.bg-full{animation:none}#bkGoalHost .bg-head{transition:none}}',
 
   '@media (prefers-reduced-motion: reduce){.nav,html .nav,html .nav::before{transition:none}}'
   ].join('\n');
@@ -379,8 +430,44 @@
     try { window.scrollTo({ top: Math.max(0, top), behavior: reduce ? 'auto' : 'smooth' }); } catch(e) { window.scrollTo(0, Math.max(0, top)); }
   }
 
+  /* ── ⑧ READING GOAL 꾸미기 (2026-12-14 v9) — nn-core 가 그린 판에 아이콘 · 글자 감싸기 · 끝 점 · 달성 표시만 덧입힌다 ── */
+  function decorateGoal(){
+    var host = document.getElementById('bkGoalHost'); if (!host) return;
+    var g = host.querySelector('.bk-goal'); if (!g || g.__nnDeco) return;
+    g.__nnDeco = true;
+    var t = g.querySelector('.bk-goal-top .t');
+    if (t && !t.querySelector('.bg-tt')){
+      for (var i = 0; i < t.childNodes.length; i++){
+        var nd = t.childNodes[i];
+        if (nd.nodeType === 3 && /READING GOAL/i.test(nd.nodeValue || '')){
+          var sp = document.createElement('span'); sp.className = 'bg-tt'; sp.textContent = String(nd.nodeValue).trim();
+          t.replaceChild(sp, nd); break;
+        }
+      }
+      if (!t.querySelector('.bg-ico')) t.insertAdjacentHTML('afterbegin', BOOK_ICO);
+    }
+    var bar = g.querySelector('.bk-goal-bar'), fill = g.querySelector('.bk-goal-fill');
+    var pct = fill ? (parseFloat(fill.style.width) || 0) : 0;
+    var ni = g.querySelector('.bk-goal-num'), goal = ni ? (parseInt(ni.value, 10) || 0) : 0;
+    if (bar && goal > 0 && !bar.querySelector('.bg-head')){
+      var hd = document.createElement('i'); hd.className = 'bg-head'; hd.setAttribute('aria-hidden', 'true');
+      hd.style.left = Math.max(0, Math.min(100, pct)) + '%';
+      bar.appendChild(hd);
+    }
+    g.classList.toggle('bg-full', goal > 0 && pct >= 100);
+  }
+  function watchGoal(){
+    decorateGoal();
+    var host = document.getElementById('bkGoalHost');
+    if (!host || host.__nnWatch || typeof MutationObserver !== 'function') return;
+    host.__nnWatch = true;
+    try { new MutationObserver(decorateGoal).observe(host, { childList: true }); } catch(e) {}
+  }
+  window.__nnGoalDeco = decorateGoal;
+
   function boot(){
     injectCss();
+    watchGoal();
     wrapSwitch();
     labelIcons();
     macroMiniSoon();

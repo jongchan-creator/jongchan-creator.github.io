@@ -62,6 +62,12 @@
       · 🔊 영어 단어면 단어 오른쪽에 발음 단추(자판 P · 곧바로 한 번 더 = 천천히) · 머리 줄에 발음기호(사전에서 받아 기억) ·
         LOOK UP 설정에서 '저절로 읽기'를 켜 두면 새 카드가 나올 때 읽어 준다 (nn-say.js)
 
+   ⑨ 듣고 맞히기 (2026-12-14 v14 · §0-AV — 회장님이 고른 제안)
+      · 머리의 [🎧](크게 단추 왼쪽)를 켜면 영어 단어는 글자 대신 **소리로** 묻는다 — 카드가 나오면 한 번 읽어 주고,
+        단어 자리에는 [🔊 다시 듣기 P] 단추만(곧바로 한 번 더 = 천천히). 발음기호도 숨긴다(답을 알려 주니까).
+      · 정답 보기(Space · 뜻 칸 누르기)를 하면 단어 · 발음기호 · 뜻이 평소처럼 나오고, 평가도 그대로.
+      · 한글 단어는 평소처럼 글자로 묻는다. 켬/끔은 이 기기에 기억(nn_srs_ear_v1). 같은 카드를 다시 그려도 두 번 읽지 않는다.
+
    로딩 순서: … → nn-settings.js → nn-srs.js → nn-wordlink.js → nn-say.js → nn-media.js → nn-capture.js → nn-notes.js
    ══════════════════════════════════════════════════════════════════ */
 (function(){
@@ -615,6 +621,30 @@
   '#lqFocus .lq-ipa{font-size:14px}',
   '#lqFocus .lq-pbar{bottom:-7px}',
   '@media (max-width:760px){#lqFocus .lq-term.has-say{padding:0 46px}}',
+  /* 🎧 듣고 맞히기 (2026-12-14 v14) — 머리의 켬/끔 · 단어 자리의 [다시 듣기] */
+  '.lex-quiz .lq-ear{flex:none;cursor:pointer;width:24px;height:24px;box-sizing:border-box;display:grid;place-items:center;padding:0;border-radius:7px;border:1px solid rgba(232,196,126,.3);background:rgba(255,255,255,.03);color:rgba(243,220,166,.72);transition:background-color .15s,color .15s,border-color .15s,box-shadow .25s}',
+  '.lex-quiz .lq-ear svg{width:13px;height:13px;display:block}',
+  '.lex-quiz .lq-ear:hover{background:rgba(232,196,126,.14);border-color:rgba(232,196,126,.55);color:#f3dca6;box-shadow:0 0 12px -3px rgba(232,196,126,.7)}',
+  '.lex-quiz .lq-ear.on{color:#1a1306;background:linear-gradient(180deg,#f6dfa6,#d9b066);border-color:#f1d08e;box-shadow:inset 0 1px 0 rgba(255,248,225,.55),0 0 14px -3px rgba(232,196,126,.85)}',
+  '.lex-quiz .lq-ear:focus-visible{outline:2px solid #f3d79e;outline-offset:2px}',
+  '#lqFocus .lq-ear{width:30px;height:30px;border-radius:9px}#lqFocus .lq-ear svg{width:16px;height:16px}',
+  '.lex-quiz .lq-meta .lq-eartag{color:#1a1306;background:linear-gradient(180deg,#f6dfa6,#d9b066);border-color:#f1d08e}',
+  '.lex-quiz .lq-term.lq-earq{overflow:visible}',
+  '.lex-quiz .lq-earb{display:inline-flex;align-items:center;gap:8px;height:38px;box-sizing:border-box;padding:0 14px 0 12px;cursor:pointer;border-radius:999px;',
+  '  font:700 13px/1 \'Pretendard\',sans-serif;letter-spacing:.02em;color:#f6e3b4;text-shadow:0 0 10px rgba(255,214,130,.45);',
+  '  background:linear-gradient(180deg,rgba(232,196,126,.2),rgba(232,196,126,.06));border:1px solid rgba(232,196,126,.6);',
+  '  box-shadow:inset 0 1px 0 rgba(255,236,190,.22),0 0 18px -6px rgba(232,196,126,.75);transition:color .2s,border-color .2s,box-shadow .25s,transform .12s}',
+  '.lex-quiz .lq-earb svg{width:17px;height:17px;display:block;flex:none}',
+  '.lex-quiz .lq-earb kbd{font:700 10px/14px \'Pretendard\',sans-serif;padding:0 5px;border-radius:4px;color:#f0dcae;background:rgba(0,0,0,.25);border:1px solid rgba(232,196,126,.35)}',
+  '.lex-quiz .lq-earb:hover{color:#fff4d6;border-color:#f1d08e;box-shadow:inset 0 1px 0 rgba(255,236,190,.3),0 0 0 3px rgba(232,196,126,.12),0 0 24px -3px rgba(232,196,126,.85)}',
+  '.lex-quiz .lq-earb:active{transform:scale(.96)}',
+  '.lex-quiz .lq-earb:focus-visible{outline:2px solid #f3d79e;outline-offset:2px}',
+  '.lex-quiz .lq-earb.say-on{color:#fff6dc;border-color:#f6dc9e;animation:lqSay 1s ease-out infinite}',
+  '.lex-quiz .lq-earb.lq-in{animation:lqEarIn .45s cubic-bezier(.22,1,.36,1)}',
+  '.lex-quiz .lq-earb.lq-in.say-on{animation:lqSay 1s ease-out infinite}',
+  '@keyframes lqEarIn{from{opacity:0;transform:translateY(4px) scale(.96)}to{opacity:1;transform:none}}',
+  '#lqFocus .lq-earb{height:52px;padding:0 22px 0 18px;gap:10px;font-size:17px}#lqFocus .lq-earb svg{width:22px;height:22px}#lqFocus .lq-earb kbd{font-size:12px;line-height:17px}',
+  '@media (prefers-reduced-motion:reduce){.lex-quiz .lq-earb.say-on,.lex-quiz .lq-earb.lq-in{animation:none}}',
   '@media (prefers-reduced-motion:reduce){#lexQuizHost .lex-quiz::before,#lqFocus .lex-quiz::before,.lex-quiz .bk-goal-top .t,.lex-quiz .lq-def:not(.show)::after,.lex-quiz .lq-say.say-on{animation:none}',
   '  .lex-quiz .lq-act .lq-show::after,.lex-quiz .lq-act .lq-next:not(.sub)::after{transition:none}}',
 
@@ -818,7 +848,7 @@
   function sayCur(){
     var S = window.__nnSay, w = sayWord(state.cur); if (!S || !w) return false;
     var host = document.getElementById(focusOn ? 'lqFocusHost' : 'lexQuizHost');
-    var b = host && host.querySelector('.lq-say');
+    var b = host && (host.querySelector('.lq-earb') || host.querySelector('.lq-say'));
     S.say(w, { btn: b || null });
     return true;
   }
@@ -837,11 +867,27 @@
   function autoSay(){
     var S = window.__nnSay, n = state.cur;
     state.sayNext = false;
-    if (!S || !n || !S.pref || !S.pref().auto || lastAutoId === n.id || !sayWord(n)) return;
+    if (!S || !n || !S.pref || !S.pref().auto || lastAutoId === n.id || lastEarId === n.id || !sayWord(n)) return;
     var pane = document.getElementById('page-lexicon');
     if (!focusOn && (!pane || !pane.offsetParent)) return;
     lastAutoId = n.id;
     setTimeout(function(){ if (state.cur === n) sayCur(); }, 160);
+  }
+
+  /* 🎧 듣고 맞히기 (2026-12-14 v14) — 영어 단어를 글자 대신 소리로 묻는다. 이 기기에만 기억 */
+  var EAR_KEY = 'nn_srs_ear_v1';
+  var EAR_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 10.2V8.4a5.4 5.4 0 0 1 10.8 0v1.8"/><rect x="2" y="9.4" width="3.1" height="4.6" rx="1.1"/><rect x="10.9" y="9.4" width="3.1" height="4.6" rx="1.1"/></svg>';
+  function earOn(){ return lsGet(EAR_KEY, '') === '1'; }
+  function setEar(on){ lsSet(EAR_KEY, on ? '1' : ''); }
+  function earQ(n){ return !!n && earOn() && !!sayWord(n); }      /* 이 카드를 소리로 묻는가 */
+  var lastEarId = '';
+  function earSay(){
+    var n = state.cur;
+    if (!n || state.shown || !earQ(n) || lastEarId === n.id) return;
+    var pane = document.getElementById('page-lexicon');
+    if (document.hidden || (!focusOn && (!pane || !pane.offsetParent))) return;
+    lastEarId = n.id;
+    setTimeout(function(){ if (state.cur === n && !state.shown) sayCur(); }, 160);
   }
 
   /* 단어 길이에 맞춘 글자 크기 — 칸 높이는 그대로 두고 글자만 줄인다(한글 1 · 영문 0.58 로 셈) */
@@ -905,6 +951,9 @@
       + groupsTop().map(function(g){ return '<button type="button" class="lq-sc' + (sc === g.id ? ' on' : '') + '" data-sc="' + esc(g.id) + '">' + esc(gname(g.id) || '그룹') + '</button>'; }).join('');
     var zoom = big ? '<button type="button" class="lq-zoom lq-zoom-x" title="작게 보기 (Esc)" aria-label="크게 보기 닫기">✕</button>'
                    : '<button type="button" class="lq-zoom" title="크게 보기 (자판 F)" aria-label="퀴즈 크게 보기">' + ZOOM_SVG + '</button>';
+    /* 🎧 듣고 맞히기 켬/끔 (2026-12-14) — 발음을 낼 수 있는 기기에서만 */
+    var Sx = window.__nnSay, eon = earOn();
+    if (Sx && Sx.can && Sx.can()) zoom = '<button type="button" class="lq-ear' + (eon ? ' on' : '') + '" aria-pressed="' + eon + '" title="듣고 맞히기 — 영어 단어를 소리로 묻기 (' + (eon ? '켜짐' : '꺼짐') + ')" aria-label="듣고 맞히기 ' + (eon ? '끄기' : '켜기') + '">' + EAR_SVG + '</button>' + zoom;
     /* 머리 아래 금빛 실선 = 오늘 진행 (한 만큼 / 한 만큼 + 남은 것) — 2026-12-10 */
     var done0 = todayDone(), left0 = c.due + c.fresh;
     var pct = (done0 + left0) ? Math.round(done0 / (done0 + left0) * 100) : 0;
@@ -944,6 +993,8 @@
     var sw = sayWord(cur), S = window.__nnSay;
     var pk = sw ? ' · <b>P</b> 발음' : '';
     var editing = shown && state.edit === cur.id;
+    var eq = !!sw && earOn() && !shown && !editing;          /* 🎧 소리로 묻는 중 (2026-12-14) */
+    if (eq) pk = ' · <b>P</b> 다시 듣기';
     if (editing){
       /* 뜻 고치기 (2026-12-02) — 같은 칸 · 같은 높이 안에서. 단추 줄은 [저장] [취소] */
       act = '<button type="button" class="lq-b lq-esave">저장</button><button type="button" class="lq-b lq-ecancel sub">취소</button>';
@@ -966,16 +1017,19 @@
     var ipaNow = sw && S && S.ipa ? S.ipa(sw) : '';
     var pl = state.pset ? practicePool().length : 0;
     var tags = (tagName ? '<span class="lq-tag">' + esc(tagName) + '</span>' : '')
-      + (state.practice ? '<span class="lq-tag">' + (state.pset ? '헷갈린 단어 ' + (((state.pidx || 0) % Math.max(1, pl)) + 1) + '/' + pl + ' · 기록 안 함' : '연습 · 기록 안 함') + '</span>' : '');
+      + (state.practice ? '<span class="lq-tag">' + (state.pset ? '헷갈린 단어 ' + (((state.pidx || 0) % Math.max(1, pl)) + 1) + '/' + pl + ' · 기록 안 함' : '연습 · 기록 안 함') + '</span>' : '')
+      + (eq ? '<span class="lq-tag lq-eartag">🎧 소리로 묻기</span>' : '');
     gp.innerHTML = top
       + '<div class="lq-stage">'
-      +   metaRow(tags + (sw ? '<span class="lq-ipa" data-w="' + esc(sw) + '">' + esc(ipaNow) + '</span>' : ''))
-      +   '<div class="lq-term' + termSize(cur.title) + (sw ? ' has-say' : '') + '"><span class="' + anim.trim() + '">' + esc(cur.title) + '</span>'
-      +     (sw ? '<button type="button" class="lq-say" data-w="' + esc(sw) + '" title="‘' + esc(sw) + '’ 발음 듣기 (자판 P · 곧바로 한 번 더 누르면 천천히)" aria-label="‘' + esc(sw) + '’ 발음 듣기">' + S.ICON + '</button>' : '')
-      +   '</div>'
+      +   metaRow(tags + (sw && !eq ? '<span class="lq-ipa" data-w="' + esc(sw) + '">' + esc(ipaNow) + '</span>' : ''))
+      +   (eq
+            ? '<div class="lq-term lq-earq"><button type="button" class="lq-earb' + anim + '" data-w="' + esc(sw) + '" title="다시 듣기 (자판 P · 곧바로 한 번 더 누르면 천천히)" aria-label="단어 다시 듣기">' + S.ICON + '<span>다시 듣기</span><kbd>P</kbd></button></div>'
+            : '<div class="lq-term' + termSize(cur.title) + (sw ? ' has-say' : '') + '"><span class="' + anim.trim() + '">' + esc(cur.title) + '</span>'
+              + (sw ? '<button type="button" class="lq-say" data-w="' + esc(sw) + '" title="‘' + esc(sw) + '’ 발음 듣기 (자판 P · 곧바로 한 번 더 누르면 천천히)" aria-label="‘' + esc(sw) + '’ 발음 듣기">' + S.ICON + '</button>' : '')
+              + '</div>')
       +   (editing
             ? '<div class="lq-def show lq-editing"><textarea class="lq-edit" spellcheck="false" aria-label="뜻 고치기">' + esc(state.editText != null ? state.editText : def) + '</textarea></div>'
-            : '<div class="lq-def' + (shown ? ' show' : '') + '"><div class="lq-dsc"><span class="' + ((shown && x.justShown) || anim ? 'lq-in' : '') + '">' + (shown ? esc(def) : '뜻을 떠올려 보세요 · 누르면 정답') + '</span></div>'
+            : '<div class="lq-def' + (shown ? ' show' : '') + '"><div class="lq-dsc"><span class="' + ((shown && x.justShown) || anim ? 'lq-in' : '') + '">' + (shown ? esc(def) : (eq ? '들은 단어와 뜻을 떠올려 보세요 · 누르면 정답' : '뜻을 떠올려 보세요 · 누르면 정답')) + '</span></div>'
               + (shown ? '<button type="button" class="lq-pen" title="뜻 고치기 (자판 E)" aria-label="뜻 고치기">✎</button>' : '') + '</div>')
       +   '<div class="lq-act">' + act + '</div>'
       +   '<div class="lq-kbd">' + keys + '</div>'
@@ -1001,7 +1055,10 @@
     if (host){ host.innerHTML = ''; host.appendChild(build(false, x)); markOverflow(host); fillIpa(host); }
     if (focusOn) paintFocus(x);
     state.anim = false; state.justShown = false;
-    if (state.sayNext) autoSay();
+    /* 🎧 소리로 묻는 카드면 한 번 읽어 준다(새 카드일 때만 — 같은 카드를 다시 그려도 두 번 읽지 않는다) */
+    if (earQ(state.cur) && !state.shown){ if (state.sayNext) lastEarId = ''; earSay(); }
+    else if (state.sayNext) autoSay();
+    state.sayNext = false;
     fitQuiz();
   }
 
@@ -1182,6 +1239,16 @@
     /* 🔊 발음 (2026-12-10) */
     var sy = gp.querySelector('.lq-say');
     if (sy) sy.onclick = function(e){ e.stopPropagation(); var S = window.__nnSay; if (S) S.say(sy.getAttribute('data-w'), { btn: sy }); };
+    /* 🎧 듣고 맞히기 (2026-12-14) — [다시 듣기] · 머리의 켬/끔 */
+    var eb = gp.querySelector('.lq-earb');
+    if (eb) eb.onclick = function(e){ e.stopPropagation(); var S = window.__nnSay; if (S) S.say(eb.getAttribute('data-w'), { btn: eb }); };
+    var et = gp.querySelector('.lq-ear');
+    if (et) et.onclick = function(e){
+      e.stopPropagation();
+      var on = !earOn(); setEar(on); lastEarId = ''; state.at = Date.now();
+      if (window.__nnToast) window.__nnToast(on ? '🎧 듣고 맞히기 — 영어 단어는 소리로 먼저 물어요 (P 다시 듣기)' : '듣고 맞히기를 껐어요 — 단어를 글자로 물어요');
+      refresh();
+    };
   }
   function grade(g){
     if (!state.cur || state.practice || !state.shown || state.edit) return;
@@ -1934,6 +2001,8 @@
                      undo: function(){ return undo(); }, undoCount: function(){ return undoStack.length; },
                      /* 크게 보기 · 오늘 헷갈린 단어 (2026-12-02) */
                      focus: function(on){ if (on === false) closeFocus(); else openFocus(); }, focusOn: function(){ return focusOn; },
+                     /* 🎧 듣고 맞히기 (2026-12-14) — ear() 지금 상태 · ear(true/false) 켜고 끄기 */
+                     ear: function(on){ if (on === undefined) return earOn(); setEar(!!on); lastEarId = ''; refresh(); return earOn(); },
                      tricky: function(){ return trickyToday().map(function(o){ return { id: o.n.id, title: o.n.title, again: o.g === 1 }; }); },
                      /* 겹치는 단어 (2026-12-08) — 카드 하나를 다시 살핀다 · 그 카드로 간다 */
                      checkDup: function(id){ var c = document.getElementById('item-' + id); var t = c && c.querySelector('.lex-term'); if (t) checkDup(t); }, openCard: openCard };

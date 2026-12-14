@@ -275,6 +275,11 @@
       use:'용어 탭과 글에서 고른 우리말 낱말의 뜻을 국립국어원 사전에서 찾습니다',
       where:'NOTES › 용어 › LOOK UP', get:'https://stdict.korean.go.kr/openapi/openApiInfo.do',
       after:function(){ try { if (window.__nnLookup && window.__nnLookup.refreshKey) window.__nnLookup.refreshKey(); } catch(e) {} } },
+    /* 2026-12-14 (§0-AV) 우리말샘 — LOOK UP 이 표준국어대사전과 함께 찾는다 (nn-lookup v11 · worker v18 /opendict) */
+    { id:'opendict', k:'nn_opendict_key', name:'우리말샘', check:/^[A-Za-z0-9]{16,64}$/,
+      use:'표준국어대사전에 없는 신어 · 외래어 · 전문어(레퍼럴 · 리밸런싱 …)를 국립국어원 우리말샘에서도 찾습니다 (선택)',
+      where:'NOTES › 용어 › LOOK UP', get:'https://opendict.korean.go.kr/service/openApiInfo',
+      after:function(){ try { if (window.__nnLookup && window.__nnLookup.refreshKey) window.__nnLookup.refreshKey(); } catch(e) {} } },
     { id:'apt', k:'nn_apt_key', name:'공공데이터포털',
       use:'아파트 실거래가와 청약 일정을 불러옵니다 (ASSETS › 부동산)',
       where:'ASSETS › 부동산', get:'https://www.data.go.kr/data/15126469/openapi.do',

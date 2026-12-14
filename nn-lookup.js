@@ -1,6 +1,13 @@
 /* ══════════════════════════════════════════════════════════════════════
    NEWNORMAL — 사전 바로 찾기 (nn-lookup.js, 2026-11-11)
 
+   2026-12-14 v11 — 우리말샘 (§0-AV)
+     표준국어대사전에 없는 신어 · 외래어 · 전문어(레퍼럴 · 리밸런싱 …)를 국립국어원 '우리말샘'에서도 찾는다.
+     표준국어대사전과 같은 방식 — 무료 인증키(nn_opendict_key · 계정에 동기화) + 내 Worker v18 의 /opendict (없으면 직접).
+     원어가 영어면 제목에 같이 적고(레퍼럴 (referral)) 🔊 로 그 영어를 읽는다. 북한어 · 옛말 · 지역어 뜻은
+     다른 뜻이 하나도 없을 때만. 분야가 경제 · 금융 · 경영 …이면 '경제' 그룹을 미리 골라 둔다.
+     옛 Worker 가 모르는 주소에 주는 404 {error:'unknown path'} 를 '인증키 오류'로 읽던 것도 고쳤다(표준국어대사전 포함).
+
    2026-12-10 v10 — 찾기 정확도 · 영어 발음 (§0-AU)
      회장님: "룩업의 단어 검색 정확성이 좀 많이 떨어지네(‘레퍼럴’ → 비트코인 ATM · WCW 월드 태그팀 챔피언십). 확실하게 보완해봐."
      원인: 위키백과를 '본문 전체 검색'으로 불러 그대로 보여 줬다 — 본문 어딘가에 그 말이 한 번만 나와도 맨 위에 떴다.
@@ -34,6 +41,7 @@
      ┌ 영어(알파벳)  → 영어 사전: 한국어 뜻(MyMemory) + 발음·품사별 영영 풀이·예문(Free Dictionary)
      ├ 모든 검색어   → 한국은행 경제용어사전 (ECOS StatisticWord · 매크로 탭에 넣어 둔 인증키 사용)
      ├ 한글 검색어   → 표준국어대사전 (국립국어원 Open API · 무료 인증키 nn_stdict_key) — 낱말 뜻
+     ├ 한글 검색어   → 우리말샘 (국립국어원 Open API · 무료 인증키 nn_opendict_key) — 신어 · 외래어 · 전문어 (v11)
      └ 모든 검색어   → 한국어 위키백과 요약 (개념·시사·경제 일반)
      못 찾았을 때를 위해 네이버 사전·지식백과·구글로 가는 바로가기도 항상 같이 띄운다.
 
@@ -140,11 +148,13 @@
     if(max && out.length > max) out = out.slice(0, max);
     return out;
   }
+  /* 국어사전 모양(뜻마다 ①② · 품사 꼬리표) — 표준국어대사전 · 우리말샘(v11) */
+  function isDict(r){ return !!r && (r.src === 'std' || r.src === 'odict'); }
   /* 고른 조각으로 글 만들기 */
   function compose(r, sel){
     sel = sel || r.sel || [];
     var pcs = r.pcs || [];
-    if(r.src === 'std'){
+    if(isDict(r)){
       var by = {}, order = [];
       pcs.forEach(function(pc, i){ if(!sel[i]) return; if(!by[pc.s]){ by[pc.s] = []; order.push(pc.s); } by[pc.s].push(pc.t); });
       var ss = order.map(function(s){ var pos = (r.spos || [])[s]; return (pos ? '[' + pos + '] ' : '') + by[s].join(' '); });
@@ -312,7 +322,7 @@
     if(!key) return Promise.resolve({list: [], note: 'nokey'});
     var W = ls('nn_worker_url').replace(/\/+$/, '');
     var direct = 'https://stdict.korean.go.kr/api/search.do?key=' + encodeURIComponent(key) + '&q=' + encodeURIComponent(q) + '&req_type=json&num=10';
-    function good(j){ return j && (j.channel || j.error); }
+    function good(j){ return j && (j.channel || (j.error && typeof j.error === 'object')); }   /* v11: 옛 Worker 404 {error:'unknown path'} 는 키 오류가 아니다 */
     var first = W ? getJSON(W + '/stdict?key=' + encodeURIComponent(key) + '&q=' + encodeURIComponent(q)) : Promise.resolve(null);
     return first.then(function(j){
       return good(j) ? j : getJSON(direct);
@@ -349,6 +359,69 @@
         it.spos = ss.map(function(x){ return x.pos; });
         it.pcs = [];
         ss.forEach(function(x, si){ sents(x.text).forEach(function(s, j){ it.pcs.push({t: s, s: si, lead: j === 0}); }); });
+        return prep(it, it.pcs.map(function(pc){ return pc.lead && pc.s < 2; }));
+      })};
+    });
+  }
+
+  /* ════════ 출처 ②-3 우리말샘 (국립국어원 · 2026-12-14 v11) ════════
+     api/search 응답: {channel:{total,item:[{word, sense:[{definition, pos, link, type, cat, origin, …}]}]}}
+     표준국어대사전에 없는 신어 · 외래어 · 전문어가 많다(레퍼럴 · 리밸런싱). word 의 '^'(띄어쓰기) · '-'(형태소 경계)를 다듬고
+     같은 말은 한 카드에 ①②… 로 모은다. 북한어 · 옛말 · 지역어(방언) 뜻은 다른 뜻이 하나도 없을 때만 쓴다. */
+  var ECON_CAT = /경제|금융|경영|회계|무역|재정|증권|보험|투자|세무|부동산|통계/;
+  var SIDE_TYPE = /북한어|옛말|지역어|방언/;
+  function srcOpen(q){
+    var key = ls('nn_opendict_key');
+    if(!key) return Promise.resolve({list: [], note: 'nokey'});
+    var W = ls('nn_worker_url').replace(/\/+$/, '');
+    var direct = 'https://opendict.korean.go.kr/api/search?key=' + encodeURIComponent(key) + '&q=' + encodeURIComponent(q)
+               + '&req_type=json&part=word&num=20&advanced=y&method=start';
+    function good(j){ return j && (j.channel || (j.error && typeof j.error === 'object')); }
+    var first = W ? getJSON(W + '/opendict?key=' + encodeURIComponent(key) + '&q=' + encodeURIComponent(q)) : Promise.resolve(null);
+    return first.then(function(j){
+      return good(j) ? j : getJSON(direct);
+    }).then(function(j){
+      if(!good(j)) return {list: [], note: 'unreachable'};
+      if(j.error) return {list: [], note: 'badkey'};
+      var items = (j.channel && j.channel.item) || [];
+      if(!Array.isArray(items)) items = [items];
+      var byWord = {}, order = [];
+      items.forEach(function(it){
+        if(!it) return;
+        var w = clean(it.word).replace(/\^/g, ' ').replace(/-/g, '').replace(/\s+/g, ' ').trim();
+        var senses = Array.isArray(it.sense) ? it.sense : (it.sense ? [it.sense] : []);
+        senses.forEach(function(sn){
+          var d = clean(sn.definition);
+          if(!w || !d) return;
+          if(!byWord[w]){ byWord[w] = {main: [], side: [], cats: {}, origin: ''}; order.push(w); }
+          var pos = clean(sn.pos || it.pos || ''); if(pos === '품사 없음') pos = '';
+          var cat = clean(sn.cat || '').replace(/\s*[,，]\s*/g, '·');
+          var org = clean(sn.origin || it.origin || '');
+          var x = {pos: pos, cat: cat, text: d, link: sn.link || '', tag: [pos, cat].filter(Boolean).join(' · ')};
+          (SIDE_TYPE.test(String(sn.type || '')) ? byWord[w].side : byWord[w].main).push(x);
+          if(cat) byWord[w].cats[cat] = 1;
+          if(org && !byWord[w].origin) byWord[w].origin = org;
+        });
+      });
+      var scOf = {};
+      order = order.filter(function(w){ var b = byWord[w]; b.senses = b.main.length ? b.main : b.side; return b.senses.length > 0; });
+      order.forEach(function(w){ scOf[w] = relScore(w, q) || 30; });
+      order.sort(function(a, b){ return scOf[b] - scOf[a] || a.length - b.length; });
+      return {list: order.slice(0, 6).map(function(w){
+        var b = byWord[w], ss = b.senses.slice(0, 6);
+        var org = /^[A-Za-z][A-Za-z\s\-'.&]{1,40}$/.test(b.origin) ? b.origin.trim() : '';
+        var econ = Object.keys(b.cats).some(function(c){ return ECON_CAT.test(c); });
+        var d = ss.map(function(x){ return (x.tag ? '[' + x.tag + '] ' : '') + x.text; });
+        function join(n){ return d.length === 1 ? d[0] : d.slice(0, n).map(function(x, i){ return NUM[i] + ' ' + x; }).join(' '); }
+        var it = { src: 'odict', badge: '우리말샘', kind: econ ? 'econ' : 'general',
+                   title: org && normT(org) !== normT(w) ? w + ' (' + org + ')' : w, score: scOf[w],
+                   full: join(6), short: join(2),
+                   url: (ss[0] && /^https?:\/\//.test(ss[0].link)) ? ss[0].link : 'https://opendict.korean.go.kr/search/searchResult?query=' + encodeURIComponent(w) };
+        if(org) it.say = org;
+        it.q = w;                                   /* 관련 항목 칩으로 다시 찾을 때는 원어 괄호 없이 */
+        it.spos = ss.map(function(x){ return x.tag; });
+        it.pcs = [];
+        ss.forEach(function(x, si){ sents(x.text).forEach(function(t, k){ it.pcs.push({t: t, s: si, lead: k === 0}); }); });
         return prep(it, it.pcs.map(function(pc){ return pc.lead && pc.s < 2; }));
       })};
     });
@@ -617,13 +690,13 @@
 
   /* 담을 내용 고르기 — 조각 단추들 */
   function pickHTML(r, i){
-    var many = r.src === 'std' && (r.spos || []).length > 1;
+    var many = isDict(r) && (r.spos || []).length > 1;
     var chips = '', rows = '';
     r.pcs.forEach(function(pc, p){
       var on = !!r.sel[p];
-      var cls = 'lk-pc' + (on ? ' on' : '') + (r.src === 'en' && pc.k === 'ko' ? ' chip' : '') + (r.src === 'std' && !pc.lead ? ' sub' : '');
+      var cls = 'lk-pc' + (on ? ' on' : '') + (r.src === 'en' && pc.k === 'ko' ? ' chip' : '') + (isDict(r) && !pc.lead ? ' sub' : '');
       var pre = '';
-      if(r.src === 'std' && pc.lead){
+      if(isDict(r) && pc.lead){
         if(many) pre += '<b class="lk-pc-n">' + (NUM[pc.s] || (pc.s + 1) + '.') + '</b>';
         if((r.spos || [])[pc.s]) pre += '<em class="lk-pc-tag">' + esc(r.spos[pc.s]) + '</em>';
       } else if(r.src === 'en' && pc.k !== 'ko'){
@@ -696,16 +769,20 @@
     if(notes.std === 'nokey') hint.push('한국어 낱말 뜻은 <b>표준국어대사전 인증키</b>(무료)를 넣으면 나옵니다 — 아래 <b>⚙ 사전 연결 · 사용 안내</b>를 열어 보세요.');
     if(notes.std === 'unreachable') hint.push('표준국어대사전에는 닿지 못했습니다 — 프록시를 <b>최신 worker.js</b> 로 올리면 켜집니다.');
     if(notes.std === 'badkey') hint.push('표준국어대사전이 <b>인증키를 받아 주지 않았습니다</b> — 아래 설정에서 키를 다시 확인해 주세요.');
+    /* 우리말샘(v11) — 키가 없다는 안내는 꼭 맞는 뜻을 못 찾았을 때만(선택 사항이라 매번 띄우지 않는다) */
+    if(notes.odict === 'nokey' && (!results.length || g.near)) hint.push('신어 · 외래어 · 전문어는 <b>우리말샘 인증키</b>(무료)를 넣으면 더 찾습니다 — 아래 <b>⚙ 사전 연결 · 사용 안내</b>.');
+    if(notes.odict === 'unreachable') hint.push('우리말샘에는 닿지 못했습니다 — 프록시를 <b>최신 worker.js(v18)</b> 로 올리면 켜집니다.');
+    if(notes.odict === 'badkey') hint.push('우리말샘이 <b>인증키를 받아 주지 않았습니다</b> — 아래 설정에서 키를 다시 확인해 주세요.');
     if(hint.length) h += '<div class="lk-hint">' + hint.join('<br>') + '</div>';
     out.innerHTML = h + links(q);
     out.querySelectorAll('.lk-def').forEach(autosize);
   }
 
   /* ════════ 모아서 줄 세우기 (2026-12-10 v10 · §0-AU) ════════
-     출처 순서: 영어 → 영어 사전 · 경제용어 · 위키백과 / 그 밖 → 경제용어 · 국어사전 · 위키백과 (· 영어 원어)
+     출처 순서: 영어 → 영어 사전 · 경제용어 · 위키백과 / 그 밖 → 경제용어 · 국어사전 · 우리말샘(v11) · 위키백과 (· 영어 원어)
      일치(88점↑)가 있으면 일치만 카드로(출처마다 2장 · 영어 사전 1장 · 모두 5장까지) — 나머지는 '관련 항목' 칩
      일치가 없고 한글로만 된 말이면 영어 원어(srcLoan)를 한 번 더 찾아보고, 그래도 없으면 가까운 것 3장까지 + 알림 */
-  var CAP = {ecos: 2, std: 2, wiki: 2, en: 1};
+  var CAP = {ecos: 2, std: 2, odict: 2, wiki: 2, en: 1};
   function collect(srcs, q, base){
     var out = [];
     srcs.forEach(function(x, si){
@@ -723,9 +800,10 @@
     function safe(p){ return p.catch(function(){ return {list: [], note: 'unreachable'}; }); }
     function late(p, ms){ return Promise.race([p, new Promise(function(res){ setTimeout(function(){ res({list: [], note: 'slow'}); }, ms); })]); }
     var jobs = [ srcEcos(q), srcWiki(q, en ? 2 : 3), en ? srcEnglish(q) : Promise.resolve({list: []}),
-                 (!en && ko) ? srcStd(q) : Promise.resolve({list: []}) ];
+                 (!en && ko) ? srcStd(q) : Promise.resolve({list: []}),
+                 (!en && ko) ? srcOpen(q) : Promise.resolve({list: []}) ];
     return Promise.all(jobs.map(safe)).then(function(r){
-      var items = collect(en ? [r[2], r[0], r[1]] : [r[0], r[3], r[1]], q, 0);
+      var items = collect(en ? [r[2], r[0], r[1]] : [r[0], r[3], r[4], r[1]], q, 0);
       var any = items.some(function(x){ return x.rel === 'exact'; });
       var loanP = (!any && !en && /^[가-힣\s]+$/.test(q)) ? safe(late(srcLoan(q), 6500)) : Promise.resolve({list: []});
       return loanP.then(function(L){
@@ -743,12 +821,12 @@
         else { cards = rest.slice(0, nearMax); others = rest.slice(nearMax); near = cards.length > 0; }
         var seen = {}, related = [];
         seen[normT(q)] = 1;
-        cards.forEach(function(c){ seen[normT(c.title)] = 1; });
-        others.forEach(function(x){ var k = normT(x.title); if(!k || seen[k]) return; seen[k] = 1; related.push(x.title); });
+        cards.forEach(function(c){ seen[normT(c.q || c.title)] = 1; });
+        others.forEach(function(x){ var t = x.q || x.title, k = normT(t); if(!k || seen[k]) return; seen[k] = 1; related.push(t); });
         var sug = String((r[1] && r[1].suggest) || '').trim();
         if(exact.length || !sug || normT(sug) === normT(q)) sug = '';
         return { q: q, list: cards, related: related.slice(0, 8), near: near, suggest: sug,
-                 notes: { ecos: r[0].note, std: r[3].note, wiki: r[1].note } };
+                 notes: { ecos: r[0].note, std: r[3].note, odict: r[4].note, wiki: r[1].note } };
       });
     });
   }
@@ -786,7 +864,7 @@
         + '<span class="lk-say-n">' + (rec ? '원어민 녹음' : '기기 음성') + '</span></div>';
     }
     var m = /[(（]\s*([A-Za-z][A-Za-z\s\-'.]{2,})\s*[)）]/.exec(String(r.title || ''));
-    var w = m ? S.word(m[1]) : '';
+    var w = r.say ? S.word(r.say) : (m ? S.word(m[1]) : '');   /* v11: 우리말샘 원어(r.say) 먼저 */
     if(!w) return '';
     return '<div class="lk-say lk-say1"><button type="button" class="lk-sb" data-i="' + i + '" data-acc="" data-w="' + esc(w) + '" title="‘' + esc(w) + '’ 발음 듣기" aria-label="‘' + esc(w) + '’ 발음 듣기">'
       + S.ICON + '<span>' + esc(w.length > 24 ? w.slice(0, 23) + '…' : w) + '</span></button></div>';
@@ -1027,8 +1105,15 @@
       e.preventDefault();
       var v = (e.target.querySelector('.lk-key').value || '').replace(/\s+/g, '');
       if(v && !/^[A-Za-z0-9]{16,64}$/.test(v)){ toast('인증키 모양이 아닙니다 — 영문·숫자 32자리를 그대로 붙여넣어 주세요'); return; }
-      try{ if(v) localStorage.setItem('nn_stdict_key', v); else localStorage.removeItem('nn_stdict_key'); }catch(x){}
-      toast(v ? '✅ 표준국어대사전 인증키를 저장했습니다' : '표준국어대사전 인증키를 지웠습니다');
+      /* v11: 어느 사전의 키인지는 폼의 data-k (없으면 표준국어대사전) */
+      var K = e.target.getAttribute('data-k') === 'nn_opendict_key' ? 'nn_opendict_key' : 'nn_stdict_key';
+      var nm = K === 'nn_opendict_key' ? '우리말샘' : '표준국어대사전';
+      try{
+        if(v) localStorage.setItem(K, v);
+        else if(K === 'nn_opendict_key') localStorage.setItem(K, '');   /* 계정 동기화 키 — 지운 것도 다른 기기로 전해지게 빈 값으로 */
+        else localStorage.removeItem(K);
+      }catch(x){}
+      toast(v ? '✅ ' + nm + ' 인증키를 저장했습니다' : nm + ' 인증키를 지웠습니다');
       if(document.activeElement && document.activeElement.blur) document.activeElement.blur();
       paintCall(); paintSet();
       if(v && lastQ) search(lastQ);
@@ -1095,7 +1180,7 @@
     var el = $('lkSetBody'); if(!el) return;
     var keyping = el.querySelector('.lk-key') && el.querySelector('.lk-key') === document.activeElement;
     if(keyping) return;                                  /* 키를 치는 중에는 다시 그리지 않는다 */
-    var ecosKey = !!ls('nn_ecos_key'), stdKey = ls('nn_stdict_key');
+    var ecosKey = !!ls('nn_ecos_key'), stdKey = ls('nn_stdict_key'), odKey = ls('nn_opendict_key');
     function st(ok, txt){ return '<span class="lk-st ' + (ok ? 'ok' : 'no') + '">' + (ok ? '● ' : '○ ') + txt + '</span>'; }
     function px(path){
       if(!wk) return '';
@@ -1114,6 +1199,8 @@
       +     st(ecosKey, ecosKey ? 'ECOS 키 있음' : 'ECOS 키 필요') + px('/ecosword') + '</div>'
       +   '<div class="lk-row"><b>표준국어대사전</b><span>한국어 낱말 뜻</span>'
       +     st(!!stdKey, stdKey ? '인증키 있음' : '인증키 필요') + px('/stdict') + '</div>'
+      +   '<div class="lk-row"><b>우리말샘</b><span>신어 · 외래어 · 전문어(레퍼럴 · 리밸런싱 …) — 선택</span>'
+      +     st(!!odKey, odKey ? '인증키 있음' : '인증키 필요') + px('/opendict') + '</div>'
       + '</div>'
       + '<div class="lk-guide"><div class="lk-gt">표준국어대사전 인증키 받기 <i>무료 · 약 2분</i></div>'
       +   '<ol>'
@@ -1125,6 +1212,19 @@
       +   '<p class="lk-why"><b>넣으면 좋은 점</b> — 우리말 낱말(천착 · 해태 · 소회 …)을 찾으면 국립국어원 풀이가 바로 나옵니다. 위키백과에는 이런 낱말이 거의 없습니다.</p>'
       +   '<form class="lk-keyform" autocomplete="off">'
       +     '<input type="password" class="lk-key" placeholder="표준국어대사전 인증키 32자리" value="' + esc(stdKey) + '" spellcheck="false" aria-label="표준국어대사전 인증키">'
+      +     '<button type="submit" class="lk-keysave">저장</button>'
+      +   '</form>'
+      + '</div>'
+      + '<div class="lk-guide lk-odg"><div class="lk-gt">우리말샘 인증키 받기 <i>무료 · 선택 · 약 2분</i></div>'
+      +   '<ol>'
+      +     '<li><a href="https://opendict.korean.go.kr/service/openApiInfo" target="_blank" rel="noopener">우리말샘 오픈 API 안내 ↗</a> 를 열고 회원가입 · 로그인합니다.</li>'
+      +     '<li><b>오픈 API 신청</b>에서 신청하면 인증키가 나옵니다(용도는 “개인 학습용 단어 검색” 정도면 됩니다).</li>'
+      +     '<li>발급된 <b>인증키</b>(영문·숫자 32자리)를 아래 칸에 붙여넣고 <b>저장</b>.</li>'
+      +   '</ol>'
+      +   '<p class="lk-why"><b>넣으면 좋은 점</b> — 표준국어대사전에 아직 없는 신어 · 외래어 · 전문어(레퍼럴 · 리밸런싱 · 디레버리징 …)도 국립국어원 풀이로 나옵니다. '
+      +     '프록시를 쓰면 <b>worker.js v18</b> 이 필요합니다.</p>'
+      +   '<form class="lk-keyform" data-k="nn_opendict_key" autocomplete="off">'
+      +     '<input type="password" class="lk-key" placeholder="우리말샘 인증키 32자리" value="' + esc(odKey) + '" spellcheck="false" aria-label="우리말샘 인증키">'
       +     '<button type="submit" class="lk-keysave">저장</button>'
       +   '</form>'
       + '</div>'
@@ -1264,6 +1364,7 @@
   /* 담을 내용 고르기 (2026-11-26) — 조각마다 누르면 넣고 빠진다. 출처 색을 따라간다 */
   '.lk-card{--lk-ac:#aeb1b4;--lk-ac-bg:rgba(174,177,180,.10);--lk-ac-bd:rgba(174,177,180,.42)}',
   '.lk-card.lk-std{--lk-ac:#f5c75c;--lk-ac-bg:rgba(245,199,92,.09);--lk-ac-bd:rgba(245,199,92,.42)}',
+  '.lk-card.lk-odict{--lk-ac:#6fd3c6;--lk-ac-bg:rgba(111,211,198,.09);--lk-ac-bd:rgba(111,211,198,.42)}',
   '.lk-card.lk-en{--lk-ac:#7fbef5;--lk-ac-bg:rgba(127,190,245,.10);--lk-ac-bd:rgba(127,190,245,.45)}',
   '.lk-card.lk-ecos{--lk-ac:#7fd58c;--lk-ac-bg:rgba(127,213,140,.09);--lk-ac-bd:rgba(127,213,140,.42)}',
   '.lk-pick{margin-top:11px}',
@@ -1341,6 +1442,8 @@
   '.lk-why b{color:#f7d98a}',
   '.lk-card.lk-std{border-left-color:#f5c75c}',
   '.lk-std .lk-badge{background:rgba(245,199,92,.16);color:#f7d98a}',
+  '.lk-card.lk-odict{border-left-color:#6fd3c6}',
+  '.lk-odict .lk-badge{background:rgba(111,211,198,.16);color:#9fe6dc}',
   /* 설정 · 안내 */
   '.lk-set{margin-top:14px;border-top:1px solid rgba(255,255,255,.08);padding-top:10px}',
   '.lk-set summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;',
