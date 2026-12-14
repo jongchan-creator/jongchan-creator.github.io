@@ -76,6 +76,12 @@
       · 넓은 화면에서는 카드가 나오면 입력 칸에 바로 커서(다른 칸에서 쓰는 중이거나 퀴즈가 화면 밖이면 그대로) · 휴대폰은 누를 때만.
       · 정답을 연 뒤 0.4초 안의 Space · Enter 는 넘긴다(Enter 를 두 번 눌러 바로 평가되지 않게).
 
+   ⑪ 받아쓰기 '틀린 철자 모아 보기' (2026-12-14 v16 · §0-AX — 회장님이 고른 제안)
+      · 받아쓰기를 할 때마다 이 기기에 짧게 남긴다(📱 nn_srs_dx_v1 · 최근 400번 — [카드 id, 시각, 맞음 1/0, 쓴 것, 정답]).
+      · '오늘 복습 끝' 화면에 **이번 주(7일) 받아쓰기에서 틀린 단어** — 칩마다 정답에서 놓친 글자에 빨간 물결 밑줄(올리면 쓴 것 · 몇 번 · 버릇),
+        아직 못 고친 단어가 먼저 · 나중에 맞힌 단어는 옅게(✓). 머리에 자주 틀리는 자리 — 모음 · 겹자음 · 어미(-ance/-ence …) · 묵음 · 기타.
+      · [받아쓰기 다시 n개] — 그 단어들만 차례로 소리로 묻고 받아쓰기(연습 · 복습 기록은 안 함 · 🎧 를 꺼 둬도 이 연습에서는 소리로).
+
    로딩 순서: … → nn-settings.js → nn-srs.js → nn-wordlink.js → nn-say.js → nn-media.js → nn-capture.js → nn-notes.js
    ══════════════════════════════════════════════════════════════════ */
 (function(){
@@ -671,6 +677,25 @@
   '.lex-quiz .lq-meta .lq-dxt.ok{color:#0f2a18;background:linear-gradient(180deg,#b6f3c8,#62d68c);border-color:#8fe6ad}',
   '.lex-quiz .lq-meta .lq-dxt.no{color:#ffe0dc;background:rgba(255,107,107,.12);border-color:rgba(255,107,107,.5)}',
   '.lex-quiz .lq-dxt .lq-dxw{color:#ff8a80;font-weight:800;text-decoration:line-through}',
+  /* 이번 주 받아쓰기에서 틀린 단어 (v16) */
+  '.lex-quiz .lq-dxwk .lq-dxk{color:rgba(243,220,166,.85)}',
+  '.lex-quiz .lq-tk-w.lq-dxc{font-family:\'Segoe UI\',\'Pretendard\',sans-serif;letter-spacing:.02em}',
+  '.lex-quiz .lq-tk-w.lq-dxc::before{background:#7fbef5}',
+  '.lex-quiz .lq-tk-w.lq-dxc .lq-dxm{text-underline-offset:3px;text-decoration-thickness:1px}',
+  /* 칩 속 단어는 한 덩어리(칩의 flex 간격이 글자 사이에 끼지 않게) · '.lq-done b' 의 큰 글씨 · 줄바꿈을 받지 않게 */
+  '.lex-quiz .lq-dxc .lq-dxcw{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '.lex-quiz .lq-done .lq-dxc b.lq-dxm{display:inline;font-size:inherit;margin:0;color:#ff9a90}',
+  /* 헷갈린 단어와 함께(.two)면 받아쓰기 칩은 한 줄 — 칩이 줄어들고 '+n' 은 늘 보이게 */
+  '.lex-quiz .lq-done.two .lq-dxwk .lq-tk-list{flex-wrap:nowrap}.lex-quiz .lq-done.two .lq-dxwk .lq-tk-w{flex:0 1 auto;min-width:0}.lex-quiz .lq-done .lq-tk-more{flex:none}',
+  '#lqFocus .lq-done.two .lq-dxwk .lq-tk-list{flex-wrap:wrap}',
+  /* 단추 줄 — [헷갈린 · 받아쓰기 다시] [더 보기] 를 한 묶음으로 가운데(한 줄에 들어가면 나란히, 아니면 다음 줄 가운데) */
+  '.lex-quiz .lq-done.has-tk .lq-more{margin:0}',
+  '.lex-quiz .lq-tk-w.lq-dxc.fx{opacity:.62}.lex-quiz .lq-tk-w.lq-dxc.fx::before{background:#5fd88a}.lex-quiz .lq-tk-w.lq-dxc i{font-style:normal;color:#5fd88a}',
+  '.lex-quiz .lq-done.two .lq-tk{margin-top:6px}.lex-quiz .lq-done.two .lq-tk-h{margin-bottom:4px}.lex-quiz .lq-done.two .lq-tk-list{max-height:26px}.lex-quiz .lq-done.two .lq-done-btns{margin-top:7px}',
+  '#lqFocus .lq-done.two .lq-tk-list{max-height:none}#lqFocus .lq-done.two .lq-tk{margin-top:14px}',
+  '.lex-quiz .lq-dx-go{cursor:pointer;font:700 12px \'Pretendard\',sans-serif;padding:7px 12px;border-radius:9px;color:#0f2238;background:linear-gradient(180deg,#bfe0ff,#7fbef5);border:1px solid #a9d3fb;box-shadow:inset 0 1px 0 rgba(255,255,255,.5),0 0 16px -6px rgba(127,190,245,.8);transition:box-shadow .25s,transform .12s}',
+  '.lex-quiz .lq-dx-go:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.6),0 0 22px -4px rgba(127,190,245,.95)}.lex-quiz .lq-dx-go:active{transform:scale(.97)}',
+  '#lqFocus .lq-dx-go{font-size:13.5px;padding:9px 16px}',
   '@media (prefers-reduced-motion:reduce){#lexQuizHost .lex-quiz::before,#lqFocus .lex-quiz::before,.lex-quiz .bk-goal-top .t,.lex-quiz .lq-def:not(.show)::after,.lex-quiz .lq-say.say-on{animation:none}',
   '  .lex-quiz .lq-act .lq-show::after,.lex-quiz .lq-act .lq-next:not(.sub)::after{transition:none}}',
 
@@ -905,7 +930,8 @@
   var EAR_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 10.2V8.4a5.4 5.4 0 0 1 10.8 0v1.8"/><rect x="2" y="9.4" width="3.1" height="4.6" rx="1.1"/><rect x="10.9" y="9.4" width="3.1" height="4.6" rx="1.1"/></svg>';
   function earOn(){ return lsGet(EAR_KEY, '') === '1'; }
   function setEar(on){ lsSet(EAR_KEY, on ? '1' : ''); }
-  function earQ(n){ return !!n && earOn() && !!sayWord(n); }      /* 이 카드를 소리로 묻는가 */
+  function earMode(){ return earOn() || !!(state.practice && state.dxDrill); }   /* 🎧 켜짐 · 또는 '받아쓰기 다시' 연습 중 (v16) */
+  function earQ(n){ return !!n && earMode() && !!sayWord(n); }      /* 이 카드를 소리로 묻는가 */
   var lastEarId = '';
   function earSay(){
     var n = state.cur;
@@ -969,8 +995,64 @@
     if (/[\u3131-\u318E\uAC00-\uD7A3]/.test(raw)){ typed = kor2qwerty(raw); conv = true; }
     state.dx = { id: n.id, raw: raw, typed: typed, conv: conv, res: dxNorm(typed) === dxNorm(w) ? 'ok' : 'no' };
     state.dxAt = Date.now();
+    try { dxRecord(n.id, state.dx.res === 'ok', typed, w); } catch(e) {}   /* 이번 주 틀린 단어 (v16) */
     reveal();
   }
+  /* ── 받아쓰기 기록 · 이번 주 틀린 단어 (2026-12-14 v16) ── */
+  var DX_KEY = 'nn_srs_dx_v1';
+  function dxLog(){ try { var a = JSON.parse(lsGet(DX_KEY, '[]')); return Array.isArray(a) ? a : []; } catch(e) { return []; } }
+  function dxRecord(id, ok, typed, w){
+    var a = dxLog(); a.push([String(id), Date.now(), ok ? 1 : 0, String(typed).slice(0, 60), String(w).slice(0, 60)]);
+    if (a.length > 400) a = a.slice(a.length - 400);
+    lsSet(DX_KEY, JSON.stringify(a));
+  }
+  /* 틀린 자리의 버릇 — 겹자음 · 어미 · 묵음 · 모음 · 기타 */
+  var DX_FAM = [['ance','ence'],['ancy','ency'],['ant','ent'],['able','ible'],['ary','ery','ory'],['tion','sion','cian'],['ise','ize'],['er','or','ar']];
+  var DX_SIL = [/^kn/, /^wr/, /^ps/, /^gn/, /mb$/, /bt/, /mn$/, /gh/, /^wh/, /^rh/, /sc[ie]/, /stle$/, /sten$/, /ign/];
+  function dxKind(a, t){
+    a = String(a || '').toLowerCase().replace(/[^a-z]/g, ''); t = String(t || '').toLowerCase().replace(/[^a-z]/g, '');
+    if (!a || !t || a === t) return '';
+    var col = function(x){ return x.replace(/([a-z])\1+/g, '$1'); };
+    if (col(a) === col(t)) return '겹자음';
+    for (var i = 0; i < DX_FAM.length; i++){
+      var fa = DX_FAM[i];
+      for (var x = 0; x < fa.length; x++){
+        if (a.slice(-fa[x].length) !== fa[x]) continue;
+        for (var y = 0; y < fa.length; y++){ if (y !== x && t.slice(-fa[y].length) === fa[y] && a.slice(0, -fa[x].length) === t.slice(0, -fa[y].length)) return '어미'; }
+      }
+    }
+    var d = dxDiff(a, t), miss = [], extra = [], k;
+    for (k = 0; k < a.length; k++) if (!d.am[k]) miss.push(k);
+    for (k = 0; k < t.length; k++) if (!d.bm[k]) extra.push(k);
+    if (miss.length && !extra.length){
+      for (var r = 0; r < DX_SIL.length; r++){
+        var m = DX_SIL[r].exec(a);
+        if (m) for (var q = 0; q < miss.length; q++){ if (miss[q] >= m.index && miss[q] < m.index + m[0].length) return '묵음'; }
+      }
+    }
+    var V = /[aeiouy]/;
+    if ((miss.length || extra.length) && miss.every(function(i2){ return V.test(a[i2]); }) && extra.every(function(j){ return V.test(t[j]); })) return '모음';
+    return '기타';
+  }
+  /* 이번 주(7일) 받아쓰기에서 틀린 단어 — 아직 못 고친 것 먼저 · 많이 틀린 것 · 최근 것 */
+  function dxWeek(){
+    var cut = Date.now() - 7 * 86400000, by = {}, order = [], live = {};
+    pool().forEach(function(n){ live[n.id] = n; });
+    dxLog().forEach(function(e){
+      if (!Array.isArray(e) || e[1] < cut || !live[e[0]]) return;
+      var o = by[e[0]];
+      if (!o){ o = by[e[0]] = { id: e[0], n: live[e[0]], miss: 0, at: 0, typed: '', word: e[4] || '', ok: false }; order.push(o); }
+      if (!e[2]){ o.miss++; o.typed = e[3]; o.word = e[4] || o.word; }
+      if (e[1] >= o.at){ o.at = e[1]; o.ok = !!e[2]; }
+    });
+    var list = order.filter(function(o){ return o.miss > 0; });
+    list.forEach(function(o){ o.kind = dxKind(o.word, o.typed) || '기타'; });
+    list.sort(function(a, b){ return (a.ok - b.ok) || (b.miss - a.miss) || (b.at - a.at); });
+    var kinds = {};
+    list.forEach(function(o){ kinds[o.kind] = (kinds[o.kind] || 0) + 1; });
+    return { list: list, kinds: kinds, open: list.filter(function(o){ return !o.ok; }).length };
+  }
+
   /* 카드가 나오면 입력 칸에 커서 — 넓은 화면에서만 · 다른 칸에서 쓰는 중이거나 퀴즈가 화면 밖이면 그대로 */
   function dxAutoFocus(){
     if (!state.cur || state.shown || !earQ(state.cur)) return;
@@ -1071,11 +1153,23 @@
       var tricky = tk.length ? '<div class="lq-tk"><div class="lq-tk-h">오늘 헷갈린 단어 <b>' + tk.length + '</b></div><div class="lq-tk-list">'
           + tk.slice(0, maxChip).map(function(o){ return '<button type="button" class="lq-tk-w' + (o.g === 1 ? ' ag' : '') + '" data-id="' + esc(o.n.id) + '" title="' + esc((o.g === 1 ? '다시 · ' : '어려움 · ') + plain(o.n.content).slice(0, 90)) + '">' + esc(o.n.title) + '</button>'; }).join('')
           + (tk.length > maxChip ? '<span class="lq-tk-more">+' + (tk.length - maxChip) + '</span>' : '') + '</div></div>' : '';
-      gp.innerHTML = top + '<div class="lq-stage">' + metaRow('') + '<div class="lq-msg"><div class="lq-done' + (tk.length ? ' has-tk' : '') + '"><b>오늘 복습 끝 🎉</b>'
+      /* ✎ 이번 주 받아쓰기에서 틀린 단어 (v16) */
+      var dw = dxWeek(), dmax = big ? 12 : (tk.length ? 3 : 5);
+      var KORDER = ['모음', '겹자음', '어미', '묵음', '기타'];
+      var kinds = KORDER.filter(function(k){ return dw.kinds[k]; }).map(function(k){ return k + ' ' + dw.kinds[k]; }).join(' · ');
+      var dxBox = dw.list.length ? '<div class="lq-tk lq-dxwk"><div class="lq-tk-h">이번 주 받아쓰기에서 틀린 단어 <b>' + dw.list.length + '</b>'
+          + (kinds ? '<span class="lq-dxk" title="자주 틀리는 자리 — 모음 · 겹자음 · 어미(-ance/-ence …) · 묵음(kn · wr · mb …)"> · ' + esc(kinds) + '</span>' : '') + '</div><div class="lq-tk-list">'
+          + dw.list.slice(0, dmax).map(function(o){
+              var w = o.word || sayWord(o.n) || o.n.title, dd2 = dxDiff(w, o.typed);
+              return '<button type="button" class="lq-tk-w lq-dxc' + (o.ok ? ' fx' : '') + '" data-id="' + esc(o.id) + '" title="' + esc('쓴 것: ' + o.typed + ' · ' + o.miss + '번 틀림 · ' + o.kind + (o.ok ? ' · 그 뒤 맞힘 ✓' : '')) + '"><span class="lq-dxcw">' + dxMark(w, dd2.am, 'lq-dxm') + '</span>' + (o.ok ? '<i>✓</i>' : '') + '</button>';
+            }).join('')
+          + (dw.list.length > dmax ? '<span class="lq-tk-more">+' + (dw.list.length - dmax) + '</span>' : '') + '</div></div>' : '';
+      gp.innerHTML = top + '<div class="lq-stage">' + metaRow('') + '<div class="lq-msg"><div class="lq-done' + ((tk.length || dw.list.length) ? ' has-tk' : '') + ((tk.length && dw.list.length) ? ' two' : '') + '"><b>오늘 복습 끝 🎉</b>'
         + '<span class="lq-done-sub">' + (restNew > 0 ? '오늘 새 단어 ' + newLimit() + '개를 다 봤어요' : (c.tomorrow ? '내일 복습할 단어 ' + c.tomorrow + '개' : '다음 복습 날짜가 되면 여기에 나옵니다')) + '</span>'
-        + tricky
+        + tricky + dxBox
         + '<div class="lq-done-btns">'
         + (tk.length ? '<button type="button" class="lq-tk-go" title="오늘 헷갈린 단어만 차례로 한 번 더 — 연습이라 기록하지 않습니다">헷갈린 ' + tk.length + '개 한 번 더</button>' : '')
+        + (dw.list.length ? '<button type="button" class="lq-dx-go" title="이번 주 받아쓰기에서 틀린 단어만 소리로 묻고 받아쓰기 — 연습이라 복습 기록은 하지 않습니다">받아쓰기 다시 ' + dw.list.length + '개</button>' : '')
         + (restNew > 0 ? '<button type="button" class="lq-addnew" title="오늘 새 단어 한도를 10개 늘립니다 — 평가는 그대로 기록됩니다">새 단어 ' + Math.min(10, restNew) + '개 더' + (restNew > 10 ? ' <small>남은 ' + restNew + '</small>' : '') + '</button>' : '')
         + '<button type="button" class="lq-more">그래도 더 보기 (기록 안 함)</button></div></div></div></div>';
       wire(gp); return gp;
@@ -1090,7 +1184,7 @@
     var sw = sayWord(cur), S = window.__nnSay;
     var pk = sw ? ' · <b>P</b> 발음' : '';
     var editing = shown && state.edit === cur.id;
-    var eq = !!sw && earOn() && !shown && !editing;          /* 🎧 소리로 묻는 중 (2026-12-14) */
+    var eq = !!sw && earMode() && !shown && !editing;          /* 🎧 소리로 묻는 중 (2026-12-14) */
     if (eq) pk = ' · <b>P</b> 다시 듣기';
     /* ✎ 받아쓰기 상태 — 카드가 바뀌면 새로 (v15) */
     if (!state.dx || state.dx.id !== cur.id) state.dx = { id: cur.id, raw: '', typed: '', res: '' };
@@ -1119,7 +1213,7 @@
     var ipaNow = sw && S && S.ipa ? S.ipa(sw) : '';
     var pl = state.pset ? practicePool().length : 0;
     var tags = (tagName ? '<span class="lq-tag">' + esc(tagName) + '</span>' : '')
-      + (state.practice ? '<span class="lq-tag">' + (state.pset ? '헷갈린 단어 ' + (((state.pidx || 0) % Math.max(1, pl)) + 1) + '/' + pl + ' · 기록 안 함' : '연습 · 기록 안 함') + '</span>' : '')
+      + (state.practice ? '<span class="lq-tag">' + (state.pset ? (state.dxDrill ? '받아쓰기 다시 ' : '헷갈린 단어 ') + (((state.pidx || 0) % Math.max(1, pl)) + 1) + '/' + pl + ' · 기록 안 함' : '연습 · 기록 안 함') + '</span>' : '')
       + (eq ? '<span class="lq-tag lq-eartag">🎧 소리로 묻기</span>' : '')
       + (dxr === 'ok' ? '<span class="lq-tag lq-dxt ok" title="받아쓰기 — 맞았어요' + (dx.conv ? ' (한글 자판으로 친 ‘' + esc(dx.raw) + '’ → ' + esc(dx.typed) + ')' : '') + '">✓ 받아쓰기' + (dx.conv ? ' ⌨' : '') + '</span>' : '')
       + (dxr === 'no' ? '<span class="lq-tag lq-dxt no" title="받아쓰기 — 쓴 것: ' + esc(dx.typed) + (dx.conv ? ' (한글 자판으로 친 ‘' + esc(dx.raw) + '’ 를 영문 자판 글자로 바꿔 봤어요)' : '') + '">✗ ' + dxMark(dx.typed, dd.bm, 'lq-dxw') + (dx.conv ? ' ⌨' : '') + '</span>' : '');
@@ -1299,13 +1393,14 @@
     } else if (all.length > 1){ var guard = 0; while (pick === state.cur && guard++ < 20) pick = all[Math.floor(Math.random() * all.length)]; }
     state.cur = pick; state.shown = false; state.edit = null; state.editText = null; state.anim = true; state.at = Date.now(); state.sayNext = true; refresh();
   }
-  function startPractice(ids){
+  function startPractice(ids, drill){
     state.practice = true; state.pset = (ids && ids.length) ? ids.slice() : null; state.pidx = 0;
+    state.dxDrill = !!(drill && state.pset); state.dxFocus = state.dxDrill; state.sayNext = state.dxDrill;   /* 받아쓰기 다시 (v16) */
     state.cur = null; state.shown = false; state.at = Date.now(); refresh();
   }
   function wire(gp){
     gp.querySelectorAll('.lq-sc').forEach(function(b){
-      b.onclick = function(e){ e.stopPropagation(); lsSet(SCOPE_KEY, b.getAttribute('data-sc') || ''); state.cur = null; state.shown = false; state.at = Date.now(); refresh(); };
+      b.onclick = function(e){ e.stopPropagation(); lsSet(SCOPE_KEY, b.getAttribute('data-sc') || ''); state.dxDrill = false; state.cur = null; state.shown = false; state.at = Date.now(); refresh(); };
     });
     var show = gp.querySelector('.lq-show'), d = gp.querySelector('.lq-def');
     if (show) show.onclick = go(reveal);
@@ -1340,11 +1435,14 @@
     var nx = gp.querySelector('.lq-next');
     if (nx) nx.onclick = go(nextPractice);
     var addn = gp.querySelector('.lq-addnew');
-    if (addn) addn.onclick = function(e){ e.stopPropagation(); addNew(10); state.practice = false; state.pset = null; state.cur = null; state.shown = false; state.at = Date.now(); refresh(); };
+    if (addn) addn.onclick = function(e){ e.stopPropagation(); addNew(10); state.practice = false; state.pset = null; state.dxDrill = false; state.cur = null; state.shown = false; state.at = Date.now(); refresh(); };
     var more = gp.querySelector('.lq-more');
     if (more) more.onclick = function(e){ e.stopPropagation(); startPractice(null); };
+    /* ✎ 받아쓰기 다시 (v16) — 이번 주 틀린 단어만 소리로 묻고 받아쓰기 */
+    var dgo = gp.querySelector('.lq-dx-go');
+    if (dgo) dgo.onclick = function(e){ e.stopPropagation(); startPractice(dxWeek().list.map(function(o){ return o.id; }), true); };
     var back = gp.querySelector('.lq-back');
-    if (back) back.onclick = function(e){ e.stopPropagation(); state.practice = false; state.pset = null; state.cur = null; state.shown = false; state.at = Date.now(); refresh(); };
+    if (back) back.onclick = function(e){ e.stopPropagation(); state.practice = false; state.pset = null; state.dxDrill = false; state.cur = null; state.shown = false; state.at = Date.now(); refresh(); };
     var un = gp.querySelector('.lq-undo');
     if (un) un.onclick = function(e){ e.stopPropagation(); doUndo(); };
     /* 뜻 고치기 */
@@ -2146,6 +2244,10 @@
                      dictate: function(t){ dxCheck(t); return state.dx ? { res: state.dx.res, typed: state.dx.typed, conv: state.dx.conv } : null; },
                      dx: function(){ return state.dx ? { id: state.dx.id, res: state.dx.res, raw: state.dx.raw, typed: state.dx.typed, conv: !!state.dx.conv } : null; },
                      kor2qwerty: kor2qwerty,
+                     /* 이번 주 받아쓰기에서 틀린 단어 (v16) — dxWeek() {list, kinds, open} · dxKind('leverage','leverege') → '모음' · dxDrill() 시작 */
+                     dxWeek: function(){ var w = dxWeek(); return { list: w.list.map(function(o){ return { id: o.id, word: o.word, typed: o.typed, miss: o.miss, ok: o.ok, kind: o.kind }; }), kinds: w.kinds, open: w.open }; },
+                     dxKind: dxKind,
+                     dxDrill: function(){ startPractice(dxWeek().list.map(function(o){ return o.id; }), true); },
                      tricky: function(){ return trickyToday().map(function(o){ return { id: o.n.id, title: o.n.title, again: o.g === 1 }; }); },
                      /* 겹치는 단어 (2026-12-08) — 카드 하나를 다시 살핀다 · 그 카드로 간다 */
                      checkDup: function(id){ var c = document.getElementById('item-' + id); var t = c && c.querySelector('.lex-term'); if (t) checkDup(t); }, openCard: openCard };

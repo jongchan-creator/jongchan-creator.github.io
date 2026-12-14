@@ -1212,14 +1212,141 @@ function polFomcDue(P, now){
 window.__polFomcDue=function(){ return polFomcDue(); };
 function polActTxt(a){ return a==='raise'?'인상 결정':a==='lower'?'인하 결정':a==='hold'?'동결 결정':'결정'; }
 function polRecent(d, days){ var t=Date.parse(String(d||'').slice(0,10)+'T00:00:00Z'); return !isNaN(t) && Date.now()-t < days*86400000 && Date.now()-t > -86400000; }
-/* 금리 칸 오른쪽 — 최근 3주 안에 바뀌었으면 ▲ +0.25%p / ▼ −0.25%p */
 function polUSFomcOf(u){ return !u ? null : (u.src==='FOMC' ? u : (u.fomc||null)); }
-function polUSChgHTML(u){
-  var f=polUSFomcOf(u);
-  if(!f || !(f.act==='raise' || f.act==='lower') || f.chg==null || !polRecent(f.date,21)) return '';
-  var c=+f.chg; if(!c) return '';
-  return '<div class="t-chg '+(c>0?'t-up':'t-dn')+'" title="'+polDTxt(f.date)+' FOMC '+polActTxt(f.act)+'"><span class="t-chg-badge">'+(c>0?'▲ +':'▼ −')+Math.abs(c).toFixed(2)+'%p</span></div>';
+/* 금리 칸 오른쪽 — 2026-12-14 (§0-AX): 3주가 아니라 '다음 결정이 나올 때까지' 가장 최근 결정(▲ · ▼ · 동결) — polDecHTML */
+function polUSChgHTML(u){ return polDecHTML(polUSDec(), 'FOMC'); }
+
+/* ══════════ 2026-12-14 (§0-AX) — 결정 결과는 다음 결정까지 · 다음 결정일 · 오늘 결정 · 홈 브리핑 한 줄 ══════════
+   회장님: "이번 금리 변동과 다음 금리 변동일까지 변화를 쭉 계속 기재해줘 — 한국 기준금리가 올랐으니 초록색으로 0.25% 상승된 상태로
+            다음 기준금리 결정일까지 띄워놓는 거야."
+   - 금리 칸 오른쪽 = **가장 최근 결정**(▲ +0.25%p 초록 · ▼ 빨강 · 동결 회색) — 다음 결정이 나올 때까지 그대로(예전엔 3주).
+     미국은 FOMC 성명(인상 · 인하 · 동결이 다 적힘). 한국은 한국은행 기준금리 추이(바뀐 날만 적힘) + 금통위 일정 —
+     일정상 결정일이 지났는데 표에 새 줄이 없으면, 발표 4시간 뒤(오후 2시) 이후에 확인한 표일 때 '동결'로 본다.
+   - 결정일(한국 시각으로 발표가 있는 날)에는 칸 이름 옆에 금빛 '오늘 결정' · 결과를 받기 전 오른쪽은 '발표 전'.
+   - 다음 결정 시각이 지났는데 결과를 아직 못 받았으면(연결 문제) 옛 결과를 그대로 두지 않고 '—'.
+   - 금리 카드 아래 '다음 결정 · 금통위 1/14 오전 10시 · D-31 · FOMC 1/28 새벽 4시 · D-45' — 모두 한국 시각.
+     FOMC 는 미 동부 오후 2시 발표(서머타임이면 한국 새벽 3시, 아니면 새벽 4시).
+   - 결정일에는 홈 TODAY'S BRIEFING 맨 위에 한 줄('🏦 오늘 한국은행 기준금리 3.25% 동결' · '🇺🇸 오늘 새벽 FOMC — 미국 기준금리 …').
+     결정일이면 MACRO 를 열지 않아도 받는다(사이트를 열어 둔 동안 10분마다 점검 · 받기는 20분 간격). */
+function kstDay(ms){ return new Date(ms+9*3600000).toISOString().slice(0,10); }
+/* 미국 서머타임 — 3월 둘째 일요일 ~ 11월 첫째 일요일 (미 동부 새벽 2시) */
+function usDST(ms){
+  var y=new Date(ms).getUTCFullYear();
+  function sun(m, n){ var dw=new Date(Date.UTC(y,m,1)).getUTCDay(); return Date.UTC(y, m, 1+((7-dw)%7)+(n-1)*7); }
+  return ms>=sun(2,2)+7*3600000 && ms<sun(10,1)+6*3600000;
 }
+function fomcAt(d){ var t=Date.parse(d+'T18:00:00Z'); return usDST(t) ? t : t+3600000; }   /* 오후 2시(미 동부) */
+function bokAt(d){ return Date.parse(d+'T01:00:00Z'); }                                  /* 오전 10시(한국) */
+function polSched(list, at, now){
+  var last='', next='';
+  for(var i=0;i<list.length;i++){ if(at(list[i])<=now) last=list[i]; else { next=list[i]; break; } }
+  return { last:last, next:next };
+}
+/* 가장 최근 결정 — { state:'known'|'pending'|'stale'|'none', act, chg, date, v?, last, next, today } */
+function polUSDec(P, now){
+  P=P||polLoad(); now=now||Date.now();
+  var s=polSched(FOMC_DAYS, fomcAt, now), f=polUSFomcOf(P.us), r={ last:s.last, next:s.next, today:'' };
+  for(var i=0;i<FOMC_DAYS.length;i++){ if(kstDay(fomcAt(FOMC_DAYS[i]))===kstDay(now)){ r.today=FOMC_DAYS[i]; break; } }
+  if(f && f.date && (!s.last || String(f.date)>=s.last)){ r.state='known'; r.act=f.act; r.chg=(f.chg==null?null:+f.chg); r.date=String(f.date); }
+  else if(r.today && r.today===s.last) r.state='pending';
+  else r.state = f ? 'stale' : 'none';
+  return r;
+}
+function polKRDec(P, now){
+  P=P||polLoad(); now=now||Date.now();
+  var s=polSched(BOK_DAYS, bokAt, now), b=P.krb, r={ last:s.last, next:s.next, today:'' };
+  for(var i=0;i<BOK_DAYS.length;i++){ if(BOK_DAYS[i]===kstDay(now)){ r.today=BOK_DAYS[i]; break; } }
+  if(!b || !b.date || b.v==null){ r.state=(r.today && r.today===s.last) ? 'pending' : 'none'; return r; }
+  r.v=+b.v;
+  if(!s.last || String(b.date)>=s.last){ r.state='known'; r.act=b.act; r.chg=(b.chg==null?null:+b.chg); r.date=String(b.date); return r; }
+  if(b.at && b.at>=bokAt(s.last)+4*3600000){ r.state='known'; r.act='hold'; r.chg=0; r.date=s.last; return r; }   /* 표에 새 줄이 없다 → 동결 */
+  /* 한국은행 표를 다시 못 받는 동안 ECOS 일별 자료가 결정일 뒤로 따라왔으면 그것으로 — 같은 값이면 동결, 다르면 그만큼 */
+  var k=P.kr, kd8=k && k.date ? String(k.date).replace(/[^0-9]/g,'') : '';
+  if(k && k.v!=null && kd8.length>=8 && kd8>s.last.replace(/-/g,'')){
+    var dv=Math.round((+k.v-(+b.v))*100)/100;
+    r.state='known'; r.date=s.last; r.chg=dv; r.act=dv>0?'raise':dv<0?'lower':'hold'; r.v=+k.v; return r;
+  }
+  r.state=(r.today && r.today===s.last) ? 'pending' : 'stale';
+  return r;
+}
+function polHM(ms){ var h=new Date(ms+9*3600000).getUTCHours(); return (h<6?'새벽 ':h<12?'오전 ':'오후 ')+((h%12)||12)+'시'; }
+function polMD(ms){ var s=kstDay(ms); return (+s.slice(5,7))+'/'+(+s.slice(8,10)); }
+function polDD(ms, now){ return Math.round((Date.parse(kstDay(ms)+'T00:00:00Z')-Date.parse(kstDay(now||Date.now())+'T00:00:00Z'))/86400000); }
+/* 금리 칸 오른쪽 배지 — 가장 최근 결정 */
+function polDecHTML(d, who){
+  if(!d) return '';
+  if(d.state==='pending') return '<div class="t-chg pol-wait" title="오늘 '+who+' 결정 — 발표를 기다리는 중"><span class="t-chg-badge">발표 전</span></div>';
+  /* 결정일이 지났는데 결과를 아직 못 받음 — 옛 ▲ 를 그대로 두지 않는다('0.00%'도 아님) */
+  if(d.state==='stale') return '<div class="t-chg t-neu" title="'+polDTxt(d.last)+' '+who+' 결정 결과를 아직 받지 못했습니다 — ↻ 지금 받기"><span class="t-chg-badge">—</span></div>';
+  if(d.state!=='known' || !d.act) return '';
+  var at=(who==='FOMC')?fomcAt:bokAt;
+  var till=d.next ? ' · 다음 결정 '+polMD(at(d.next))+'까지 이대로' : '';
+  if(d.act==='hold') return '<div class="t-chg t-neu pol-hold" title="'+polDTxt(d.date)+' '+who+' 동결 결정'+till+'"><span class="t-chg-badge">동결</span></div>';
+  var c=+d.chg; if(!c) return '';
+  return '<div class="t-chg '+(c>0?'t-up':'t-dn')+'" title="'+polDTxt(d.date)+' '+who+' '+polActTxt(d.act)+till+'"><span class="t-chg-badge">'+(c>0?'▲ +':'▼ −')+Math.abs(c).toFixed(2)+'%p</span></div>';
+}
+function polTodayPill(who, d){ return d && d.today ? '<i class="pol-today" title="오늘 '+who+' 기준금리 결정일">오늘 결정</i>' : ''; }
+/* 금리 카드 아래 '다음 결정' 한 줄 */
+function polNextHTML(){
+  var now=Date.now(), P=polLoad();
+  function one(who, at, d){
+    var o='<span class="pol-nx"><b>'+who+'</b> ';
+    if(d.today){
+      var t=at(d.today);
+      o+='<i class="pol-today">오늘 결정</i> ';
+      if(d.state==='known' && d.date>=d.today) o+=(d.act==='hold'?'동결':polActTxt(d.act).replace(' 결정','')+(d.chg?' '+(d.chg>0?'+':'−')+Math.abs(d.chg).toFixed(2)+'%p':''));
+      else o+=(now<t ? polHM(t)+' 발표' : '발표 기다리는 중');
+      if(d.next && d.next!==d.today) o+=' · 다음 '+polMD(at(d.next))+' (D-'+polDD(at(d.next), now)+')';
+      return o+'</span>';
+    }
+    if(!d.next) return o+'다음 일정 발표 전</span>';
+    var a=at(d.next);
+    return o+polMD(a)+' '+polHM(a)+' · D-'+polDD(a, now)+'</span>';
+  }
+  return '<div class="pol-next" title="한국 시각 · FOMC 는 미 동부 오후 2시 발표"><span class="pol-next-l">다음 결정</span>'
+    +one('금통위', bokAt, polKRDec(P, now))+'<span class="pol-sep" aria-hidden="true">·</span>'+one('FOMC', fomcAt, polUSDec(P, now))+'</div>';
+}
+/* 홈 TODAY'S BRIEFING 맨 위 한 줄 — 결정일에만 */
+function polBriefHTML(){
+  var now=Date.now(), P=polLoad(), out=[], kd=polKRDec(P, now), ud=polUSDec(P, now);
+  function pct(c){ return (c>0?'+':'−')+Math.abs(c).toFixed(2)+'%p'; }
+  if(kd.today){
+    var kv = kd.v!=null ? kd.v : (P.kr && P.kr.v!=null ? P.kr.v : null);
+    if(kd.state==='known' && kd.date===kd.today && kv!=null)
+      out.push('<div class="dd-rate-l '+(kd.act==='raise'?'up':kd.act==='lower'?'dn':'hold')+'">🏦 오늘 한국은행 기준금리 <b>'+(+kv).toFixed(2)+'%</b> '+(kd.act==='hold'?'동결':polActTxt(kd.act).replace(' 결정','')+' <b>'+pct(kd.chg)+'</b>')+'</div>');
+    else out.push('<div class="dd-rate-l wait">🏦 오늘 '+(now<bokAt(kd.today)?'오전 10시 ':'')+'한국은행 금통위 기준금리 결정'+(now<bokAt(kd.today)?'':' — 발표 기다리는 중')+'</div>');
+  }
+  if(ud.today){
+    var u=P.us, ta=fomcAt(ud.today);
+    if(ud.state==='known' && ud.date===ud.today && u && u.hi!=null)
+      out.push('<div class="dd-rate-l '+(ud.act==='raise'?'up':ud.act==='lower'?'dn':'hold')+'">🇺🇸 오늘 '+polHM(ta)+' FOMC — 미국 기준금리 <b>'+u.lo.toFixed(2)+'–'+u.hi.toFixed(2)+'%</b> '+(ud.act==='hold'?'동결':polActTxt(ud.act).replace(' 결정','')+' <b>'+pct(ud.chg)+'</b>')+'</div>');
+    else out.push('<div class="dd-rate-l wait">🇺🇸 오늘 '+polHM(ta)+' FOMC 기준금리 결정'+(now<ta?'':' — 발표 기다리는 중')+'</div>');
+  }
+  return out.join('');
+}
+function polBriefRender(){
+  var sum=document.getElementById('ddSum'); if(!sum || !sum.parentNode) return;
+  var el=document.getElementById('ddRate'), h=polBriefHTML();
+  if(!el){ if(!h) return; el=document.createElement('div'); el.id='ddRate'; el.className='dd-rate'; sum.parentNode.insertBefore(el, sum); }
+  el.innerHTML=h; el.hidden=!h;
+}
+window.__polBriefRender=polBriefRender;
+window.__polDec=function(){ return { kr:polKRDec(), us:polUSDec() }; };
+/* 결정일에는 MACRO 를 열지 않아도 받는다 — 10분마다 점검 · 받기는 20분 간격(MACRO 를 보는 중이면 그쪽 5분 점검이 맡는다) */
+function polDueTick(){
+  try{
+    if(document.hidden) return;
+    var P=polLoad(), now=Date.now();
+    var usAge=(P.us && P.us.at) ? now-P.us.at : Infinity, bokAge=now-(P.krbTry||0);
+    var need=(polFomcDue(P, now) && usAge>20*60000) || (polKRDue(P, now) && bokAge>20*60000);
+    var pg=document.getElementById('page-macro');
+    if(need && !(pg && pg.classList.contains('active'))) polRefresh(false);
+    polBriefRender();
+  }catch(e){}
+}
+setTimeout(function(){ try{ polBriefRender(); }catch(e){} }, 400);   /* 결정일 한 줄은 바로(받기 점검은 5초 뒤) */
+setTimeout(polDueTick, 5000);
+setInterval(polDueTick, 600000);
 
 /* 미국 — FMP 실효 연방기금금리 (FRED 가 막혔을 때의 대안) */
 async function polUSfmp(){
@@ -1354,12 +1481,9 @@ function polKRbNewer(P){
   if(P.kr && P.kr.date && polD8(P.kr.date) >= polD8(b.date)) return null;
   return b;
 }
-function polKRNews(b){ return !!b && (b.act==='raise'||b.act==='lower') && b.chg!=null && +b.chg!==0 && polRecent(b.date,21); }
-function polKRChgHTML(b){
-  if(!polKRNews(b)) return '';
-  var c=+b.chg;
-  return '<div class="t-chg '+(c>0?'t-up':'t-dn')+'" title="'+polDTxt(b.date)+' 금통위 '+polActTxt(b.act)+'"><span class="t-chg-badge">'+(c>0?'▲ +':'▼ −')+Math.abs(c).toFixed(2)+'%p</span></div>';
-}
+/* 2026-12-14 (§0-AX): '새 소식' = 가장 최근 결정이 이 변경(인상 · 인하)이고 아직 다음 결정 전 — 3주 제한 없앰 */
+function polKRNews(b){ var d=polKRDec(); return !!b && d.state==='known' && (d.act==='raise'||d.act==='lower') && d.date===String(b.date) && d.chg!=null && +d.chg!==0; }
+function polKRChgHTML(b){ return polDecHTML(polKRDec(), '금통위'); }
 
 async function polRefresh(manual){
   /* 이미 받는 중이면 기다린다 — 다만 45초가 넘었으면 걸린 것이므로 새로 시작한다 */
@@ -1406,15 +1530,16 @@ async function polRefresh(manual){
     polErr = { us: usErr, kr: krErr, bok: bokErr, at: now };
     polMsg = errs.length ? (errs.join(' · ')+' 조회 실패') : '';
     renderRates();
+    try{ polBriefRender(); }catch(e){}
   }
   if(manual && typeof fmpToast==='function'){
     /* 알림 — 새 결정(인상 · 인하 3주 안)이 있으면 그것부터: '✅ 미국 기준금리 4.00–4.25% — 12/9 FOMC 인상 결정 · 한국 기준금리 3.25% — 11/26 금통위 인상 결정' */
     var P2=polLoad(), hasKey=!!polEcosKey(), msg, bits=[];
-    var u2=P2.us, fd=polUSFomcOf(u2);
-    if(!usErr && u2 && u2.hi!=null && fd && (fd.act==='raise'||fd.act==='lower') && polRecent(fd.date,21))
-      bits.push('미국 기준금리 '+u2.lo.toFixed(2)+'–'+u2.hi.toFixed(2)+'% — '+polDTxt(fd.date)+' FOMC '+polActTxt(fd.act));
+    var u2=P2.us, ud2=polUSDec(P2);
+    if(!usErr && u2 && u2.hi!=null && ud2.state==='known' && (ud2.act==='raise'||ud2.act==='lower'||ud2.act==='hold'))   /* §0-AX: 동결도 */
+      bits.push('미국 기준금리 '+u2.lo.toFixed(2)+'–'+u2.hi.toFixed(2)+'% — '+polDTxt(ud2.date)+' FOMC '+(ud2.act==='hold'?'동결':polActTxt(ud2.act)));
     var kb=got.krb ? polKRbNewer(P2) : null;
-    if(kb) bits.push('한국 기준금리 '+(+kb.v).toFixed(2)+'% — '+polDTxt(kb.date)+(polKRNews(kb)?' 금통위 '+polActTxt(kb.act):' 이후 그대로 (한국은행 발표)'));
+    if(kb){ var kd2=polKRDec(P2); bits.push('한국 기준금리 '+(+kb.v).toFixed(2)+'% — '+(kd2.state==='known' && kd2.act==='hold' ? polDTxt(kd2.date)+' 금통위 동결' : polDTxt(kb.date)+(polKRNews(kb)?' 금통위 '+polActTxt(kb.act):' 이후 그대로 (한국은행 발표)'))); }
     else if(hasKey && !krErr && P2.kr && bits.length)
       bits.push('한국 기준금리 '+P2.kr.v.toFixed(2)+'% ('+polDTxt(P2.kr.date)+' 자료)');
     if(bits.length){
@@ -1476,7 +1601,7 @@ function polUSTxt(){
   if(P.us && P.us.hi!=null){
     var u=P.us, f=polUSFomcOf(u), sub;
     if(u.src==='FOMC') sub='Fed Funds · '+polDTxt(u.date)+' FOMC '+polActTxt(u.act)+(u.from?' · '+polDTxt(u.from)+'부터':'')+' · '+polAgo(u.at);
-    else sub='Fed Funds · '+(u.date?polDTxt(u.date)+' · ':'')+((f && (f.act==='raise'||f.act==='lower') && polRecent(f.date,21))?polDTxt(f.date)+' FOMC '+polActTxt(f.act).replace(' 결정','')+' 반영 · ':'')+polAgo(u.at);
+    else { var ud0=polUSDec(P); sub='Fed Funds · '+(u.date?polDTxt(u.date)+' · ':'')+((ud0.state==='known' && (ud0.act==='raise'||ud0.act==='lower'||ud0.act==='hold'))?polDTxt(ud0.date)+' FOMC '+(ud0.act==='hold'?'동결':polActTxt(ud0.act).replace(' 결정',''))+' 반영 · ':'')+polAgo(u.at); }
     return { txt:u.lo.toFixed(2)+'–'+u.hi.toFixed(2)+'%', sub:sub, live:true, chgHtml:polUSChgHTML(u) };
   }
   if(P.us && P.us.eff!=null) return { txt:P.us.eff.toFixed(2)+'%', sub:'Fed Funds 실효 · '+polAgo(P.us.at), live:true };
@@ -1487,11 +1612,17 @@ function polUSTxt(){
 function polKRTxt(){
   var P=polLoad(), o=polKROver(P);
   if(o) return { txt:(+o.v).toFixed(2)+'%', sub:'BOK Base · '+polDTxt(o.date)+' 결정 · 직접 넣음 (한국은행 통계에 들어오면 자동으로 바뀜)', live:true, over:true };
-  var b=polKRbNewer(P);
-  if(b) return { txt:(+b.v).toFixed(2)+'%', sub:'BOK Base · '+polDTxt(b.date)+(polKRNews(b)?' 금통위 '+polActTxt(b.act):(b.act==='raise'?' 인상':b.act==='lower'?' 인하':' 변경')+' 이후 그대로')+' · '+polAgo(b.at), live:true, chgHtml:polKRChgHTML(b) };
+  var b=polKRbNewer(P), kd=polKRDec(P);
+  if(b){
+    var bs = kd.state==='known' ? (kd.act==='hold' ? polDTxt(kd.date)+' 금통위 동결 결정' : polDTxt(b.date)+' 금통위 '+polActTxt(b.act))
+           : kd.state==='pending' ? '오늘 금통위 · 발표 기다리는 중'
+           : polDTxt(b.date)+(b.act==='raise'?' 인상':b.act==='lower'?' 인하':' 변경')+' 이후';
+    return { txt:(+b.v).toFixed(2)+'%', sub:'BOK Base · '+bs+' · '+polAgo(b.at), live:true, chgHtml:polDecHTML(kd, '금통위') };
+  }
   if(P.kr && P.kr.v!=null){
-    var kb=P.krb, same=!!(kb && kb.v!=null && Math.abs(+kb.v-P.kr.v)<1e-9 && polKRNews(kb));
-    return { txt:P.kr.v.toFixed(2)+'%', sub:'BOK Base · '+polDTxt(P.kr.date)+' 자료 · '+(same?polDTxt(kb.date)+' 금통위 '+polActTxt(kb.act).replace(' 결정','')+' 반영 · ':'')+polAgo(P.kr.at), live:true, chgHtml:same?polKRChgHTML(kb):'' };
+    var same = kd.state==='pending' || (kd.state==='known' && (kd.v==null || Math.abs(+kd.v-P.kr.v)<1e-9));
+    var ks = (kd.state==='known' && same) ? polDTxt(kd.date)+' 금통위 '+(kd.act==='hold'?'동결':polActTxt(kd.act).replace(' 결정',''))+' 반영 · ' : '';
+    return { txt:P.kr.v.toFixed(2)+'%', sub:'BOK Base · '+polDTxt(P.kr.date)+' 자료 · '+ks+polAgo(P.kr.at), live:true, chgHtml:same?polDecHTML(kd, '금통위'):'' };
   }
   var m=(P.manual&&P.manual.kr||'').trim();
   if(m) return { txt:(/%$/.test(m)?m:m+'%'), sub:'BOK Base · 직접 입력', live:false };
@@ -1568,8 +1699,8 @@ function paintRates(o){
   var pu=polUSTxt(), pk=polKRTxt();
   var sp=(o && o.y10!=null && o.y2!=null) ? (o.y10-o.y2) : null;
   host.innerHTML=
-    tRow('미국 기준금리',pu.sub,0,null,{raw:pu.txt, chgHtml:pu.chgHtml})+
-    tRow('한국 기준금리',pk.sub,0,null,{raw:pk.txt, chgHtml:pk.chgHtml})+
+    tRow('미국 기준금리'+polTodayPill('FOMC', polUSDec()),pu.sub,0,null,{raw:pu.txt, chgHtml:pu.chgHtml})+
+    tRow('한국 기준금리'+polTodayPill('금통위', polKRDec()),pk.sub,0,null,{raw:pk.txt, chgHtml:pk.chgHtml})+
     yRow('미국 2년물','US 2Y', o&&o.y2, o)+
     yRow('미국 10년물','US 10Y', o&&o.y10, o)+
     yRow('미국 30년물','US 30Y', o&&o.y30, o)+
@@ -1591,7 +1722,8 @@ var polEditOpen=false;
 function polBarHTML(){
   var P=polLoad(), o=polKROver(P), hasKey=!!polEcosKey(), bits=[];
   var kbn=polKRbNewer(P);
-  if(kbn) bits.push('한국 <b>'+polDTxt(kbn.date)+'</b> 금통위');
+  if(kbn){ var kdb=polKRDec(P), hd=(kdb.state==='known' && kdb.act==='hold' && kdb.date>String(kbn.date));   /* 동결이면 그 결정일 (§0-AX) */
+    bits.push('한국 <b>'+polDTxt(hd?kdb.date:kbn.date)+'</b> 금통위'+(hd?' 동결':'')); }
   else if(P.kr && P.kr.date) bits.push('한국 <b>'+polDTxt(P.kr.date)+'</b> 자료');
   else if(!hasKey) bits.push('한국은 ECOS 키를 넣으면 자동');
   if(P.us && P.us.date) bits.push('미국 '+polDTxt(P.us.date)+(P.us.src==='FOMC'?' FOMC':''));
@@ -1610,7 +1742,7 @@ function polBarHTML(){
       +'<button type="button" class="pol-btn pri" onclick="window.__polSaveOver&&window.__polSaveOver()">넣기</button>'
       +'<button type="button" class="pol-btn" onclick="window.__polEdit&&window.__polEdit(false)">취소</button></div>';
   }
-  return '<div class="pol-bar"><span class="pol-bar-t">기준금리 · '+(bits.join(' · ')||'아직 받지 않음')+'</span>'
+  return polNextHTML()+'<div class="pol-bar"><span class="pol-bar-t">기준금리 · '+(bits.join(' · ')||'아직 받지 않음')+'</span>'
     +'<span class="pol-bar-a"><button type="button" class="pol-btn" id="polNow"'+(polBusy?' disabled aria-busy="true"':'')+' onclick="window.__polRefresh&&window.__polRefresh(true)">'
     +(polBusy?'<i class="pol-spin" aria-hidden="true"></i>받는 중…':'↻ 지금 받기')+'</button>'
     +'<button type="button" class="pol-btn" onclick="window.__polEdit&&window.__polEdit()" aria-expanded="'+(polEditOpen?'true':'false')+'">✎ 한국 직접 넣기</button></span></div>'
@@ -1694,7 +1826,30 @@ function polWarnHTML(){
     '.pol-edit input[type=number]{width:84px}',
     '.pol-note{margin-top:8px;font-family:Pretendard,sans-serif;font-size:11.5px;line-height:1.6;color:rgba(240,237,230,.58)}',
     '.pol-note b{color:#e8c47e}',
-    '.pol-lnk{cursor:pointer;background:none;border:0;padding:0;font:inherit;font-weight:700;color:#e8c47e;text-decoration:underline}'
+    '.pol-lnk{cursor:pointer;background:none;border:0;padding:0;font:inherit;font-weight:700;color:#e8c47e;text-decoration:underline}',
+    /* 2026-12-14 (§0-AX) 오늘 결정 · 발표 전 · 동결 · 다음 결정 · 홈 브리핑 한 줄 */
+    '.pol-today{display:inline-flex;align-items:center;margin-left:7px;padding:1px 7px;border-radius:999px;font:700 10.5px/1.45 Pretendard,sans-serif;font-style:normal;letter-spacing:.02em;',
+    '  color:#1a1306;background:linear-gradient(180deg,#f6dfa6,#d9b066);box-shadow:0 0 10px -2px rgba(232,196,126,.85);vertical-align:1px;white-space:nowrap}',
+    '.pol-wait .t-chg-badge{color:#f3d79e;background:rgba(232,196,126,.12);border:1px solid rgba(232,196,126,.45)}',
+    '.pol-hold .t-chg-badge{color:rgba(240,237,230,.82);background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.22)}',
+    '.pol-next{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:12px 0 0;font-family:Pretendard,sans-serif;font-size:12px;line-height:1.6;color:rgba(240,237,230,.62)}',
+    '.pol-next-l{font-weight:700;color:#e8c47e;letter-spacing:.02em}',
+    '.pol-nx b{color:rgba(240,237,230,.92);font-weight:700}',
+    '.pol-nx .pol-today{margin:0 2px 0 0}',
+    '.pol-sep{color:rgba(240,237,230,.3)}',
+    '.dd-rate{display:flex;flex-direction:column;gap:6px;margin:2px 0 10px}',
+    '.dd-rate[hidden]{display:none}',
+    '.dd-rate-l{font-family:Pretendard,sans-serif;font-size:13.5px;font-weight:500;line-height:1.55;padding:7px 12px;border-radius:10px;border:1px solid rgba(232,196,126,.42);background:rgba(232,196,126,.09);color:rgba(245,242,235,.92)}',
+    '.dd-rate-l b{color:#fff;font-weight:700}',
+    '.dd-rate-l.up b{color:#5fd88a}.dd-rate-l.dn b{color:#ff6b6b}.dd-rate-l.wait{border-style:dashed;color:rgba(243,220,166,.9)}',
+    'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .dd-rate-l{background:rgba(201,169,110,.12);border-color:rgba(150,110,40,.38);color:var(--lp-ink2,#3a342a)}',
+    'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .dd-rate-l b{color:var(--lp-ink,#1d1a14)}',
+    'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .dd-rate-l.up b{color:#1e8a4c}html.nn-bgmode-hero:not(.nn-bgscroll-dark) .dd-rate-l.dn b{color:#c0392b}',
+    'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .dd-rate-l.wait{color:#7a5a17}',
+    /* 휴대폰(≤768px): 넓은 카드의 'span 12'(nn-style.css) 때문에 생긴 빈 열에 금리 · 환율 같은 좁은 카드 넷이 45px 폭으로 끼던 것 — 모든 카드 한 줄 전체 */
+    '@media (max-width:768px){#page-macro .macro-grid>.macro-card{grid-column:1/-1!important;min-width:0}}',
+    /* 금리 칸 아래 글이 길면(좁은 화면) 오른쪽 값 · 배지 밑으로 겹치지 않고 다음 줄로 */
+    '#ratesRows .t-left{flex:1 1 auto}#ratesRows .t-left>div{min-width:0}#ratesRows .t-sub{white-space:normal;word-break:keep-all;overflow-wrap:anywhere}'
   ].join('');
   document.head.appendChild(st);
 })();
