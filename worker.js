@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v18
+   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v19
    - /kr      : 코스피·코스닥 실시간 지수 (네이버)
    - /news    : 경제 뉴스 헤드라인 (매경·한경·연합 RSS)
    - /rates   : 미국 국채 수익률 (재무부 공식 API)
@@ -21,6 +21,7 @@
    - /gnews   : 🆕 v17 종목 뉴스 (구글 뉴스 RSS)   예) /gnews?q=NVIDIA&hl=ko
    - /fomc    : 🆕 v18 미국 기준금리 — 연준 FOMC 성명(결정 당일 오후 2시 ET)에서 새 목표 범위를 읽는다   예) /fomc
    - /opendict: 🆕 v18 우리말샘 (국립국어원 · 신어 · 외래어 · 전문어)   예) /opendict?key=…&q=레퍼럴
+   - /bok     : 🆕 v19 한국 기준금리 — 한국은행 '기준금리 추이' 표에서 최근 변경일 · 금리 (키 필요 없음)   예) /bok
    무료 플랜으로 충분 (하루 10만 요청)
 
    ※ 이 파일은 비밀값이 없다(인증키는 각자 브라우저가 넘겨준다). 누구나 그대로 복사해 자기 Worker 에 붙여 쓰면 된다.
@@ -28,6 +29,13 @@
        SEC_UA        (꼭 필요) SEC 가 요구하는 '보내는 사람' 표시. 예) Hong Gildong hong@example.com
                      SEC 는 이름과 연락처가 없는 요청을 막는다(403). /sec13f 만 쓴다.
        OPENFIGI_KEY  (선택) OpenFIGI 무료 키. 없어도 되지만 넣으면 한 번에 100개씩 티커를 찾는다(없으면 10개).
+
+   v19 변경 (2026-12-14 · 같은 날 두 번째)
+              /bok      : 한국은행 금통위가 금리를 바꾼 날, 사이트가 며칠 늦게 따라가던 것을 고친다.
+                          한국은행 통계(ECOS)는 결정 뒤 며칠 늦게 올라오지만, 한국은행 홈페이지의 '한국은행 기준금리 추이' 표는
+                          결정 당일에 바뀐다. 그 표를 읽어 { date(가장 최근 변경일), rate, prev, chg, act } 로 돌려준다. 10분 동안 기억한다.
+                          인증키가 필요 없다. 한국은행이 막으면 {ok:false, error:'fetch'} — 사이트는 공용 프록시로 같은 페이지를 읽어 본다.
+              새로 넣을 설정값은 없다
 
    v18 변경 (2026-12-14)
               /fomc     : 연준이 금리를 바꾼 날, 사이트가 하루 반 늦게 따라가던 것을 고친다.
@@ -217,6 +225,19 @@ export default {
           } catch (e) {}
         }
         return json({ ok: false, v: 18, error: 'parse' }, 0);
+      }
+
+      /* ── 🆕 v19 한국 기준금리 — 한국은행 '기준금리 추이' 표 (결정 당일에 바뀐다 · 키 없음) ── */
+      if (url.pathname === '/bok') {
+        const BOK = 'https://www.bok.or.kr/portal/singl/baseRate/list.do?menuNo=200765';
+        let r = null, html = '';
+        try {
+          r = await fetch(BOK, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36', 'Accept': 'text/html,application/xhtml+xml', 'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.5' } });
+          html = r.ok ? await r.text() : '';
+        } catch (e) {}
+        const got = bokParse(html);
+        if (!got) return json({ ok: false, v: 19, error: html ? 'parse' : 'fetch', status: r ? r.status : 0 }, 0);
+        return json({ ok: true, v: 19, date: got.date, rate: got.rate, prev: got.prev, chg: got.chg, act: got.act, rows: got.n, url: BOK, at: Date.now() }, 600);
       }
 
       /* ── 🆕 v18 우리말샘 (국립국어원 Open API) ──
@@ -762,7 +783,7 @@ export default {
       if (url.pathname !== '/' && url.pathname !== '') {
         return new Response(JSON.stringify({ error: 'unknown path', path: url.pathname }), { status: 404, headers: cors });
       }
-      return json({ ok: true, v: 18, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
+      return json({ ok: true, v: 19, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
     } catch (e) {
       return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: cors });
     }
@@ -995,4 +1016,41 @@ function fomcNext(d) {
   const t = Date.parse(String(d) + 'T00:00:00Z');
   if (isNaN(t)) return '';
   return new Date(t + 86400000).toISOString().slice(0, 10);
+}
+
+
+/* ── v19 /bok 도우미 ── */
+/* 한국은행 '기준금리 추이' 표 — 줄(<tr>)마다 칸 글을 꺼내 '2026' · '11월 26일' · '3.25' 를 찾는다.
+   연도가 앞 줄에만 있어도(rowspan) 이어 쓰고, 표 모양이 아니면 글 전체에서 '2026 11월 26일 3.25' 를 찾는다.
+   사이트(nn-core.js)의 bokParse 와 같은 규칙 */
+function bokParse(html) {
+  const s = String(html || ''), rows = [];
+  const clean = c => c.replace(/<[^>]+>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/\s+/g, ' ').trim();
+  let year = '';
+  for (const tr of (s.match(/<tr\b[\s\S]*?<\/tr>/gi) || [])) {
+    const cells = (tr.match(/<t[dh]\b[^>]*>[\s\S]*?<\/t[dh]>/gi) || []).map(clean);
+    if (!cells.length) continue;
+    let y = '', md = null, rate = null;
+    for (const c of cells) {
+      if (!y && /^(19|20)\d{2}(년)?$/.test(c)) { y = c.slice(0, 4); continue; }
+      const m = /(\d{1,2})\s*월\s*(\d{1,2})\s*일/.exec(c) || /^(\d{1,2})[.\/](\d{1,2})\.?$/.exec(c);
+      if (!md && m) { md = [+m[1], +m[2]]; continue; }
+      const v = /^(\d{1,2}(?:\.\d{1,3})?)\s*%?$/.exec(c);
+      if (v) rate = +v[1];
+    }
+    if (y) year = y;
+    if (!md || rate == null || !year) continue;
+    if (md[0] < 1 || md[0] > 12 || md[1] < 1 || md[1] > 31 || rate < 0 || rate > 25) continue;
+    rows.push({ date: year + '-' + String(md[0]).padStart(2, '0') + '-' + String(md[1]).padStart(2, '0'), rate });
+  }
+  if (!rows.length) {
+    const t = clean(s), re = /((?:19|20)\d{2})\s*년?\s+(\d{1,2})\s*월\s*(\d{1,2})\s*일\s+(\d{1,2}(?:\.\d{1,3})?)\s*%?/g;
+    let m;
+    while ((m = re.exec(t))) rows.push({ date: m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0'), rate: +m[4] });
+  }
+  if (!rows.length) return null;
+  rows.sort((a, b) => b.date.localeCompare(a.date));
+  const top = rows[0], prev = rows.find(x => x.date < top.date) || null;
+  const chg = prev ? Math.round((top.rate - prev.rate) * 100) / 100 : null;
+  return { date: top.date, rate: top.rate, prev: prev ? prev.rate : null, chg, act: chg == null ? '' : chg > 0 ? 'raise' : chg < 0 ? 'lower' : 'hold', n: rows.length };
 }
