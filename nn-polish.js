@@ -24,6 +24,17 @@
         · 내릴 때 띠를 줄이던 것(위아래 여백 11 → 6px)을 걷었다 — 글자가 한 자리에 그대로 있다
         · 막은 띠 안에서만(아래 14px 흐림) — 보이는 띠 높이는 그대로 약 53px
         · 막의 진하기는 내린 만큼 차오른다(4 → 96px) + 0.9초 부드러운 전환(사인 곡선) — 딱 생기지 않고 서서히
+      2026-12-15 v10 (회장님: "스크롤을 내리면 생기는 검은 배경이 부자연스럽다 — 배경화면이 검은색이 아니면 검은 띠가 너무 이질적.
+                     자연스럽게, 카테고리 글씨가 배경에 묻히지 않게") — 검은 막(84%)을 걷고 '배경화면 색의 유리'로
+        · 막 = 뒤를 20px 흐리고(채도 1.4) 그 위에 **배경화면의 그 자리 색**을 옅게 — 베이지 배경이면 베이지빛 젖빛 유리,
+          파란 배경이면 파란 유리, 밤 사진이면 어두운 유리. 아래 끝 18px 는 흐려지며 사라진다(띠 높이는 그대로).
+        · 배경화면이 밝으면(띠 바로 뒤 부분의 밝기 Y ≥ 0.30) 글자를 짙은 먹색으로(html.nn-nav-light) — 맨 위(막이 없을 때)부터
+          같은 색이라 내릴 때 글자색이 바뀌지 않는다. 어두우면 예전처럼 흰 글자.
+        · 밝기 · 색은 배경화면 사진을 16×12 로 줄여 화면 비율대로(꽉 채우기 · 가운데) 띠 뒤에 오는 칸만 평균 —
+          이 기기에 기억(📱 nn_bg_tone_v1 · 최근 12장). 사진 서버가 막으면 공용 프록시(allorigins · corsproxy)로 한 번 더,
+          그래도 못 읽으면 '모름' — 옅은 어두운 유리(58%) + 흰 글자(예전보다 훨씬 옅다 · 하루 뒤 다시 시도).
+        · 홈 '첫 화면만' 모드의 단색 바탕(흰 · 검정)이 띠 밑에 오면 그 바탕색 유리(예전처럼).
+        · 밝은 배경화면이면 MACRO 바로 가기 줄(#mcChips) 글자 · 메뉴 펼침 판도 그에 맞춘다.
 
    ② 키보드 초점 표시 (V-10)
       Tab 키로 옮겨 다닐 때만 금색 테두리가 보인다(:focus-visible).
@@ -63,16 +74,16 @@
          번지지 않게(bottom 0) 띠 안에서 아래 14px 를 흐리게 — 보이는 검은 띠는 지금과 같은 약 53px.
        · 진하기는 내린 만큼(4 → 96px · 부드러운 곡선) 차오르고, 0.9초 사인 곡선 전환(가운데도 가파르지 않게)이 빠른 스크롤 · 탭 전환의 '툭'을 다시 눅인다.
          값(--nn-nav-a)은 띠(.nav)에만 적어 화면 전체를 다시 계산하지 않게 한다. */
+  /* 2026-12-15 v10 — 검은 막 → 배경화면 색의 유리: 색(--nn-glass 'r,g,b') · 진하기(--nn-glass-a)는 아래 update() 가 띠(.nav)에 적는다 */
   'html .nav::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;z-index:-1;pointer-events:none;',
-  '  background:rgba(7,7,9,.84);',
-  '  -webkit-backdrop-filter:blur(12px) saturate(1.12);backdrop-filter:blur(12px) saturate(1.12);',
-  '  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 14px),rgba(0,0,0,.45) calc(100% - 6px),transparent 100%);',
-  '  mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 14px),rgba(0,0,0,.45) calc(100% - 6px),transparent 100%);',
-  '  opacity:var(--nn-nav-a,0);transition:opacity .9s cubic-bezier(.37,0,.63,1),background-color .45s ease}',
+  '  background-color:rgba(var(--nn-glass,12,12,15),var(--nn-glass-a,.58));',
+  '  -webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);',
+  '  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 18px),rgba(0,0,0,.5) calc(100% - 8px),transparent 100%);',
+  '  mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 18px),rgba(0,0,0,.5) calc(100% - 8px),transparent 100%);',
+  '  opacity:var(--nn-nav-a,0);transition:opacity .9s cubic-bezier(.37,0,.63,1),background-color .7s ease}',
   /* 글 편집 툴바도 띠 바로 밑(띠 +5px)에 붙는다 — 띠 높이가 그대로이므로 58px(휴대폰 약 57px) */
   'html.nn-nav-solid .editor-toolbar.tb-sticky{top:calc(var(--nn-nav-h,53px) + 5px)}',
-  /* 밝은 바탕 위 — 막도 밝게, 글자는 어둡게 */
-  'html.nn-nav-light .nav::before{background:rgba(251,250,247,.9)}',
+  /* 밝은 바탕(흰 단색 바탕 · 밝은 배경화면) 위 — 글자는 짙은 먹색(유리 색은 update() 가) */
   '@media (prefers-reduced-motion:reduce){html .nav::before{transition:none}}',
   /* 휴대폰 — 아래로 읽어 내려가면 띠가 위로 살짝 숨고, 조금만 올리면 다시 내려온다 (2026-12-02 · 회장님이 고른 제안)
      띠 밑에 붙는 것(MACRO 바로 가기 · 글 편집 툴바 · 펼친 단어 칸 머리)도 --nn-nav-h 를 따라 함께 올라붙는다 */
@@ -87,12 +98,12 @@
   '@media (max-width:768px) and (prefers-reduced-motion:reduce){html .nav{transition:none}}',
   /* 드롭다운 안의 버튼은 어두운 판 위에 있으므로 제외 — 띠에 직접 놓인 것만 */
   'html.nn-nav-light .nav .nav-links > .nbtn,',
-  'html.nn-nav-light .nav .nav-links > .nav-group > .nbtn.nav-trigger{color:#2b2823!important;text-shadow:none!important}',
+  'html.nn-nav-light .nav .nav-links > .nav-group > .nbtn.nav-trigger{color:#2b2823!important;text-shadow:0 0 10px rgba(255,253,248,.6)!important}',
   'html.nn-nav-light .nav .nav-links > .nbtn:hover,',
   'html.nn-nav-light .nav .nav-links > .nav-group:hover > .nbtn.nav-trigger,',
   'html.nn-nav-light .nav .nav-links > .nbtn.active,',
-  'html.nn-nav-light .nav .nav-links > .nav-group > .nbtn.nav-trigger.active{color:#14120f!important;text-shadow:none!important}',
-  'html.nn-nav-light .nav #bgSwitchBtn,html.nn-nav-light .nav #bgSwitchBtn .bgn-txt{color:#8a6a24!important;text-shadow:none!important}',
+  'html.nn-nav-light .nav .nav-links > .nav-group > .nbtn.nav-trigger.active{color:#14120f!important;text-shadow:0 0 10px rgba(255,253,248,.6)!important}',
+  'html.nn-nav-light .nav #bgSwitchBtn,html.nn-nav-light .nav #bgSwitchBtn .bgn-txt{color:#8a6a24!important;text-shadow:0 0 10px rgba(255,253,248,.6)!important}',
   'html.nn-nav-light .nav .sep{background:rgba(20,18,15,.22)!important}',
   'html.nn-nav-light .nav .nav-search{color:#3d3a33!important;background:rgba(20,18,15,.05)!important;border-color:rgba(20,18,15,.24)!important}',
   'html.nn-nav-light .nav .nav-search:hover{color:#14120f!important;border-color:rgba(20,18,15,.45)!important}',
@@ -102,7 +113,16 @@
   '  -webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important;filter:none!important}',
   'html.nn-nav-light .nav #logo-home{color:#14120f!important;text-shadow:none!important}',
   /* 밝은 바탕의 홈에서는 드롭다운 판을 더 짙게 — 원래 55% 투명이라 흰 바탕 위에서 뒤 글자가 비쳐 겹쳐 보였다 */
-  'html.nn-lightsurface:not(.nn-bgscroll-dark) .nav .nav-dropdown{background:rgba(14,14,17,.95)!important}',
+  'html.nn-lightsurface:not(.nn-bgscroll-dark) .nav .nav-dropdown,html.nn-nav-light .nav .nav-dropdown{background:rgba(14,14,17,.95)!important}',
+  /* 밝은 배경화면의 MACRO 바로 가기 줄 — 글자도 먹색(nn-macronav 의 '밝은 바탕' 모습과 같게 · 붙었을 때 판은 nn-macronav 가 밝게) */
+  'html.nn-nav-light #mcChips{background:rgba(255,253,248,.3);border-color:rgba(20,18,15,.15)}',
+  'html.nn-nav-light #mcChips .mcc{color:rgba(26,26,26,.66)}',
+  'html.nn-nav-light #mcChips .mcc:hover{color:#14120f;background:rgba(20,18,15,.06)}',
+  'html.nn-nav-light #mcChips .mcc.on{color:#9a3f12;background:rgba(255,110,64,.13);box-shadow:inset 0 0 0 1px rgba(200,80,30,.25)}',
+  'html.nn-nav-light #mcChips .mcc.fold{color:rgba(26,26,26,.34)}html.nn-nav-light #mcChips .mcc.fold.on{color:#9a3f12}',
+  'html.nn-nav-light #mcChips .mc-act{color:rgba(26,26,26,.5)}html.nn-nav-light #mcChips .mc-act:hover{color:#14120f;background:rgba(20,18,15,.06)}',
+  'html.nn-nav-light #mcChips .mc-act.mc-reset{color:#8a6420}',
+  'html.nn-nav-light #mcChips .mc-sep{background:rgba(20,18,15,.16)}',
   /* 휴대폰의 검색·메뉴 버튼 */
   'html.nn-nav-light #nnMnavCtrls button{color:#2b2823!important;background:rgba(20,18,15,.05)!important;border-color:rgba(20,18,15,.26)!important}',
 
@@ -257,22 +277,127 @@
 
   /* ── 메뉴 띠 상태 판단 ── */
   var raf = 0;
-  function isLightUnderNav(){
+  /* 홈 '첫 화면만' 모드의 단색 바탕(#nnScrollBg — 흰 #fff · 어둡게 #0d0c0e)이 띠 밑에 와 있으면 그 색 {r,g,b,light}, 아니면 null(= 배경화면) */
+  function surfaceUnderNav(){
     var root = document.documentElement;
-    if (!root.classList.contains('nn-lightsurface') || root.classList.contains('nn-bgscroll-dark')) return false;
+    if (!root.classList.contains('nn-lightsurface')) return null;
     var bg = document.getElementById('nnScrollBg');
-    if (!bg) return false;
+    if (!bg) return null;
     var cs;
-    try { cs = getComputedStyle(bg); } catch(e) { return false; }
-    if (cs.display === 'none') return false;
-    /* 바탕색이 실제로 밝은지 확인 (어두운 단색 바탕으로 바꿔 쓰는 경우 대비) */
-    var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(cs.backgroundColor || '');
-    if (!m || (+m[1] + +m[2] + +m[3]) < 540) return false;
+    try { cs = getComputedStyle(bg); } catch(e) { return null; }
+    if (cs.display === 'none') return null;
     var nav = document.querySelector('.nav');
     var mid = nav ? nav.getBoundingClientRect().height / 2 : 26;
     var r = bg.getBoundingClientRect();
-    return r.top <= mid && r.bottom > mid;
+    if (!(r.top <= mid && r.bottom > mid)) return null;
+    var m = /rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?/.exec(cs.backgroundColor || '');
+    if (!m || (m[4] != null && +m[4] < .5)) return null;            /* 투명이면 배경화면이 비친다 */
+    var c = { r: +m[1], g: +m[2], b: +m[3] };
+    c.light = (c.r + c.g + c.b) >= 540;                               /* 바탕색이 실제로 밝은지 (어두운 단색 바탕 대비) */
+    return c;
   }
+
+  /* ── 배경화면 밝기 · 색 (2026-12-15 v10) ──
+     띠 바로 뒤에 보이는 배경화면 부분의 평균 색. 사진을 16×12 로 줄여 두고(📱 nn_bg_tone_v1 · 최근 12장),
+     화면 비율대로(배경은 꽉 채우기 · 가운데 맞춤) 띠 높이만큼의 칸을 고른다 — 휴대폰은 가운데 좁은 기둥, 넓은 화면은 맨 윗줄.
+     사진 서버가 다른 사이트의 읽기를 막으면(CORS) 공용 프록시로 한 번 더 · 그래도 안 되면 '모름'(하루 뒤 다시). */
+  var TONE_KEY = 'nn_bg_tone_v1', TONE_LIGHT = 0.30;
+  var wall = { url: '', g: null, busy: '' };
+  /* 지금 배경화면 주소 — nn-modules 가 고른 사진을 다 띄운 뒤(페이드 끝) html 에 직접 적는 --site-bg.
+     처음 몇 초는 아직 비어 있어(nn-style.css 의 기본값은 다른 사진일 수 있다) 기다린다 — 4.5초가 지나도 비어 있으면 그 기본값 */
+  var bootAt = Date.now();
+  function bgUrlNow(){
+    var v = '';
+    try {
+      v = document.documentElement.style.getPropertyValue('--site-bg');
+      if (!v && Date.now() - bootAt > 4500) v = getComputedStyle(document.documentElement).getPropertyValue('--site-bg');
+    } catch(e) {}
+    var m = /url\(\s*(['"]?)(.*?)\1\s*\)/.exec(v || '');
+    return m ? m[2] : '';
+  }
+  function toneCache(){ try { var o = JSON.parse(localStorage.getItem(TONE_KEY) || '{}'); return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {}; } catch(e) { return {}; } }
+  function tonePut(url, g){
+    try {
+      var o = toneCache(); o[url] = g;
+      var ks = Object.keys(o);
+      if (ks.length > 12){ ks.sort(function(a, b){ return (o[a].at || 0) - (o[b].at || 0); }); ks.slice(0, ks.length - 12).forEach(function(k){ delete o[k]; }); }
+      localStorage.setItem(TONE_KEY, JSON.stringify(o));
+    } catch(e) {}
+  }
+  function gridOf(im){
+    var W = 16, H = 12, c = document.createElement('canvas'); c.width = W; c.height = H;
+    var x = c.getContext('2d'); x.drawImage(im, 0, 0, W, H);
+    var d = x.getImageData(0, 0, W, H).data, px = [];               /* 읽기가 막힌 사진이면 여기서 오류 */
+    for (var i = 0; i < d.length; i += 4) px.push(d[i], d[i + 1], d[i + 2]);
+    return { w: W, h: H, ar: Math.round((im.naturalWidth || 16) / (im.naturalHeight || 12) * 1000) / 1000, px: px, at: Date.now() };
+  }
+  function gridOk(g){ return !!(g && g.px && g.w && g.h && g.px.length === g.w * g.h * 3); }
+  function loadWall(url){
+    if (!url || wall.busy === url) return;
+    var c = toneCache()[url];
+    if (gridOk(c) || (c && c.fail && Date.now() - (c.at || 0) < 86400000)){ wall.url = url; wall.g = gridOk(c) ? c : null; wall.busy = ''; onEvt(); return; }
+    wall.busy = url;
+    /* 바로 받을 때는 주소 끝에 표시를 붙인다 — 배경으로 이미 받아 둔(읽기 허락 없는) 캐시를 피하려고.
+       Pexels 는 작은 크기(가로 96)로 — 원본이 수 MB 라서 */
+    var sep = url.indexOf('?') < 0 ? '?' : '&';
+    var direct = /^https?:\/\/images\.pexels\.com\//.test(url) ? url + sep + 'auto=compress&cs=tinysrgb&w=96' : url + sep + 'nntone=1';
+    var tries = /^(data:|blob:)/.test(url) ? [url]
+      : [direct, 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url), 'https://corsproxy.io/?url=' + encodeURIComponent(url)];
+    (function next(i){
+      if (wall.busy !== url) return;                                  /* 그사이 배경이 또 바뀌었다 */
+      if (i >= tries.length){ tonePut(url, { fail: 1, at: Date.now() }); wall.busy = ''; wall.url = url; wall.g = null; onEvt(); return; }
+      var im = new Image(), done = false;
+      var to = setTimeout(function(){ fin(false); }, 9000);
+      function fin(ok){
+        if (done) return;
+        done = true; clearTimeout(to);
+        if (ok){
+          try {
+            var g = gridOf(im); tonePut(url, g);
+            if (wall.busy === url){ wall.busy = ''; wall.url = url; wall.g = g; onEvt(); }   /* 그사이 다른 사진으로 바뀌었으면 기억만 */
+            return;
+          } catch(e) {}
+        }
+        next(i + 1);
+      }
+      im.crossOrigin = 'anonymous';
+      im.onload = function(){ fin(true); };
+      im.onerror = function(){ fin(false); };
+      im.src = tries[i];
+    })(0);
+  }
+  function checkWall(){ var u = bgUrlNow(); if (u && u !== wall.url && u !== wall.busy) loadWall(u); }
+  /* 띠 뒤 칸의 평균 색 {r,g,b,Y} — Y 는 상대 휘도(0 검정 ~ 1 흰색) */
+  function wallAvg(){
+    var g = wall.g; if (!gridOk(g)) return null;
+    var vw = window.innerWidth || 1, vh = window.innerHeight || 1, hb = Math.max(40, navHNow || 54);
+    var ar = g.ar || (g.w / g.h), x0, x1, y0, y1;
+    if (vw / vh > ar){ var dh = vw / ar, oy = (vh - dh) / 2; x0 = 0; x1 = 1; y0 = -oy / dh; y1 = (hb - oy) / dh; }
+    else { var dw = vh * ar, ox = (vw - dw) / 2; x0 = -ox / dw; x1 = (vw - ox) / dw; y0 = 0; y1 = hb / vh; }
+    var cy0 = Math.max(0, Math.min(g.h - 1, Math.floor(y0 * g.h))), cy1 = Math.max(cy0, Math.min(g.h - 1, Math.ceil(y1 * g.h) - 1));
+    var cx0 = Math.max(0, Math.min(g.w - 1, Math.floor(x0 * g.w))), cx1 = Math.max(cx0, Math.min(g.w - 1, Math.ceil(x1 * g.w) - 1));
+    var r = 0, gg = 0, b = 0, n = 0;
+    for (var yy = cy0; yy <= cy1; yy++) for (var xx = cx0; xx <= cx1; xx++){ var k = (yy * g.w + xx) * 3; r += g.px[k]; gg += g.px[k + 1]; b += g.px[k + 2]; n++; }
+    if (!n) return null;
+    r /= n; gg /= n; b /= n;
+    function lin(v){ v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return { r: r, g: gg, b: b, Y: 0.2126 * lin(r) + 0.7152 * lin(gg) + 0.0722 * lin(b) };
+  }
+  /* 유리 색 — 밝으면 그 색을 크림빛으로 55% 밝혀 74%, 어두우면 52% 어둡혀 60%, 모르면 옅은 어두운 유리(58%) */
+  var glassNow = '';
+  function glassOf(surf, wa, light){
+    var t, a;
+    if (surf){ t = [surf.r, surf.g, surf.b]; a = surf.light ? .8 : .74; }
+    else if (wa){
+      var to = light ? [255, 253, 248] : [9, 9, 12], k = light ? .55 : .52;
+      t = [wa.r + (to[0] - wa.r) * k, wa.g + (to[1] - wa.g) * k, wa.b + (to[2] - wa.b) * k]; a = light ? .74 : .6;
+    } else { t = [12, 12, 15]; a = .58; }
+    return { c: Math.round(t[0]) + ',' + Math.round(t[1]) + ',' + Math.round(t[2]), a: a };
+  }
+  window.__nnNavTone = function(){
+    var s = surfaceUnderNav(), w = s ? null : wallAvg();
+    return { url: wall.url, busy: wall.busy, known: !!wall.g, surface: s, avg: w, light: document.documentElement.classList.contains('nn-nav-light'), glass: glassNow };
+  };
   /* 띠 높이를 --nn-nav-h 로 — 띠 밑에 붙는 것들의 기준. 휴대폰에서 띠가 숨어 있는 동안은 0 */
   var navHNow = 0, navHid = false, navVarNow = '';
   function navVar(){
@@ -317,9 +442,13 @@
     raf = 0;
     var root = document.documentElement;
     var y = window.pageYOffset || root.scrollTop || 0;
-    var light = isLightUnderNav();
+    /* 띠 밑 — 홈의 단색 바탕이면 그 색, 아니면 배경화면 그 자리 색 (2026-12-15 v10 · 맨 위에서도 같은 글자색) */
+    var surf = surfaceUnderNav(), wa = surf ? null : wallAvg();
+    var light = surf ? surf.light : !!(wa && wa.Y >= TONE_LIGHT);
     root.classList.toggle('nn-nav-solid', y > 20);
-    root.classList.toggle('nn-nav-light', light && y > 20);
+    root.classList.toggle('nn-nav-light', light);
+    var gl = glassOf(surf, wa, light), gk = gl.c + '|' + gl.a;
+    if (gk !== glassNow){ var nv0 = document.querySelector('.nav'); if (nv0){ glassNow = gk; nv0.style.setProperty('--nn-glass', gl.c); nv0.style.setProperty('--nn-glass-a', String(gl.a)); } }
     autoHide(y);
     /* 바탕막 진하기 0~1 — 4px 부터 96px 까지 부드러운 곡선(smoothstep) */
     var t = Math.max(0, Math.min(1, (y - 4) / 92)), a = Math.round(t * t * (3 - 2 * t) * 1000) / 1000;
@@ -493,6 +622,10 @@
         for (var i = 0; i < muts.length; i++) { if (muts[i].attributeName === 'class') { onEvt(); break; } }
       }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     } catch(e) {}
+    /* 배경화면이 바뀌면(html 의 --site-bg — 고르기 · 자동 전환은 바뀐 뒤 0.9초 페이드가 끝날 때) 그 사진의 밝기를 다시 (v10) */
+    checkWall();
+    try { new MutationObserver(checkWall).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] }); } catch(e) {}
+    setTimeout(checkWall, 1500); setTimeout(checkWall, 4700);
   }
 
   injectCss();
