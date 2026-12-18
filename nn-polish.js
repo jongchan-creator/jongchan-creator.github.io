@@ -35,6 +35,33 @@
           그래도 못 읽으면 '모름' — 옅은 어두운 유리(58%) + 흰 글자(예전보다 훨씬 옅다 · 하루 뒤 다시 시도).
         · 홈 '첫 화면만' 모드의 단색 바탕(흰 · 검정)이 띠 밑에 오면 그 바탕색 유리(예전처럼).
         · 밝은 배경화면이면 MACRO 바로 가기 줄(#mcChips) 글자 · 메뉴 펼침 판도 그에 맞춘다.
+      2026-12-16 v11 (회장님: "띠를 생기게 하지 말고 배경 색에 따라 글씨 색이 바뀌거나 글씨 둘레 네온 색이 바뀌는 게 더 세련됐다"
+                     → 예시 세 가지 중 '(나) 네온 빛 색'을 고르심) — 띠(유리 막)를 걷었다
+        · 막(.nav::before)은 그리지 않는다. 내려도 띠가 생기지 않는다.
+        · 대신 메뉴 낱말(로고 · 메뉴 · 검색 · 🔗 · 이 기기 · 톱니 · LOGIN · 휴대폰 검색/메뉴 단추)마다
+          **바로 뒤에 보이는 색**을 잰다 — 그 자리에 지나가는 칸의 바탕색(반투명이면 겹쳐서) + 그 밑 배경화면(위 v10 의 평균 색).
+          뒤가 밝으면(Y ≥ 0.30) 먹색 글자, 어두우면 흰 글자 (낱말마다 data-nn-tone="light|dark").
+        · 글자 둘레 빛 = 안쪽은 뒤 색을 글자와 반대 톤으로(--nn-h: 밝은 뒤면 크림빛, 어두운 뒤면 먹빛) 감싸 글자를 띄우고,
+          바깥은 뒤 색의 색조로 은은한 네온(--nn-n). 내릴수록(--nn-nav-a, 4 → 96px) 빛이 조금 진해진다.
+          빛 · 바탕은 0.85초 · 글자색은 0.45초 동안 서서히 바뀐다(v10 막과 같은 빠르기 — 움직임 줄이기 설정이면 바로).
+        · 재는 때: 스크롤 중엔 0.1초에 한 번(+ 멈춘 뒤 한 번) · 크기 변경 · 탭 전환 · 배경 바뀜. 값이 바뀐 낱말만 고쳐 적는다.
+        · html.nn-nav-light(배경화면 자체가 밝은지)는 그대로 둔다 — MACRO 바로 가기 줄 · 메뉴 펼침 판 · 키보드 초점색이 쓴다.
+        · 시험·확인: window.__nnNavTone().items — 낱말마다 {k: 이름, tone, c: 뒤 색} · __nnNavTone(true) 는 지금 다시 잰 뒤
+        · 사진마다 직접 고른 밝기(§0-AZ 6단계 · window.__nnBgTone() → 'light'|'dark'|'' · 알림 'nn-bgtone')가 있으면 배경화면은 그쪽으로 본다
+          (페이지 머리글 nn-modules v14 와 같은 값). 6단계 코드가 아직 없으면 늘 자동.
+
+      2026-12-17 v12 (회장님: "상단 카테고리는 이제 이쁘게 잘 바뀌는데, 히어로의 금박 글씨들도 약간 개선이 필요할듯해. 잘 안보이는 느낌이야."
+                     → 예시 세 가지 중 '(가) 먹금 각인'을 고르심) — ⑨ 히어로 글자
+        · 밝은 배경화면에서 소개 문구(흰 글씨) · ARCHIVE · 날짜 · 요일 · 시계 · 바로 가기 줄(nn-quick)이 검은 그림자 여러 겹 때문에
+          흐릿하게 번져 보였다(nn-style.css 4637~4800행 · nn-quick.js GOLD_TS/NEON_TS 의 검은 그림자 묶음).
+        · 세 덩이(#fnSub 소개 문구 · #nnDeco 시계 줄 · #nnQuick 바로 가기 줄)마다 글자가 놓인 자리의 배경화면 평균 색
+          + 지나가는 칸 바탕을 재서 data-nn-ht="light|dark" 를 적는다(메뉴 낱말과 같은 재기 · 문턱 0.32 / 돌아올 때 0.28).
+        · light 이면 먹금 각인: 글자는 먹색(#2a241c · #2e2619) · 짙은 금색(#7a5718 · #6b4e1c), 검은 번짐 대신 크림빛 1px 하이라이트,
+          요일 칩은 먹색 바탕 + 금빛 글자, 시계 뒤 '88:88' 흐린 칸 · 반사도 옅은 금색. 0.6초 동안 서서히 바뀐다.
+        · dark 이거나 아직 못 쟀으면(배경화면을 못 읽음 포함) 아무것도 안 바뀐다 — 예전 금박 그대로.
+        · 사진마다 직접 고른 밝기(__nnBgTone)를 따른다. 홈이 안 보이거나 히어로가 화면 위로 다 올라가면 재지 않는다.
+        · 재는 때: 메뉴 낱말과 같이(스크롤 · 크기 · 탭 · 배경 바뀜) + #final 안이 다시 그려질 때 + 첫 화면 2.6초 · 6.2초 뒤.
+        · 시험·확인: window.__nnHeroTone(true) → [{k:'#fnSub', tone, Y, c}, …] · window.__nnHeroRect(el) 글자 자리
 
    ② 키보드 초점 표시 (V-10)
       Tab 키로 옮겨 다닐 때만 금색 테두리가 보인다(:focus-visible).
@@ -74,18 +101,11 @@
          번지지 않게(bottom 0) 띠 안에서 아래 14px 를 흐리게 — 보이는 검은 띠는 지금과 같은 약 53px.
        · 진하기는 내린 만큼(4 → 96px · 부드러운 곡선) 차오르고, 0.9초 사인 곡선 전환(가운데도 가파르지 않게)이 빠른 스크롤 · 탭 전환의 '툭'을 다시 눅인다.
          값(--nn-nav-a)은 띠(.nav)에만 적어 화면 전체를 다시 계산하지 않게 한다. */
-  /* 2026-12-15 v10 — 검은 막 → 배경화면 색의 유리: 색(--nn-glass 'r,g,b') · 진하기(--nn-glass-a)는 아래 update() 가 띠(.nav)에 적는다 */
-  'html .nav::before{content:"";position:absolute;left:0;right:0;top:0;bottom:0;z-index:-1;pointer-events:none;',
-  '  background-color:rgba(var(--nn-glass,12,12,15),var(--nn-glass-a,.58));',
-  '  -webkit-backdrop-filter:blur(20px) saturate(1.4);backdrop-filter:blur(20px) saturate(1.4);',
-  '  -webkit-mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 18px),rgba(0,0,0,.5) calc(100% - 8px),transparent 100%);',
-  '  mask-image:linear-gradient(180deg,#000 0,#000 calc(100% - 18px),rgba(0,0,0,.5) calc(100% - 8px),transparent 100%);',
-  '  opacity:var(--nn-nav-a,0);transition:opacity .9s cubic-bezier(.37,0,.63,1),background-color .7s ease}',
+  /* 2026-12-15 v10 배경화면 색의 유리 막 → 2026-12-16 v11 걷음(막을 그리지 않는다 — 아래 '낱말마다 네온 빛'이 대신) */
   /* 글 편집 툴바도 띠 바로 밑(띠 +5px)에 붙는다 — 띠 높이가 그대로이므로 58px(휴대폰 약 57px) */
   'html.nn-nav-solid .editor-toolbar.tb-sticky{top:calc(var(--nn-nav-h,53px) + 5px)}',
   /* 밝은 바탕(흰 단색 바탕 · 밝은 배경화면) 위 — 글자는 짙은 먹색(유리 색은 update() 가) */
-  '@media (prefers-reduced-motion:reduce){html .nav::before{transition:none}}',
-  /* 휴대폰 — 아래로 읽어 내려가면 띠가 위로 살짝 숨고, 조금만 올리면 다시 내려온다 (2026-12-02 · 회장님이 고른 제안)
+    /* 휴대폰 — 아래로 읽어 내려가면 띠가 위로 살짝 숨고, 조금만 올리면 다시 내려온다 (2026-12-02 · 회장님이 고른 제안)
      띠 밑에 붙는 것(MACRO 바로 가기 · 글 편집 툴바 · 펼친 단어 칸 머리)도 --nn-nav-h 를 따라 함께 올라붙는다 */
   '@media (max-width:768px){',
   '  html .nav{transition:transform .34s cubic-bezier(.4,0,.2,1)}',
@@ -96,22 +116,54 @@
   '  #lexicon-sidebar-list.lx-xpd > .note-group.lx-xp-on > .note-group-header{transition:top .34s cubic-bezier(.4,0,.2,1),background .15s}',
   '}',
   '@media (max-width:768px) and (prefers-reduced-motion:reduce){html .nav{transition:none}}',
-  /* 드롭다운 안의 버튼은 어두운 판 위에 있으므로 제외 — 띠에 직접 놓인 것만 */
-  'html.nn-nav-light .nav .nav-links > .nbtn,',
-  'html.nn-nav-light .nav .nav-links > .nav-group > .nbtn.nav-trigger{color:#2b2823!important;text-shadow:0 0 10px rgba(255,253,248,.6)!important}',
-  'html.nn-nav-light .nav .nav-links > .nbtn:hover,',
-  'html.nn-nav-light .nav .nav-links > .nav-group:hover > .nbtn.nav-trigger,',
-  'html.nn-nav-light .nav .nav-links > .nbtn.active,',
-  'html.nn-nav-light .nav .nav-links > .nav-group > .nbtn.nav-trigger.active{color:#14120f!important;text-shadow:0 0 10px rgba(255,253,248,.6)!important}',
-  'html.nn-nav-light .nav #bgSwitchBtn,html.nn-nav-light .nav #bgSwitchBtn .bgn-txt{color:#8a6a24!important;text-shadow:0 0 10px rgba(255,253,248,.6)!important}',
-  'html.nn-nav-light .nav .sep{background:rgba(20,18,15,.22)!important}',
-  'html.nn-nav-light .nav .nav-search{color:#3d3a33!important;background:rgba(20,18,15,.05)!important;border-color:rgba(20,18,15,.24)!important}',
-  'html.nn-nav-light .nav .nav-search:hover{color:#14120f!important;border-color:rgba(20,18,15,.45)!important}',
-  'html.nn-nav-light .nav .wbtn{color:#14120f!important;background:rgba(20,18,15,.04)!important;border-color:rgba(20,18,15,.42)!important;text-shadow:none!important}',
-  'html.nn-nav-light .nav .nn-word .ltr{',
+  /* ── v11 낱말마다 글자색 + 네온 빛 (data-nn-tone · --nn-h 안쪽 빛 · --nn-n 바깥 네온 — update() 가 낱말에 적는다) ──
+     드롭다운 안의 버튼은 어두운 판 위에 있으므로 제외 — 띠에 직접 놓인 것만. 'html body' 를 붙여 nn-settings 의 밝은 바탕 규칙보다 앞선다 */
+  'html body .nav [data-nn-tone]{transition:color .45s ease,text-shadow .85s ease-in-out,box-shadow .85s ease-in-out,background-color .85s ease-in-out,border-color .45s ease!important}',
+  /* 뒤가 밝다 — 먹색 */
+  'html body .nav .nbtn[data-nn-tone=light]{color:#2b2823!important}',
+  'html body .nav .nbtn[data-nn-tone=light]:hover,html body .nav .nav-group:hover > .nbtn.nav-trigger[data-nn-tone=light],html body .nav .nbtn.active[data-nn-tone=light]{color:#14120f!important}',
+  'html body .nav #bgSwitchBtn[data-nn-tone=light],html body .nav #bgSwitchBtn[data-nn-tone=light] .bgn-txt{color:#7d5f1c!important}',
+  'html body .nav .nav-search[data-nn-tone=light]{color:#3d3a33!important;border-color:rgba(20,18,15,.24)!important}',
+  'html body .nav .nav-search[data-nn-tone=light]:hover{color:#14120f!important;border-color:rgba(20,18,15,.45)!important}',
+  'html body .nav .wbtn[data-nn-tone=light]{color:#14120f!important;border-color:rgba(20,18,15,.42)!important}',
+  'html body .nav #nnSync[data-nn-tone=light],html body .nav #nnSetBtn[data-nn-tone=light],html body .nav #nnMnavCtrls button[data-nn-tone=light]{color:#3d3a33!important;border-color:rgba(20,18,15,.24)!important}',
+  'html body .nav #nnSync.k-ok[data-nn-tone=light]{color:#1d7a46!important;border-color:rgba(29,122,70,.35)!important}',
+  'html body .nav #nnSync.k-saving[data-nn-tone=light]{color:#8a6a24!important;border-color:rgba(138,106,36,.4)!important}',
+  'html body .nav #nnSync.k-err[data-nn-tone=light]{color:#b3261e!important;border-color:rgba(179,38,30,.4)!important}',
+  'html body .nav #nnSync.flash[data-nn-tone=light]{color:#14120f!important;border-color:rgba(20,18,15,.5)!important}',
+  'html body .nav .logo-wrap[data-nn-tone=light] .nn-word .ltr{',
   '  background:linear-gradient(162deg,#14120f 0%,#14120f 30%,#3d3a33 50%,#6b665b 63%,#2b2823 80%,#14120f 100%)!important;',
-  '  -webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important;filter:none!important}',
-  'html.nn-nav-light .nav #logo-home{color:#14120f!important;text-shadow:none!important}',
+  '  -webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important}',
+  'html body .nav .logo-wrap[data-nn-tone=light] #logo-home{color:#14120f!important}',
+  /* 뒤가 어둡다 — 흰 글자 (배경화면이 밝아 html.nn-nav-light 이어도, 어두운 칸이 지나가는 낱말은 흰색으로) */
+  'html body .nav .nbtn[data-nn-tone=dark]{color:#f8f8fa!important}',
+  'html body .nav .nbtn.active[data-nn-tone=dark]{color:#ddd!important}',
+  'html body .nav .nbtn[data-nn-tone=dark]:hover,html body .nav .nav-group:hover > .nbtn.nav-trigger[data-nn-tone=dark]{color:#fff!important}',
+  'html body .nav #bgSwitchBtn[data-nn-tone=dark],html body .nav #bgSwitchBtn[data-nn-tone=dark] .bgn-txt{color:#f0d28c!important}',
+  'html body .nav .nav-search[data-nn-tone=dark]{color:rgba(255,255,255,.72)!important;border-color:rgba(255,255,255,.26)!important}',
+  'html body .nav .nav-search[data-nn-tone=dark]:hover{color:#fff!important;border-color:rgba(255,255,255,.42)!important}',
+  'html body .nav .wbtn[data-nn-tone=dark]{color:#fff!important;border-color:rgba(255,255,255,.5)!important}',
+  'html body .nav #nnSync[data-nn-tone=dark],html body .nav #nnSetBtn[data-nn-tone=dark],html body .nav #nnMnavCtrls button[data-nn-tone=dark]{color:rgba(240,237,230,.85)!important;border-color:rgba(255,255,255,.2)!important}',
+  'html body .nav #nnSync.k-ok[data-nn-tone=dark]{color:#9fe3b9!important;border-color:rgba(74,222,128,.3)!important}',
+  'html body .nav #nnSync.k-saving[data-nn-tone=dark]{color:#f1d697!important;border-color:rgba(232,196,126,.42)!important}',
+  'html body .nav #nnSync.k-err[data-nn-tone=dark]{color:#ffa3a3!important;border-color:rgba(255,91,91,.5)!important}',
+  'html body .nav #nnSync.flash[data-nn-tone=dark]{color:#fff!important;border-color:rgba(255,255,255,.45)!important}',
+  'html body .nav .logo-wrap[data-nn-tone=dark] .nn-word .ltr{',
+  '  background:linear-gradient(162deg,#fff 0%,#fff 30%,#dfe3e9 50%,#aab0bc 63%,#f1f3f6 80%,#fff 100%)!important;',
+  '  -webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important}',
+  'html body .nav .logo-wrap[data-nn-tone=dark] #logo-home{color:#fff!important}',
+  /* 네온 빛 — 안쪽 4겹은 뒤 색의 반대 톤(글자를 띄움), 바깥 2겹은 뒤 색의 색조. 내릴수록(--nn-nav-a) 진해진다 */
+  'html body .nav .nbtn[data-nn-tone],html body .nav #bgSwitchBtn[data-nn-tone] .bgn-txt,html body .nav .logo-wrap[data-nn-tone] #logo-home,html body .nav .nav-search[data-nn-tone]{',
+  '  text-shadow:0 0 1px rgba(var(--nn-h),.95),0 0 3px rgba(var(--nn-h),.9),0 0 7px rgba(var(--nn-h),calc(.6 + .35*var(--nn-nav-a,0))),',
+  '    0 0 14px rgba(var(--nn-h),calc(.35 + .45*var(--nn-nav-a,0))),0 0 26px rgba(var(--nn-n),calc(.3 + .3*var(--nn-nav-a,0))),0 0 44px rgba(var(--nn-n),calc(.12 + .2*var(--nn-nav-a,0)))!important}',
+  'html body .nav .nbtn[data-nn-tone]:hover,html body .nav .nav-group:hover > .nbtn.nav-trigger[data-nn-tone]{',
+  '  text-shadow:0 0 1px rgba(var(--nn-h),1),0 0 3px rgba(var(--nn-h),1),0 0 8px rgba(var(--nn-h),.95),0 0 16px rgba(var(--nn-h),.8),0 0 28px rgba(var(--nn-n),.7),0 0 48px rgba(var(--nn-n),.4)!important}',
+  'html body .nav .logo-wrap[data-nn-tone] .nn-word .ltr{filter:drop-shadow(0 0 2px rgba(var(--nn-h),.95)) drop-shadow(0 0 7px rgba(var(--nn-h),.8)) drop-shadow(0 0 16px rgba(var(--nn-n),.5))!important}',
+  /* 알약(검색 · LOGIN · 이 기기 · 톱니 · 휴대폰 단추) — 둘레에 빛, 속은 안쪽 빛 색을 옅게 */
+  'html body .nav .nav-search[data-nn-tone],html body .nav .wbtn[data-nn-tone],html body .nav #nnSync[data-nn-tone],html body .nav #nnSetBtn[data-nn-tone],html body .nav #nnMnavCtrls button[data-nn-tone]{',
+  '  box-shadow:0 0 10px rgba(var(--nn-h),calc(.45 + .4*var(--nn-nav-a,0))),0 0 22px rgba(var(--nn-n),.25)!important;background:rgba(var(--nn-h),calc(.18 + .35*var(--nn-nav-a,0)))!important}',
+  'html body .nav .wbtn[data-nn-tone],html body .nav #nnSync[data-nn-tone]{text-shadow:0 0 6px rgba(var(--nn-h),.9)!important}',
+  'html.nn-nav-light .nav .sep{background:rgba(20,18,15,.22)!important}',
   /* 밝은 바탕의 홈에서는 드롭다운 판을 더 짙게 — 원래 55% 투명이라 흰 바탕 위에서 뒤 글자가 비쳐 겹쳐 보였다 */
   'html.nn-lightsurface:not(.nn-bgscroll-dark) .nav .nav-dropdown,html.nn-nav-light .nav .nav-dropdown{background:rgba(14,14,17,.95)!important}',
   /* 밝은 배경화면의 MACRO 바로 가기 줄 — 글자도 먹색(nn-macronav 의 '밝은 바탕' 모습과 같게 · 붙었을 때 판은 nn-macronav 가 밝게) */
@@ -123,8 +175,6 @@
   'html.nn-nav-light #mcChips .mc-act{color:rgba(26,26,26,.5)}html.nn-nav-light #mcChips .mc-act:hover{color:#14120f;background:rgba(20,18,15,.06)}',
   'html.nn-nav-light #mcChips .mc-act.mc-reset{color:#8a6420}',
   'html.nn-nav-light #mcChips .mc-sep{background:rgba(20,18,15,.16)}',
-  /* 휴대폰의 검색·메뉴 버튼 */
-  'html.nn-nav-light #nnMnavCtrls button{color:#2b2823!important;background:rgba(20,18,15,.05)!important;border-color:rgba(20,18,15,.26)!important}',
 
   /* ── ② 키보드 초점 ── */
   'button:focus-visible,a:focus-visible,summary:focus-visible,select:focus-visible,[role="button"]:focus-visible,',
@@ -264,7 +314,33 @@
   '@keyframes bgFull{0%,100%{box-shadow:inset 0 1px 0 rgba(255,236,190,.12),inset 0 -1px 0 rgba(0,0,0,.4),0 0 0 1px rgba(0,0,0,.3),0 20px 44px -28px rgba(0,0,0,.95),0 0 38px -18px rgba(232,196,126,.4)}50%{box-shadow:inset 0 1px 0 rgba(255,236,190,.2),inset 0 -1px 0 rgba(0,0,0,.4),0 0 0 1px rgba(232,196,126,.35),0 20px 44px -28px rgba(0,0,0,.95),0 0 46px -10px rgba(232,196,126,.75)}}',
   '@media (prefers-reduced-motion:reduce){#bkGoalHost .bk-goal::before,#bkGoalHost .bk-goal-top .bg-tt,#bkGoalHost .bk-goal-fill::after,#bkGoalHost .bk-goal.bg-full{animation:none}#bkGoalHost .bg-head{transition:none}}',
 
-  '@media (prefers-reduced-motion: reduce){.nav,html .nav,html .nav::before{transition:none}}'
+  /* ⑨ v12 히어로 글자 — 밝은 배경화면 위에서는 '먹금 각인'(먹색 + 짙은 금색, 검은 번짐 대신 크림빛 1px 하이라이트) · 회장님이 예시 (가)를 고르심 */
+  /* 어두운 배경(data-nn-ht="dark")이나 재기 전에는 아무것도 바꾸지 않는다 — 예전 금박 그대로 */
+  '#fnSub,#nnDeco .clk-brand,#nnDeco .clk-date,#nnDeco .clk-sep,#nnDeco .clk-day,#nnDeco .clk-hm,#nnDeco .clk-time .clk-sec,#nnDeco .clk-colon,#nnDeco .clk-scolon,#nnQuick .nq-b,#nnQuick .nq-ic,#nnQuick .nq-n{transition:color .6s ease,text-shadow .6s ease,background-color .6s ease,-webkit-text-fill-color .6s ease}',
+  'html:root #fnSub[data-nn-ht="light"]{color:#2a241c!important;text-shadow:0 1px 0 rgba(255,252,244,.6)!important;font-weight:500!important}',
+  'html:root #nnDeco[data-nn-ht="light"] .clk-brand{color:#6b4e1c!important;text-shadow:0 1px 0 rgba(255,250,235,.75)!important}',
+  'html:root #nnDeco[data-nn-ht="light"] .clk-dot{background:#a47b30;box-shadow:0 0 6px rgba(164,123,48,.55)}',
+  'html:root #nnDeco[data-nn-ht="light"] .clk-div{background:linear-gradient(180deg,transparent,rgba(107,78,28,.5),transparent)}',
+  'html:root #nnDeco[data-nn-ht="light"] .clk-date{color:#2e2619!important;text-shadow:0 1px 0 rgba(255,250,235,.75)!important}',
+  'html:root #nnDeco[data-nn-ht="light"] .clk-sep{color:rgba(120,88,30,.8)!important}',
+  'html:root #nnDeco[data-nn-ht="light"] .clk-day:not(.clk-day-sat):not(.clk-day-sun){background:#2b2418;color:#f0d9a4!important;text-shadow:none!important;border-color:rgba(120,88,30,.5);box-shadow:0 1px 2px rgba(40,28,10,.3),0 4px 10px -4px rgba(60,40,10,.35)}',
+  'html:root #nnDeco[data-nn-ht="light"] .clk-hm,html:root #nnDeco[data-nn-ht="light"] .clk-time .clk-sec,html:root #nnDeco[data-nn-ht="light"] .clk-colon,html:root #nnDeco[data-nn-ht="light"] .clk-scolon{color:#7a5718!important;-webkit-text-fill-color:#7a5718;-webkit-text-stroke:0;',
+  '  text-shadow:0 1px 0 rgba(255,250,235,.8),0 0 12px rgba(232,196,126,.55)!important}',
+  /* 시계 숫자 뒤 '88:88' 흐린 칸 · 아래 반사 — 밝은 바탕에서는 옅은 금색으로 */
+  'html:root #nnDeco[data-nn-ht="light"] .clk-hm::before,html:root #nnDeco[data-nn-ht="light"] .clk-time .clk-sec::before{color:rgba(122,87,24,.07)!important;-webkit-text-fill-color:rgba(122,87,24,.07)}',
+  'html:root #nnDeco[data-nn-ht="light"] .clk-hm::after,html:root #nnDeco[data-nn-ht="light"] .clk-time .clk-sec::after{color:rgba(122,87,24,.16)!important;-webkit-text-fill-color:rgba(122,87,24,.16);text-shadow:none!important}',
+  /* 바로 가기 줄(nn-quick.js) */
+  'html:root #nnQuick[data-nn-ht="light"] .nq-b{color:#4a3a20;text-shadow:0 1px 0 rgba(255,250,235,.75)}',
+  'html:root #nnQuick[data-nn-ht="light"] .nq-b:hover,html:root #nnQuick[data-nn-ht="light"] .nq-b:focus-visible{color:#2a1f0c;text-shadow:0 1px 0 rgba(255,250,235,.85),0 0 10px rgba(232,196,126,.6)}',
+  'html:root #nnQuick[data-nn-ht="light"] .nq-ic{color:#8a6526;filter:none}',
+  'html:root #nnQuick[data-nn-ht="light"] .nq-dot{background:#a47b30;box-shadow:0 0 6px rgba(164,123,48,.55)}',
+  'html:root #nnQuick[data-nn-ht="light"] .nq-b + .nq-b::before{background:linear-gradient(180deg,transparent,rgba(107,78,28,.45),transparent)}',
+  'html:root #nnQuick[data-nn-ht="light"] .nq-n{color:#7a5718;-webkit-text-fill-color:#7a5718;text-shadow:0 1px 0 rgba(255,250,235,.8)}',
+  'html:root #nnQuick[data-nn-ht="light"] .nq-more{color:rgba(74,58,32,.6)}',
+  'html:root #nnQuick[data-nn-ht="light"] .nq-more:hover,html:root #nnQuick[data-nn-ht="light"] .nq-more.nq-open{color:#4a3a20;text-shadow:0 1px 0 rgba(255,250,235,.8)}',
+  '@media (prefers-reduced-motion: reduce){#fnSub,#nnDeco *,#nnQuick *{transition:none!important}}',
+
+  '@media (prefers-reduced-motion: reduce){.nav,html .nav,html body .nav [data-nn-tone]{transition:none!important}}'
   ].join('\n');
 
   function injectCss(){
@@ -383,20 +459,162 @@
     function lin(v){ v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
     return { r: r, g: gg, b: b, Y: 0.2126 * lin(r) + 0.7152 * lin(gg) + 0.0722 * lin(b) };
   }
-  /* 유리 색 — 밝으면 그 색을 크림빛으로 55% 밝혀 74%, 어두우면 52% 어둡혀 60%, 모르면 옅은 어두운 유리(58%) */
-  var glassNow = '';
-  function glassOf(surf, wa, light){
-    var t, a;
-    if (surf){ t = [surf.r, surf.g, surf.b]; a = surf.light ? .8 : .74; }
-    else if (wa){
-      var to = light ? [255, 253, 248] : [9, 9, 12], k = light ? .55 : .52;
-      t = [wa.r + (to[0] - wa.r) * k, wa.g + (to[1] - wa.g) * k, wa.b + (to[2] - wa.b) * k]; a = light ? .74 : .6;
-    } else { t = [12, 12, 15]; a = .58; }
-    return { c: Math.round(t[0]) + ',' + Math.round(t[1]) + ',' + Math.round(t[2]), a: a };
+  /* ── v11 메뉴 낱말마다 바로 뒤 색 (2026-12-16 · 회장님이 고른 '(나) 네온 빛 색') ──
+     낱말 가운데 점에서 띠 밖(본문) 맨 위 요소를 찾아, 바탕색이 있는 조상들을 겹쳐(반투명은 섞어서) 배경화면 평균 색 위에 올린다.
+     body 까지만 — 배경화면(body::before)은 위 wallAvg() 가, 홈의 단색 바탕(#nnScrollBg · 누를 수 없는 막이라 안 잡힌다)은 surfaceUnderNav() 가 맡는다. */
+  var TONE_SEL = '.nav .logo-wrap, .nav .nav-links > .nbtn, .nav .nav-links > .nav-group > .nbtn.nav-trigger, .nav .nav-links > .nav-search, .nav .nav-links > .wbtn, .nav #nnSync, .nav #nnSetBtn, .nav #nnMnavCtrls button';
+  function rgbaOf(v){
+    var m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,\/]\s*([\d.]+))?/.exec(v || '');
+    return m ? [+m[1], +m[2], +m[3], m[4] == null ? 1 : +m[4]] : null;
   }
-  window.__nnNavTone = function(){
-    var s = surfaceUnderNav(), w = s ? null : wallAvg();
-    return { url: wall.url, busy: wall.busy, known: !!wall.g, surface: s, avg: w, light: document.documentElement.classList.contains('nn-nav-light'), glass: glassNow };
+  function lumOf(c){
+    function lin(v){ v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }
+    return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  }
+  function behindOf(nav, x, y, base){
+    var hits = null, i, layers = [];
+    try { hits = document.elementsFromPoint(x, y); } catch(er) {}
+    if (!hits) return base;
+    /* elementsFromPoint 는 그 점에 그려진 것을 위에서부터(부모는 자식 뒤에) 준다 — 띠 안 것 · html · body 는 건너뛰고,
+       바탕색이 있는 것을 차례로 모으다 거의 불투명한 것을 만나면 멈춘다 */
+    for (i = 0; i < hits.length; i++){
+      var e = hits[i];
+      if (e === document.body || e === document.documentElement || nav.contains(e)) continue;
+      var c = null;
+      try { c = rgbaOf(getComputedStyle(e).backgroundColor); } catch(er) {}
+      if (c && c[3] > .02){ layers.push(c); if (c[3] >= .97) break; }
+    }
+    var col = [base[0], base[1], base[2]];
+    for (i = layers.length - 1; i >= 0; i--){
+      var L = layers[i];
+      col = [col[0] + (L[0] - col[0]) * L[3], col[1] + (L[1] - col[1]) * L[3], col[2] + (L[2] - col[2]) * L[3]];
+    }
+    return col;
+  }
+  function mixTo(c, t, k){ return [Math.round(c[0] + (t[0] - c[0]) * k), Math.round(c[1] + (t[1] - c[1]) * k), Math.round(c[2] + (t[2] - c[2]) * k)]; }
+  /* 빛 색 — 안쪽(h): 밝은 뒤면 크림빛(70%), 어두운 뒤면 먹빛(72%). 바깥 네온(n): 밝은 뒤면 그 색을 35% 밝게,
+     어두운 뒤면 그 색조를 한껏 살려 밝게(회색에 가까우면 은은한 금빛 #d6c4a0) */
+  function glowOf(c, light){
+    if (light) return { h: mixTo(c, [255, 253, 248], .7), n: mixTo(c, [255, 255, 255], .35) };
+    var mx = Math.max(c[0], c[1], c[2]), mn = Math.min(c[0], c[1], c[2]), sat = mx - mn, n;
+    if (sat < 14) n = [214, 196, 160];
+    else n = mixTo([(c[0] - mn) / sat * 255, (c[1] - mn) / sat * 255, (c[2] - mn) / sat * 255], [255, 255, 255], .35);
+    return { h: mixTo(c, [6, 6, 9], .72), n: n };
+  }
+  /* 사진마다 직접 고른 밝기 (§0-AZ 6단계 · 배경화면 목록의 [자동 · 밝게 · 어둡게]) — nn-modules 가 window.__nnBgTone() 으로 알려 준다.
+     'light' | 'dark' | '' (자동). 바뀌면 document 에 'nn-bgtone' 알림 → 다시 잰다. 아직 그 코드가 없으면 늘 '' (자동 = 잰 값) */
+  function manualTone(){
+    try { var v = typeof window.__nnBgTone === 'function' ? window.__nnBgTone() : ''; return (v === 'light' || v === 'dark') ? v : ''; } catch(e) { return ''; }
+  }
+  /* 배경화면 바탕색 — 직접 고른 값이 잰 값과 다르면 고른 쪽의 대표 색(밝게: 크림 236,232,224 · 어둡게: 18,18,22) */
+  function wallBase(wa, mt){
+    if (!mt) return wa;
+    if (wa && (mt === 'light') === (wa.Y >= TONE_LIGHT)) return wa;
+    return mt === 'light' ? { r: 236, g: 232, b: 224, Y: .8 } : { r: 18, g: 18, b: 22, Y: .006 };
+  }
+  var toneItemsNow = [], toneAt = 0, toneTimer = 0;
+  function toneItems(surf, wa){
+    toneAt = Date.now();
+    var nav = document.querySelector('.nav'); if (!nav) return;
+    var base = surf ? [surf.r, surf.g, surf.b] : (wa ? [wa.r, wa.g, wa.b] : [12, 12, 15]);
+    var els = document.querySelectorAll(TONE_SEL), out = [];
+    for (var i = 0; i < els.length; i++){
+      var el = els[i], r = el.getBoundingClientRect();
+      if (!r.width || !r.height) continue;
+      var c = behindOf(nav, r.left + r.width / 2, r.top + r.height / 2, base);
+      var light = lumOf(c) >= TONE_LIGHT, gw = glowOf(c, light);
+      var key = (light ? 'light' : 'dark') + '|' + gw.h.join(',') + '|' + gw.n.join(',');
+      if (el.__nnToneKey !== key){
+        el.__nnToneKey = key;
+        el.setAttribute('data-nn-tone', light ? 'light' : 'dark');
+        el.style.setProperty('--nn-h', gw.h.join(','));
+        el.style.setProperty('--nn-n', gw.n.join(','));
+      }
+      out.push({ k: el.id || (el.className && String(el.className).split(' ')[0]) || el.tagName.toLowerCase(), tone: light ? 'light' : 'dark', c: [Math.round(c[0]), Math.round(c[1]), Math.round(c[2])] });
+    }
+    toneItemsNow = out;
+  }
+  /* ── v12 히어로 글자 — 바로 뒤가 밝은지 (2026-12-17) ──
+     회장님: "히어로의 금박 글씨들도 잘 안 보이는 느낌" — 밝은 배경화면에서 소개 문구(흰 글씨) · ARCHIVE · 날짜 · 시계 · 바로 가기 줄이
+     검은 그림자 여러 겹 때문에 흐릿하게 번져 보였다. 메뉴 낱말과 같은 방법으로 세 덩이(소개 문구 · 시계 줄 · 바로 가기 줄)마다
+     글자가 실제로 놓인 자리의 배경화면 평균 색(+ 지나가는 칸 바탕)을 재서 data-nn-ht="light|dark" 를 적는다. 모양은 위 CSS 가 맡는다.
+     · 덩이 폭은 글자가 있는 부분만(Range) — 칸은 638px 까지 넓지만 글은 짧다
+     · 흔들림 막기: 밝음으로 가는 문턱 0.32, 어두움으로 돌아오는 문턱 0.28 (머리글 §0-AZ 5단계와 같다)
+     · 사진마다 직접 고른 밝기(__nnBgTone)가 있으면 그쪽 · 배경화면을 못 읽으면 dark(예전 모습 그대로)
+     · 홈이 안 보이거나 히어로가 화면 위로 다 올라가면 재지 않는다 */
+  var HERO_SEL = ['#fnSub', '#nnDeco', '#nnQuick'], heroNow = [];
+  function wallAt(x0, y0, x1, y1){
+    var g = wall.g; if (!gridOk(g)) return null;
+    var vw = window.innerWidth || 1, vh = window.innerHeight || 1, ar = g.ar || (g.w / g.h), dw, dh, ox, oy;
+    if (vw / vh > ar){ dw = vw; dh = vw / ar; ox = 0; oy = (vh - dh) / 2; } else { dh = vh; dw = vh * ar; oy = 0; ox = (vw - dw) / 2; }
+    function cl(v, n){ return Math.max(0, Math.min(n - 1, v)); }
+    var cx0 = cl(Math.floor((x0 - ox) / dw * g.w), g.w), cx1 = Math.max(cx0, cl(Math.ceil((x1 - ox) / dw * g.w) - 1, g.w));
+    var cy0 = cl(Math.floor((y0 - oy) / dh * g.h), g.h), cy1 = Math.max(cy0, cl(Math.ceil((y1 - oy) / dh * g.h) - 1, g.h));
+    var r = 0, gg = 0, b = 0, n = 0;
+    for (var yy = cy0; yy <= cy1; yy++) for (var xx = cx0; xx <= cx1; xx++){ var k = (yy * g.w + xx) * 3; r += g.px[k]; gg += g.px[k + 1]; b += g.px[k + 2]; n++; }
+    if (!n) return null;
+    r /= n; gg /= n; b /= n;
+    return { r: r, g: gg, b: b, Y: lumOf([r, gg, b]) };
+  }
+  /* 홈 '첫 화면만' 모드의 단색 바탕(#nnScrollBg)이 그 높이에 와 있으면 그 색 */
+  function surfaceAt(y){
+    var root = document.documentElement;
+    if (!root.classList.contains('nn-lightsurface')) return null;
+    var bg = document.getElementById('nnScrollBg'); if (!bg) return null;
+    var cs; try { cs = getComputedStyle(bg); } catch(e) { return null; }
+    if (cs.display === 'none') return null;
+    var r = bg.getBoundingClientRect(); if (!(r.top <= y && r.bottom > y)) return null;
+    var c = rgbaOf(cs.backgroundColor); if (!c || c[3] < .5) return null;
+    return { r: c[0], g: c[1], b: c[2] };
+  }
+  /* 덩이에서 글자가 실제로 있는 칸 — 자식 칸들을 합친 것(숨은 설명 풍선은 자식의 자식이라 안 들어간다) · 자식이 글뿐이면 글 범위 */
+  function textRect(el){
+    var L = 1e9, T = 1e9, R = -1e9, B = -1e9, ch = el.children, k, r;
+    for (k = 0; k < ch.length; k++){
+      if (ch[k].tagName === 'BR') continue;
+      r = ch[k].getBoundingClientRect(); if (!r.width || !r.height) continue;
+      L = Math.min(L, r.left); T = Math.min(T, r.top); R = Math.max(R, r.right); B = Math.max(B, r.bottom);
+    }
+    if (R > L && B > T && !/\S/.test((function(){ var t = ''; for (var n = el.firstChild; n; n = n.nextSibling) if (n.nodeType === 3) t += n.nodeValue; return t; })()))
+      return { left: L, top: T, right: R, bottom: B, width: R - L, height: B - T };
+    r = null;
+    try { var rg = document.createRange(); rg.selectNodeContents(el); r = rg.getBoundingClientRect(); } catch(e) {}
+    if (!r || !r.width || !r.height) r = el.getBoundingClientRect();
+    return r;
+  }
+  window.__nnHeroRect = textRect;
+  function heroItems(){
+    var hero = document.querySelector('#page-home .hero'), out = [];
+    if (!hero || !hero.offsetParent){ heroNow = out; return; }
+    var hr = hero.getBoundingClientRect(); if (hr.bottom <= 0){ heroNow = out; return; }
+    var mt = manualTone();
+    for (var i = 0; i < HERO_SEL.length; i++){
+      var el = document.querySelector(HERO_SEL[i]); if (!el) continue;
+      var r = textRect(el); if (!r.width || !r.height) continue;
+      var cy = r.top + r.height / 2, sf = surfaceAt(cy);
+      var wa = sf ? null : wallBase(wallAt(r.left, r.top, r.right, r.bottom), mt);
+      var base = sf ? [sf.r, sf.g, sf.b] : (wa ? [wa.r, wa.g, wa.b] : [12, 12, 15]);
+      /* 왼쪽 · 가운데 · 오른쪽 세 점의 뒤 색 평균 (덩이 안 글자 · 단추 바탕은 건너뜀) */
+      var acc = [0, 0, 0];
+      for (var j = 0; j < 3; j++){
+        var c = behindOf(el, r.left + r.width * (j * 2 + 1) / 6, cy, base);
+        acc[0] += c[0] / 3; acc[1] += c[1] / 3; acc[2] += c[2] / 3;
+      }
+      var Y = lumOf(acc), was = el.getAttribute('data-nn-ht');
+      var light = was === 'light' ? Y >= 0.28 : Y >= 0.32;
+      var t = light ? 'light' : 'dark';
+      if (was !== t) el.setAttribute('data-nn-ht', t);
+      out.push({ k: HERO_SEL[i], tone: t, Y: Math.round(Y * 1000) / 1000, c: [Math.round(acc[0]), Math.round(acc[1]), Math.round(acc[2])] });
+    }
+    heroNow = out;
+  }
+  /* 시험 · 확인용: __nnHeroTone(true) 는 지금 다시 잰 뒤 */
+  window.__nnHeroTone = function(now){ if (now === true) heroItems(); return heroNow.slice(); };
+  /* 시험용: __nnNavTone(true) 는 낱말 색을 지금 바로 다시 잰 뒤 돌려준다 */
+  window.__nnNavTone = function(now){
+    var s = surfaceUnderNav(), w = s ? null : wallAvg(), mt = s ? '' : manualTone();
+    if (now === true) toneItems(s, wallBase(w, mt));
+    return { url: wall.url, busy: wall.busy, known: !!wall.g, surface: s, avg: w, light: document.documentElement.classList.contains('nn-nav-light'), manual: mt, items: toneItemsNow.slice() };
   };
   /* 띠 높이를 --nn-nav-h 로 — 띠 밑에 붙는 것들의 기준. 휴대폰에서 띠가 숨어 있는 동안은 0 */
   var navHNow = 0, navHid = false, navVarNow = '';
@@ -437,20 +655,28 @@
     if (dirAcc > 24) setNavHidden(true);
     else if (dirAcc < -10) setNavHidden(false);
   }
-  var navA = -1;
+  var navA = -1, heroAt = 0, heroTimer = 0;
   function update(){
     raf = 0;
     var root = document.documentElement;
     var y = window.pageYOffset || root.scrollTop || 0;
     /* 띠 밑 — 홈의 단색 바탕이면 그 색, 아니면 배경화면 그 자리 색 (2026-12-15 v10 · 맨 위에서도 같은 글자색) */
-    var surf = surfaceUnderNav(), wa = surf ? null : wallAvg();
-    var light = surf ? surf.light : !!(wa && wa.Y >= TONE_LIGHT);
+    var surf = surfaceUnderNav(), mt = surf ? '' : manualTone(), wa = surf ? null : wallBase(wallAvg(), mt);
+    var light = surf ? surf.light : !!(wa && wa.Y >= TONE_LIGHT);   /* 직접 고른 밝기가 있으면 wallBase 가 그쪽으로 */
     root.classList.toggle('nn-nav-solid', y > 20);
     root.classList.toggle('nn-nav-light', light);
-    var gl = glassOf(surf, wa, light), gk = gl.c + '|' + gl.a;
-    if (gk !== glassNow){ var nv0 = document.querySelector('.nav'); if (nv0){ glassNow = gk; nv0.style.setProperty('--nn-glass', gl.c); nv0.style.setProperty('--nn-glass-a', String(gl.a)); } }
     autoHide(y);
-    /* 바탕막 진하기 0~1 — 4px 부터 96px 까지 부드러운 곡선(smoothstep) */
+    /* 낱말마다 뒤 색 — 스크롤 중엔 0.1초에 한 번, 멈춘 뒤 한 번 더(마지막 자리). 휴대폰에서 띠가 숨어 있는 동안은 쉰다 */
+    if (!navHid){
+      clearTimeout(toneTimer);
+      if (Date.now() - toneAt >= 100) toneItems(surf, wa);
+      toneTimer = setTimeout(function(){ if (!navHid){ var s2 = surfaceUnderNav(); toneItems(s2, s2 ? null : wallBase(wallAvg(), manualTone())); } }, 140);
+    }
+    /* v12 히어로 글자 — 메뉴와 같은 때에(띠가 숨어 있어도 잰다) */
+    clearTimeout(heroTimer);
+    if (Date.now() - heroAt >= 100){ heroAt = Date.now(); heroItems(); }
+    heroTimer = setTimeout(function(){ heroAt = Date.now(); heroItems(); }, 160);
+    /* 내린 정도 0~1 (v10 까지는 바탕막 진하기 · v11 부터는 네온 빛 세기) — 4px 부터 96px 까지 부드러운 곡선(smoothstep) */
     var t = Math.max(0, Math.min(1, (y - 4) / 92)), a = Math.round(t * t * (3 - 2 * t) * 1000) / 1000;
     if (a !== navA){ var n = document.querySelector('.nav'); if (n){ navA = a; n.style.setProperty('--nn-nav-a', String(a)); } }
     navVar();
@@ -616,6 +842,7 @@
     window.addEventListener('scroll', onEvt, { passive: true });
     window.addEventListener('resize', onEvt, { passive: true });
     window.addEventListener('load', onEvt);
+    document.addEventListener('nn-bgtone', onEvt);              /* 사진마다 직접 고른 밝기가 바뀌면(§0-AZ 6단계) */
     /* 배경 방식(밝게/어둡게 · 첫 화면만/계속)이 바뀌면 html 의 class 가 바뀐다 */
     try {
       new MutationObserver(function(muts){
@@ -626,6 +853,10 @@
     checkWall();
     try { new MutationObserver(checkWall).observe(document.documentElement, { attributes: true, attributeFilter: ['style'] }); } catch(e) {}
     setTimeout(checkWall, 1500); setTimeout(checkWall, 4700);
+    /* v12 — 히어로 글자는 인트로가 끝나야 나타나고(바로 가기 줄은 그 뒤에 생긴다) 그때 다시 잰다 */
+    var fin = document.getElementById('final');
+    if (fin){ try { new MutationObserver(onEvt).observe(fin, { childList: true }); } catch(e) {} }
+    setTimeout(onEvt, 2600); setTimeout(onEvt, 6200);
   }
 
   injectCss();
