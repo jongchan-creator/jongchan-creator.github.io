@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v19
+   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v20
    - /kr      : 코스피·코스닥 실시간 지수 (네이버)
    - /news    : 경제 뉴스 헤드라인 (매경·한경·연합 RSS)
    - /rates   : 미국 국채 수익률 (재무부 공식 API)
@@ -25,10 +25,22 @@
    무료 플랜으로 충분 (하루 10만 요청)
 
    ※ 이 파일은 비밀값이 없다(인증키는 각자 브라우저가 넘겨준다). 누구나 그대로 복사해 자기 Worker 에 붙여 쓰면 된다.
+     단 v20 부터 회장님 사이트(https://jongchan-creator.github.io)에서 부를 때만 답한다 — 다른 주소의 사이트에서 쓰려면
+     Worker 설정 Variables 에 ALLOWED_ORIGINS = https://내주소.github.io (여럿이면 쉼표로) 를 넣는다.
    ※ v15 부터 Worker 설정(Settings › Variables and Secrets)에 넣는 값 두 가지를 읽는다 — 이 파일에는 적지 않는다.
        SEC_UA        (꼭 필요) SEC 가 요구하는 '보내는 사람' 표시. 예) Hong Gildong hong@example.com
                      SEC 는 이름과 연락처가 없는 요청을 막는다(403). /sec13f 만 쓴다.
        OPENFIGI_KEY  (선택) OpenFIGI 무료 키. 없어도 되지만 넣으면 한 번에 100개씩 티커를 찾는다(없으면 10개).
+
+   v20 변경 (2026-12-16 · §0-AZ 4단계) — 출처 잠금
+              예전에는 어느 웹사이트든 이 Worker 를 불러 쓸 수 있었다(Access-Control-Allow-Origin: *).
+              이제 브라우저가 보내는 Origin(없으면 Referer)이 아래 셋 중 하나일 때만 답하고, 그 밖의 사이트는 403.
+                · https://jongchan-creator.github.io (기본)
+                · 설정 Variables 의 ALLOWED_ORIGINS(쉼표로 여럿 · 선택)
+                · http://localhost · http://127.0.0.1 (어느 포트든 — 회장님 컴퓨터에서 사이트를 미리 돌려 볼 때)
+              주소창에 직접 치거나 Origin · Referer 가 아예 없는 요청은 예전처럼 답한다(점검용).
+              ⚠ 다른 '웹사이트'가 회장님 Worker 를 몰래 쓰는 것을 막는다. 서버 프로그램은 Origin 을 꾸며 보낼 수 있어 완전한 잠금은 아니다.
+              응답에 Vary: Origin 을 붙인다(브라우저 캐시가 출처끼리 섞이지 않게). 바뀐 경로 · 응답 내용 없음.
 
    v19 변경 (2026-12-14 · 같은 날 두 번째)
               /bok      : 한국은행 금통위가 금리를 바꾼 날, 사이트가 며칠 늦게 따라가던 것을 고친다.
@@ -77,9 +89,18 @@
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    /* ── v20 출처 잠금 (2026-12-16 · §0-AZ 4단계) ── */
+    const origin = req.headers.get('Origin') || '';
+    const from = origin || refererOrigin(req.headers.get('Referer'));
+    if (from && !originOk(from, env)) {
+      return new Response(JSON.stringify({ error: 'origin not allowed', origin: from }), {
+        status: 403, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Vary': 'Origin' }
+      });
+    }
     const cors = {
-      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Allow-Origin': origin || SITE_ORIGIN,
       'Access-Control-Allow-Methods': 'GET, OPTIONS',
+      'Vary': 'Origin',
       'Content-Type': 'application/json; charset=utf-8'
     };
     if (req.method === 'OPTIONS') return new Response(null, { headers: cors });
@@ -783,13 +804,27 @@ export default {
       if (url.pathname !== '/' && url.pathname !== '') {
         return new Response(JSON.stringify({ error: 'unknown path', path: url.pathname }), { status: 404, headers: cors });
       }
-      return json({ ok: true, v: 19, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
+      return json({ ok: true, v: 20, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
     } catch (e) {
       return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: cors });
     }
   }
 };
 
+
+/* ── v20 출처 잠금 도우미 ── */
+const SITE_ORIGIN = 'https://jongchan-creator.github.io';
+function originOk(o, env) {
+  if (o === SITE_ORIGIN) return true;
+  if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?$/.test(o)) return true;
+  const extra = String((env && env.ALLOWED_ORIGINS) || '').split(',').map(x => x.trim().replace(/\/+$/, '')).filter(Boolean);
+  return extra.indexOf(o) >= 0;
+}
+/* Referer 는 주소 전체가 올 수 있다 — 앞부분(출처)만. 읽을 수 없으면 'bad'(막힘) */
+function refererOrigin(r) {
+  if (!r) return '';
+  try { return new URL(r).origin; } catch (e) { return 'bad'; }
+}
 
 /* ── v16 /company 도우미 ── */
 /* SEC 상장사 목록 — 이 Worker(아이솔레이트)가 살아 있는 동안 12시간 기억한다. 통째로 JSON 으로 풀지 않고 글자로 찾는다(CPU 절약) */
