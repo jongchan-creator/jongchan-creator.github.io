@@ -555,6 +555,13 @@
     }
     h += '<div class="st-row"><div class="st-l"><div class="st-n">패널 투명도</div><div class="st-d">카드 · 패널 바탕을 얼마나 비치게 할지 정합니다.</div></div>'
       + '<button type="button" class="st-b" data-act="opacity">조절하기 ›</button></div></div>';
+    /* 상승 · 하락 색 (2026-12-20 · nn-updown.js) — 📱 nn_updown_v1. 클라우드 동기화 목록에는 저장·동기화 묶음을 합칠 때 넣는다 */
+    var ud = window.__nnUpDown ? window.__nnUpDown.mode() : 'kr';
+    h += '<div class="st-sec">숫자 색</div><div class="st-card">'
+      + '<div class="st-row"><div class="st-l"><div class="st-n">상승 · 하락 색</div><div class="st-d">'
+      + (ud === 'kr' ? '한국식 — 오르면 <b style="color:var(--nn-up)">빨강</b>, 내리면 <b style="color:var(--nn-dn)">파랑</b>입니다. 아침 시황과 같은 색입니다.' : '서양식 — 오르면 <b style="color:var(--nn-up)">초록</b>, 내리면 <b style="color:var(--nn-dn)">빨강</b>입니다.')
+      + ' MACRO 의 TradingView 그림은 바깥 사이트 것이라 늘 서양식입니다. 지금은 이 기기에만 기억합니다.</div></div>'
+      + '<div class="st-seg" role="group" aria-label="상승 · 하락 색"><button type="button" data-updown="kr" class="' + (ud === 'kr' ? 'on' : '') + '">한국식</button><button type="button" data-updown="us" class="' + (ud === 'us' ? 'on' : '') + '">서양식</button></div></div></div>';
     h += '<div class="st-sec">움직임 · 글자</div><div class="st-card">'
       + '<div class="st-row"><div class="st-l"><div class="st-n">날아다니는 지폐</div><div class="st-d">8~15초마다 화면을 가로지르는 날개 달린 지폐입니다. 숫자를 읽을 때 거슬리면 끄세요. 누르면 축포가 터지는 것은 그대로입니다.</div></div>'
       + sw('bill', !billOff(), '날아다니는 지폐') + '</div>'
@@ -739,6 +746,10 @@
       return;
     }
     if (t.type === 'submit') return;   /* 폼 submit 에서 처리 */
+    if ((a = t.getAttribute('data-updown'))){
+      if (window.__nnUpDown){ window.__nnUpDown.set(a); render(); toast(a === 'kr' ? '한국식 — 오르면 빨강, 내리면 파랑' : '서양식 — 오르면 초록, 내리면 빨강'); }
+      return;
+    }
     if ((a = t.getAttribute('data-bmode'))){ setBg('bmode', a); return; }
     if ((a = t.getAttribute('data-bscroll'))){ setBg('bscroll', a); return; }
     if ((a = t.getAttribute('data-sw'))){

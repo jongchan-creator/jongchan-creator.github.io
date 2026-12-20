@@ -85,6 +85,9 @@
           내리면 원래 자리(아래 18px)로. 넓은 화면 · 다른 탭은 그대로. 데이터 · 저장 코드는 건드리지 않는다.
         · 시험·확인: window.__nnPeek() → {on, heroH, deskTop, vh}
 
+      2026-12-20 v15 — 휴대폰 홈 SCROLL 안내(nn-core .hero-cue)를 데스크 첫 칸 바로 위(히어로 아래 끝에서 18px)로.
+        v14 에서 히어로가 84px 줄었는데 SCROLL 은 원래 120px 자리라 화면 아래에서 200px 넘게 떠 있었다.
+
    ② 키보드 초점 표시 (V-10)
       Tab 키로 옮겨 다닐 때만 금색 테두리가 보인다(:focus-visible).
       마우스로 누를 때와 글 입력 칸은 건드리지 않는다 — 입력 칸은 각자 디자인한 표시가 있다.
@@ -388,6 +391,8 @@
   '  html.nn-bgmode-hero:not(.nn-bgscroll-dark) body #page-home .daily-desk{padding-top:22px!important}',
   '  html body #capFab{transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .2s ease,bottom .3s ease}',
   '  html.nn-peek-top body #capFab{bottom:calc(102px + env(safe-area-inset-bottom, 0px))}',
+  /* SCROLL 안내(nn-core .hero-cue)를 첫 칸 바로 위로 — 히어로가 84px 줄어 원래 120px 자리면 너무 위에 떴다 (2026-12-20 v15) */
+  '  html body #page-home .hero .hero-cue{bottom:18px}',
   '}',
   '@media (max-width:768px) and (prefers-reduced-motion:reduce){html body #capFab{transition:none}}',
 
