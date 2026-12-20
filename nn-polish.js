@@ -77,6 +77,14 @@
           배경화면 그 자리 평균 색(+ 지나가는 칸 바탕 · '첫 화면만' 단색 바탕). 사진을 못 읽으면 원래 색 그대로.
         · 시험·확인: __nnHeroTone(true) · __nnRailTone(true) → [{k, tone, Y}] · __nnThemeColor() → '#rrggbb'
 
+      2026-12-20 v14 (회장님: 점검 제안 중 "핸드폰에서 데스크 살짝 보이게는 괜찮네" — 메뉴 뒤 흐림 · 데스크 간격 · 흐린 글자는 "기존대로")
+        · ⑬ 휴대폰(768px 이하) 홈 첫 화면 맨 아래에 DAILY DESK 첫 칸이 약 84px 보이게 — 아래에 내용이 더 있다는 걸 알 수 있게.
+          히어로(.hero · #final) 높이 100vh → '작은 화면 높이'(100svh · 주소창이 보일 때 기준) − 84px, 데스크 위 바깥 여백 72px → 0,
+          '첫 화면만 + 흰' 이면 데스크 위 안쪽 여백 59 → 22px. 흰 바탕(#nnScrollBg)은 nn-core 가 히어로 높이를 따라 그리므로 함께 올라온다.
+        · 그 줄을 ＋ 단추(nn-capture #capFab)가 가리지 않게, 홈 맨 위(40px 안)에 있는 동안만 ＋ 를 그 줄 위로 올린다(html.nn-peek-top · 0.3초).
+          내리면 원래 자리(아래 18px)로. 넓은 화면 · 다른 탭은 그대로. 데이터 · 저장 코드는 건드리지 않는다.
+        · 시험·확인: window.__nnPeek() → {on, heroH, deskTop, vh}
+
    ② 키보드 초점 표시 (V-10)
       Tab 키로 옮겨 다닐 때만 금색 테두리가 보인다(:focus-visible).
       마우스로 누를 때와 글 입력 칸은 건드리지 않는다 — 입력 칸은 각자 디자인한 표시가 있다.
@@ -371,6 +379,17 @@
   'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .sec-ind .si-dot[data-nn-ht="dark"]:hover .si-pt{background:rgba(232,203,146,.75)!important;box-shadow:0 0 10px rgba(201,169,110,.6)!important}',
   'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .sec-ind .si-dot.on[data-nn-ht="dark"] .si-pt{background:linear-gradient(180deg,#f5e3bd,#c9a96e)!important;box-shadow:0 0 12px rgba(201,169,110,.75),0 0 26px -6px rgba(201,169,110,.6)!important}',
   '.sec-ind .si-lb{transition:opacity .3s ease,transform .35s cubic-bezier(.22,1,.36,1),color .5s ease,text-shadow .5s ease}',
+
+  /* ── ⑬ 휴대폰 첫 화면에 데스크 첫 칸 살짝 (2026-12-20 v14) — 높이를 줄이는 쪽만 · svh 를 모르는 브라우저는 vh 줄을 쓴다 ── */
+  '@media (max-width:768px){',
+  '  html body #page-home .hero{height:calc(100vh - 84px)!important;height:calc(100svh - 84px)!important}',
+  '  html body #page-home .final{height:calc(100vh - 84px)!important;height:calc(100svh - 84px)!important}',
+  '  html body #page-home .daily-desk{margin-top:0!important}',
+  '  html.nn-bgmode-hero:not(.nn-bgscroll-dark) body #page-home .daily-desk{padding-top:22px!important}',
+  '  html body #capFab{transition:transform .28s cubic-bezier(.22,1,.36,1),opacity .2s ease,bottom .3s ease}',
+  '  html.nn-peek-top body #capFab{bottom:calc(102px + env(safe-area-inset-bottom, 0px))}',
+  '}',
+  '@media (max-width:768px) and (prefers-reduced-motion:reduce){html body #capFab{transition:none}}',
 
   '@media (prefers-reduced-motion: reduce){.nav,html .nav,html body .nav [data-nn-tone]{transition:none!important}}'
   ].join('\n');
@@ -982,6 +1001,30 @@
     if (fin){ try { new MutationObserver(onEvt).observe(fin, { childList: true }); } catch(e) {} }
     setTimeout(onEvt, 2600); setTimeout(onEvt, 6200);
   }
+
+  /* ── ⑬ 휴대폰 홈 맨 위에 있는 동안만 ＋ 단추를 데스크 첫 칸 위로 (2026-12-20 v14) ── */
+  var peekOn = null;
+  function peekUpdate(){
+    var home = document.getElementById('page-home');
+    var on = window.innerWidth <= 768 && !!(home && home.classList.contains('active')) && (window.pageYOffset || document.documentElement.scrollTop || 0) < 40;
+    if (on !== peekOn){ peekOn = on; document.documentElement.classList.toggle('nn-peek-top', on); }
+  }
+  function peekBoot(){
+    peekUpdate();
+    window.addEventListener('scroll', peekUpdate, { passive: true });
+    window.addEventListener('resize', peekUpdate, { passive: true });
+    var home = document.getElementById('page-home');
+    if (home){ try { new MutationObserver(peekUpdate).observe(home, { attributes: true, attributeFilter: ['class'] }); } catch(e) {} }
+    /* 히어로 높이가 바뀌었으니 흰 바탕 자리를 한 번 다시 (nn-core) */
+    if (window.__bgScrollUpdate) { try { window.__bgScrollUpdate(); } catch(e) {} }
+  }
+  window.__nnPeek = function(){
+    var h = document.querySelector('#page-home .hero'), d = document.querySelector('#page-home .daily-desk');
+    return { on: document.documentElement.classList.contains('nn-peek-top'), heroH: h ? Math.round(h.getBoundingClientRect().height) : null,
+             deskTop: d ? Math.round(d.getBoundingClientRect().top + (window.pageYOffset || 0)) : null, vh: window.innerHeight };
+  };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', peekBoot);
+  else peekBoot();
 
   injectCss();
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
