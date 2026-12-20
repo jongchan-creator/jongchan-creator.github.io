@@ -15,6 +15,9 @@
       소문자 약어는 괄호 원어의 머리글자와 맞거나(arr·irr·ytd) 원어가 한글일 때만 대문자로.
       화면용 칸(.lx-tv)을 따로 두고, 단어를 누르면 원래 편집 칸(.lex-term)이 나와 그대로 고친다.
 
+   ④ v2 (2026-12-20) 휴대폰(900px 이하)에서 칸 안 스크롤을 없앤다 — 칸이 내용만큼 길어지고 페이지 하나로 내려간다
+      (예전엔 칸마다 약 236px 안에서 따로 스크롤되고, 셋째 칸은 목록 높이 500px 밖으로 밀려 잘려 안 보였다).
+
    html 에 nn-lxv 가 붙어야 새 모양이 켜진다 — 이 파일이 안 돌면 예전 모양 그대로.
    ES5 · 전역은 window.__nnLexView 하나.
    ══════════════════════════════════════════════════════════ */
@@ -195,6 +198,17 @@
   ROW + ' > .lx-use{grid-area:u;margin:0 0 0 6px!important;padding:2px 6px 2px 5px!important;gap:3px;font-size:10px;white-space:nowrap}',
   ROW + ' > .lx-dup{grid-area:x;margin:6px 0 0!important}',
   ROW + ':has(> .lex-def:focus){flex-wrap:nowrap}',
+  /* ③ v2 (2026-12-20) 휴대폰 — 칸 안 스크롤을 없애고 페이지 하나로 쭉 내려가게.
+     900px 이하에서는 nn-style.css 의 칸 높이(340px ~ 70vh)와 목록 높이(.editor-sidebar-list 최대 500px) ·
+     바깥 칸 overflow:hidden 이 함께 걸려, 칸마다 약 236px 안에서 따로 스크롤되고 셋째 칸(영어 단어)은
+     500px 밖으로 밀려 아예 잘려 보이지 않았다(시험 실측). 넓은 화면은 nn-srs.js(V-4)가 이미 풀어 둔 것과 같은 방법.
+     칸이 길어지면 '1–50' 묶음 접기 · 칸 접기로 줄인다. */
+  '@media (max-width:900px){',
+  'html.nn-lxv #lexicon-editor-layout:not(.editing) .editor-sidebar{height:auto!important;max-height:none!important;overflow:visible!important}',
+  'html.nn-lxv #lexicon-editor-layout:not(.editing) #lexicon-sidebar-list{height:auto!important;max-height:none!important;overflow:visible!important}',
+  'html.nn-lxv #lexicon-editor-layout:not(.editing) #lexicon-sidebar-list > .note-group{height:auto!important;min-height:0!important;max-height:none!important}',
+  'html.nn-lxv #lexicon-editor-layout:not(.editing) #lexicon-sidebar-list > .note-group > .note-group-body{height:auto!important;max-height:none!important;overflow:visible!important;flex:none!important}',
+  '}',
   /* 거르기(찾기)로 숨긴 카드는 위 display:grid 보다 세게 — 맨 끝에 둔다 */
   L + ' .lex-card.lx-hide.lx-hide{display:none!important}'
   ].join('\n');
