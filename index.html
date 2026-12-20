@@ -1623,7 +1623,7 @@
 
     </div>
     </div></div> </div>
-<script src="nn-core.js?v=54"></script>
+<script src="nn-core.js?v=56"></script>
 
 <script src="nn-bill.js?v=3"></script>
 <div id="intelDrawer" class="intel-drawer" contenteditable="false">
@@ -2687,7 +2687,7 @@
 
 
 
-<script src="nn-assets.js?v=4"></script>
+<script src="nn-assets.js?v=5"></script>
 
 <script>
 
@@ -3159,9 +3159,17 @@
     if(pend.length>1) return;
     function fallback(){ try{ var s=JSON.parse(localStorage.getItem('nn_assets_v1')||'{}'); if(s.fx>0) return s.fx; }catch(e){} return 1400; }
     function done(v){ if(v>0){ fxVal=v; fxAt=Date.now(); } window.__nnFxLive=!!fxVal; var f=(fxVal||fallback()); var q=pend; pend=[]; q.forEach(function(c){ c(f); }); }
+    /* 2026-12-20 — 홈 · MACRO · ASSETS 와 같은 '환율 한 곳(__nnFx, nn-daily.js)' 값을 먼저 쓴다. 그게 없거나 못 받을 때만 아래 예전 길 */
+    if(window.__nnFx){
+      window.__nnFx.get(false).then(function(d){ var u=d&&d.pairs&&d.pairs.usdkrw; if(u&&u.p>0) done(u.p); else old(); }, old);
+      return;
+    }
+    old();
+    function old(){
     fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json').then(function(r){return r.json();}).then(function(j){ done(j&&j.usd&&j.usd.krw); })
     .catch(function(){ fetch('https://latest.currency-api.pages.dev/v1/currencies/usd.json').then(function(r){return r.json();}).then(function(j){ done(j&&j.usd&&j.usd.krw); })
     .catch(function(){ fetch('https://open.er-api.com/v6/latest/USD').then(function(r){return r.json();}).then(function(j){ done(j&&j.rates&&j.rates.KRW); }).catch(function(){ done(0); }); }); });
+    }
   };
   window.__nnKrCap=function(usd,fx){ var kr=usd*fx;
     if(kr>=1e12) return '\u20a9'+(kr/1e12).toLocaleString('ko-KR',{maximumFractionDigits:kr>=1e14?0:1})+'조';
@@ -3433,6 +3441,6 @@
   else start();
 })();
 </script>
-<script src="nn-relations.js?v=31"></script><script src="nn-conviction.js?v=8"></script><script src="nn-journal.js?v=6"></script><script src="nn-flow.js?v=5"></script><script src="nn-modules.js?v=13"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=4"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=2"></script><script src="nn-stocks.js?v=4"></script><script src="nn-daily.js?v=7"></script><script src="nn-glance.js?v=1"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=13"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=7"></script><script src="nn-route.js?v=4"></script><script src="nn-settings.js?v=5"></script><script src="nn-srs.js?v=16"></script><script src="nn-wordlink.js?v=1"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=4"></script><script src="nn-ticker.js?v=4"></script><script src="nn-masters.js?v=6"></script><script src="nn-rx-data.js?v=2"></script><script src="nn-research.js?v=2"></script><script src="nn-follow.js?v=3"></script><script src="nn-notes.js?v=9"></script>
+<script src="nn-relations.js?v=31"></script><script src="nn-conviction.js?v=8"></script><script src="nn-journal.js?v=6"></script><script src="nn-flow.js?v=5"></script><script src="nn-modules.js?v=13"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=4"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=2"></script><script src="nn-stocks.js?v=4"></script><script src="nn-daily.js?v=8"></script><script src="nn-glance.js?v=2"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=13"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=7"></script><script src="nn-route.js?v=4"></script><script src="nn-settings.js?v=5"></script><script src="nn-srs.js?v=16"></script><script src="nn-wordlink.js?v=1"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=4"></script><script src="nn-ticker.js?v=4"></script><script src="nn-masters.js?v=6"></script><script src="nn-rx-data.js?v=2"></script><script src="nn-research.js?v=2"></script><script src="nn-follow.js?v=3"></script><script src="nn-notes.js?v=9"></script>
 </body>
 </html>

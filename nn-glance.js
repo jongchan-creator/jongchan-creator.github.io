@@ -275,6 +275,22 @@
     document.addEventListener('visibilitychange', tick);
     setInterval(tick, 30 * 1000);
 
+    /* ══ 환율 한 곳(__nnFx, nn-daily.js)이 새 값을 받으면 원/달러 칸만 그 값으로 (2026-12-20) ══
+       MACRO · ASSETS 에서 새로 받아도 홈이 5분 동안 옛 값을 들고 있지 않게. 흐름(s)은 그대로 둔다 */
+    window.addEventListener('nn:fx', function(e){
+      var u = e && e.detail && e.detail.pairs && e.detail.pairs.usdkrw;
+      if(!u || !(u.p > 0) || !st.data || st.busy) return;
+      var old = st.data, prevItems = old.items || {}, o = prevItems.krw, items = {};
+      if(o && o.p === u.p && o.c === u.c) return;
+      Object.keys(prevItems).forEach(function(k){ items[k] = prevItems[k]; });
+      items.krw = {p: u.p, c: (u.c == null ? null : u.c), t: e.detail.at};
+      if(u.src === 'ecb') items.krw.via = 'ECB'; else if(u.src === 'er') items.krw.via = '일 1회';
+      if(o && o.s) items.krw.s = o.s;
+      st.data = {at: old.at, items: items};
+      save(st.data);
+      render(old);
+    });
+
     /* 홈이 열려 있으면 처음 한 번은 화면에 들어오기 전에 미리 받아 둔다(남겨 둔 값이 1분 안쪽이면 그대로) */
     setTimeout(function(){
       st.wait = false;

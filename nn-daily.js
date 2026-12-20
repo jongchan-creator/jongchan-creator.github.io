@@ -592,7 +592,18 @@
           if(!out.gold && d['pax-gold']){ put('gold', d['pax-gold'].usd, d['pax-gold'].usd_24h_change); if(out.gold) out.gold.via = 'PAXG'; }
         }));
       }
-      if(!out.krw){
+      /* 원/달러는 MACRO · ASSETS 와 같은 값을 쓴다 — 아래 '환율 한 곳(__nnFx)'. 흐름(30일)만 Worker 값을 둔다 (2026-12-20) */
+      if(window.__nnFx){
+        more.push(window.__nnFx.get(false).then(function(fx){
+          var u = fx && fx.pairs && fx.pairs.usdkrw;
+          if(!u || !(u.p > 0)) return;
+          var s = out.krw && out.krw.s;
+          out.krw = {p: u.p, c: (u.c == null ? null : u.c)};
+          if(s) out.krw.s = s;
+          if(u.src === 'ecb') out.krw.via = 'ECB';          /* Worker 없이 유럽중앙은행 하루 1번 값 */
+          else if(u.src === 'er') out.krw.via = '일 1회';
+        }));
+      } else if(!out.krw){
         more.push(get('https://open.er-api.com/v6/latest/USD').then(function(d){
           if(d && d.rates && d.rates.KRW) put('krw', d.rates.KRW, null);
         }));
@@ -1132,4 +1143,142 @@
   var s = document.createElement('style');
   s.id = 'nnDailyGalCss'; s.textContent = CSS;
   document.head.appendChild(s);
+})();
+
+/* ══════════════════════════════════════════════════════════════════════
+   환율 한 곳 (window.__nnFx) — 2026-12-20
+
+   왜
+     환율을 화면마다 따로 받고 있었다.
+       · 홈 QUICK GLANCE  : Worker(야후 KRW=X) — 전일 대비 있음
+       · MACRO 환율 칸     : open.er-api — 전일 대비가 없어 늘 0.00%
+       · ASSETS 환율 칸    : currency-api(jsdelivr) — 또 다른 값
+     그래서 같은 시각에 1,342.8원 / 1,344.08원처럼 서로 달랐다.
+
+   어떻게
+     여기서 한 번 받아 이 기기에 5분 동안 두고, 세 화면이 이것을 같이 쓴다.
+       ① Worker /quote 로 야후 환율 6개 (KRW=X · EURKRW=X · JPYKRW=X · CNYKRW=X · EURUSD=X · JPY=X)
+          → 값과 전일 대비(마지막 두 종가) 둘 다 있다.
+       ② ①에서 못 받은 칸은 Frankfurter(유럽중앙은행 기준, 영업일 하루 1번)
+          최근 열흘 치를 받아 마지막 두 날짜로 전일 대비를 셈한다.
+       ③ 그것도 안 되면 open.er-api 최신값만 — 전일 대비는 '—'(0.00% 로 꾸미지 않는다).
+     받으면 'nn:fx' 이벤트로 알린다 → 홈 · MACRO · ASSETS 가 같은 값으로 다시 그린다.
+
+   쓰는 법
+     __nnFx.get(force)  → Promise( {at, pairs:{usdkrw:{p,c,src}, …}} 또는 null )
+     __nnFx.peek()      → 이 기기에 남은 마지막 값(오래됐어도) 또는 null
+     칸 이름: usdkrw · eurkrw · jpykrw(100엔) · cnykrw · eurusd · usdjpy
+
+   ⚠ 시세 임시 값이라 기록이 아니다 — 동기화 목록(SYNC)에 넣지 않고 '기기에만 두는 칸'으로 둔다.
+   ══════════════════════════════════════════════════════════════════════ */
+(function(){
+  'use strict';
+  if(window.__nnFx) return;
+
+  var KEY = 'nn_fx_cache_v1', FRESH = 5 * 60 * 1000;
+  var PAIRS = [
+    {k:'usdkrw', y:'KRW=X'},
+    {k:'eurkrw', y:'EURKRW=X'},
+    {k:'jpykrw', y:'JPYKRW=X', mul:100},     /* 야후는 1엔당 원 → 100엔당 원 */
+    {k:'cnykrw', y:'CNYKRW=X'},
+    {k:'eurusd', y:'EURUSD=X'},
+    {k:'usdjpy', y:'JPY=X'}
+  ];
+  try{ if(window.__nnLocalOnlyKeys) window.__nnLocalOnlyKeys[KEY] = 1; }catch(e){}
+
+  function num(v){ v = (typeof v === 'string') ? parseFloat(v) : v; return (v == null || isNaN(v)) ? null : Number(v); }
+  function ls(k){ try{ return (localStorage.getItem(k) || '').trim(); }catch(e){ return ''; } }
+  function worker(){ return ls('nn_worker_url').replace(/\/+$/, ''); }
+  function load(){
+    try{ var o = JSON.parse(localStorage.getItem(KEY) || 'null'); if(o && o.at && o.pairs && o.pairs.usdkrw) return o; }catch(e){}
+    return null;
+  }
+  function save(o){ try{ localStorage.setItem(KEY, JSON.stringify(o)); }catch(e){} }
+  function get(url, ms){
+    return new Promise(function(res){
+      var done = false, t = setTimeout(function(){ if(!done){ done = true; res(null); } }, ms || 8000);
+      fetch(url).then(function(r){ return r.ok ? r.json() : null; })
+        .then(function(j){ if(!done){ done = true; clearTimeout(t); res(j); } })
+        .catch(function(){ if(!done){ done = true; clearTimeout(t); res(null); } });
+    });
+  }
+  function pad(n){ return (n < 10 ? '0' : '') + n; }
+  function ymd(d){ return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+
+  /* 달러 기준 환율표(KRW·EUR·JPY·CNY: 1달러당) → 여섯 칸 */
+  function derive(r){
+    if(!r || !(r.KRW > 0)) return null;
+    var o = {usdkrw: r.KRW};
+    if(r.EUR > 0){ o.eurkrw = r.KRW / r.EUR; o.eurusd = 1 / r.EUR; }
+    if(r.JPY > 0){ o.jpykrw = r.KRW / r.JPY * 100; o.usdjpy = r.JPY; }
+    if(r.CNY > 0) o.cnykrw = r.KRW / r.CNY;
+    return o;
+  }
+
+  /* ① Worker(야후) */
+  function fromWorker(out){
+    var W = worker(); if(!W) return Promise.resolve();
+    var syms = PAIRS.map(function(x){ return x.y; }).join(',');
+    return get(W + '/quote?us=' + encodeURIComponent(syms)).then(function(d){
+      var us = (d && d.us) || {};
+      PAIRS.forEach(function(x){
+        var q = us[x.y], p = q ? num(q.price) : null;
+        if(p == null || p <= 0) return;
+        out[x.k] = {p: p * (x.mul || 1), c: num(q.chg), src: 'yahoo'};
+      });
+    });
+  }
+  /* ② Frankfurter — 최근 열흘(주말 · 휴일 건너뜀) 중 마지막 두 날 */
+  function fromEcb(out){
+    var from = ymd(new Date(Date.now() - 10 * 86400000));
+    return get('https://api.frankfurter.app/' + from + '..?from=USD&to=KRW,EUR,JPY,CNY').then(function(d){
+      var rs = d && d.rates; if(!rs) return;
+      var days = Object.keys(rs).sort(); if(!days.length) return;
+      var now = derive(rs[days[days.length - 1]]), prev = days.length > 1 ? derive(rs[days[days.length - 2]]) : null;
+      if(!now) return;
+      PAIRS.forEach(function(x){
+        if(out[x.k] || now[x.k] == null) return;
+        var c = (prev && prev[x.k] > 0) ? (now[x.k] - prev[x.k]) / prev[x.k] * 100 : null;
+        out[x.k] = {p: now[x.k], c: c, src: 'ecb', day: days[days.length - 1]};
+      });
+    });
+  }
+  /* ③ open.er-api — 값만 */
+  function fromEr(out){
+    return get('https://open.er-api.com/v6/latest/USD').then(function(d){
+      var now = derive(d && d.rates); if(!now) return;
+      PAIRS.forEach(function(x){ if(!out[x.k] && now[x.k] != null) out[x.k] = {p: now[x.k], c: null, src: 'er'}; });
+    });
+  }
+  function missing(out){ return PAIRS.some(function(x){ return !out[x.k]; }); }
+
+  var cache = load(), busy = null;
+  function fetchAll(){
+    var out = {};
+    return fromWorker(out)
+      .then(function(){ return missing(out) ? fromEcb(out) : null; })
+      .then(function(){ return missing(out) ? fromEr(out) : null; })
+      .then(function(){
+        if(!out.usdkrw) return null;
+        var d = {at: Date.now(), pairs: out};
+        cache = d; save(d);
+        try{ window.dispatchEvent(new CustomEvent('nn:fx', {detail: d})); }catch(e){}
+        return d;
+      }, function(){ return null; });
+  }
+  function getFx(force){
+    if(!force && cache && Date.now() - cache.at < FRESH) return Promise.resolve(cache);
+    if(busy) return busy;
+    busy = fetchAll().then(function(d){ busy = null; return d || cache; }, function(){ busy = null; return cache; });
+    return busy;
+  }
+  /* 다른 창에서 새로 받았으면 이 창도 같은 값으로 */
+  window.addEventListener('storage', function(e){
+    if(!e || e.key !== KEY) return;
+    var d = load(); if(!d || (cache && d.at <= cache.at)) return;
+    cache = d;
+    try{ window.dispatchEvent(new CustomEvent('nn:fx', {detail: d})); }catch(err){}
+  });
+
+  window.__nnFx = { get: getFx, peek: function(){ return cache; }, pairs: PAIRS };
 })();

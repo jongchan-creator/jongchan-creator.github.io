@@ -440,11 +440,31 @@
     }catch(err){}
   });
   var fxAutoTried=false;
+  function fxNote(at, c){
+    return '실시간 반영 · '+new Date(at||Date.now()).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+(c!=null&&!isNaN(c)?' · 전일 대비 '+(c>0?'+':(c<0?'\u2212':''))+Math.abs(c).toFixed(2)+'%':'');
+  }
+  /* ASSETS 가 열려 있을 때 다른 화면(홈 · MACRO)에서 환율을 새로 받으면 여기도 같은 값으로 (2026-12-20) */
+  window.addEventListener('nn:fx', function(){
+    try{ var pg=document.getElementById('page-assets'); if(wired && pg && pg.classList.contains('active')) fetchFx(true); }catch(e){}
+  });
   function fetchFx(auto){
     var st=document.getElementById('asFxStatus');
     if(st && !auto) st.textContent='불러오는 중…';
-    var apply=function(v){ if(v>0){ S.fx=Math.round(v*100)/100; save(); render(); var s2=document.getElementById('asFxStatus'); if(s2) s2.textContent='실시간 반영 · '+new Date().toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}); } };
+    var apply=function(v, c){ if(v>0){ S.fx=Math.round(v*100)/100; save(); render(); var s2=document.getElementById('asFxStatus'); if(s2) s2.textContent=fxNote(Date.now(), c); } };
     var fail=function(){ var s3=document.getElementById('asFxStatus'); if(s3 && !auto) s3.textContent='실시간 불러오기 실패 · 수동 입력하세요'; };
+    /* 홈 · MACRO 와 같은 '환율 한 곳(__nnFx, nn-daily.js)' 값을 쓴다 (2026-12-20). 🔄 은 새로 받기, 자동은 5분 안 값이면 그대로.
+       예전엔 currency-api 를 먼저 받아 홈 · MACRO 와 소수점 자리가 달랐다(1,344.08 vs 1,342.8). */
+    if(window.__nnFx){
+      window.__nnFx.get(!auto).then(function(fx){
+        var u=fx&&fx.pairs&&fx.pairs.usdkrw;
+        if(u && u.p>0){
+          if(auto && Math.round(u.p*100)/100===S.fx){ var s4=document.getElementById('asFxStatus'); if(s4) s4.textContent=fxNote(fx.at, u.c); return; }   /* 같은 값이면 기록을 다시 쓰지 않는다 */
+          apply(u.p, u.c);
+        }
+        else fail();
+      }, fail);
+      return;
+    }
     fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json').then(function(r){return r.json();}).then(function(j){ var vv=j&&j.usd&&j.usd.krw; if(vv) apply(vv); else throw 0; })
     .catch(function(){ fetch('https://latest.currency-api.pages.dev/v1/currencies/usd.json').then(function(r){return r.json();}).then(function(j){ var vv=j&&j.usd&&j.usd.krw; if(vv) apply(vv); else throw 0; })
     .catch(function(){ fetch('https://api.frankfurter.app/latest?from=USD&to=KRW').then(function(r){return r.json();}).then(function(j){ var vv=j&&j.rates&&j.rates.KRW; if(vv) apply(vv); else throw 0; })
@@ -1141,11 +1161,12 @@
         if(nav) nav.addEventListener('click', function(e){ var b=e.target.closest('.as-navbtn'); if(!b) return; sec=b.getAttribute('data-sec'); setNav(); render(); });
         var fx=document.getElementById('asFx'); if(fx) fx.addEventListener('change', function(){ S.fx=num(fx.value)||0; save(); render(); });
         var fxb=document.getElementById('asFxFetch'); if(fxb) fxb.addEventListener('click', function(){ fetchFx(false); });
-        if(!fxAutoTried){ fxAutoTried=true; fetchFx(true); }
         var bt=document.getElementById('asBlurToggle'); if(bt) bt.addEventListener('click', function(){ S.blur=!S.blur; save(); render(); });
         liveAutoStart();
       }
       setNav(); render();
+      /* 탭에 들어올 때마다 환율을 홈 · MACRO 와 같은 값으로 (예전엔 처음 한 번만 — 2026-12-20) */
+      fxAutoTried=true; fetchFx(true);
       /* 탭 진입 시 1회 시세 갱신 (2분 이내 갱신분은 재사용) */
       if(Date.now()-liveAt > 120000) setTimeout(function(){ fetchLive(false); }, 250);
     },

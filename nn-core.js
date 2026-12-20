@@ -232,6 +232,8 @@ function runAnim(){
 /* ══ MACRO DATA ══ */
 var macroLoaded=false;
 var krwRate=1390;            
+/* 처음 그릴 때부터 마지막으로 받은 환율(환율 한 곳 · nn_fx_cache_v1)을 쓴다 — 없으면 1390 (2026-12-20) */
+try{ (function(){ var o=JSON.parse(localStorage.getItem('nn_fx_cache_v1')||'null'), v=o&&o.pairs&&o.pairs.usdkrw&&o.pairs.usdkrw.p; if(v>500&&v<3000) krwRate=v; })(); }catch(e){}
 var finnhubKey=(function(){ try{return localStorage.getItem('nn_finnhub')||'';}catch(e){return '';} })();
 
 function fmt(v,d){ return v.toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}); }
@@ -1462,6 +1464,8 @@ async function polKRbok(fresh){
 /* 금통위 통화정책방향 결정회의 (2026 · 2027 — 한국은행 2026-10-29 발표) · 결정은 오전 10시 무렵 */
 var BOK_DAYS=['2026-01-15','2026-02-26','2026-04-10','2026-05-28','2026-07-16','2026-08-27','2026-10-22','2026-11-26',
               '2027-01-14','2027-02-25','2027-04-09','2027-05-27','2027-07-15','2027-08-26','2027-10-15','2027-11-25'];
+/* DAILY DESK D-DAY 도 같은 결정일표를 쓴다 — 표를 한 곳에서만 고치면 두 곳이 같이 바뀐다 (2026-12-20) */
+window.__nnPolDays={ fomc:FOMC_DAYS, bok:BOK_DAYS };
 /* 결정일 한국 시각 9:50 ~ 18:00 이고 그날 바뀐 금리를 아직 못 받았으면 그 날짜 */
 function polKRDue(P, now){
   P=P||polLoad(); now=now||Date.now();
@@ -2094,25 +2098,53 @@ async function renderCommoditiesFMP(){
   var ct=$id('commTag'); if(ct){ct.textContent='ETF 기준';ct.className='sim-tag';}
 }
 
+/* ══ MACRO 환율 칸 그리기 — 값과 전일 대비는 '환율 한 곳(__nnFx)'의 것 그대로 (2026-12-20) ══
+   전일 대비를 모르면 0.00% 대신 '—' (chgHtml 이 null 을 '—'로 그린다) */
+function paintFx(fx){
+  var host=document.getElementById('fxRows');
+  var P=fx&&fx.pairs; if(!host||!P||!P.usdkrw||!(P.usdkrw.p>0)) return false;
+  krwRate=P.usdkrw.p;
+  function row(k,lb,sub,dec){
+    var o=P[k]; if(!o||!(o.p>0)) return '';
+    return tRow(lb,sub,0,(o.c==null?null:o.c),{raw:fmt(o.p,dec)});
+  }
+  var src=P.usdkrw.src, note=src==='ecb'?'유럽중앙은행 기준 · 하루 1번':(src==='er'?'하루 1번 갱신 · 전일 대비 없음':'');
+  host.innerHTML=
+    row('usdkrw','USD/KRW','달러/원',1)+
+    row('eurkrw','EUR/KRW','유로/원',1)+
+    row('jpykrw','JPY/KRW','100엔/원',2)+
+    row('cnykrw','CNY/KRW','위안/원',1)+
+    row('eurusd','EUR/USD','유로/달러',4)+
+    row('usdjpy','USD/JPY','달러/엔',2)+
+    (note?'<div class="t-sub" style="margin-top:6px">'+note+'</div>':'');
+  var sm=document.getElementById('sm-krw'); if(sm) sm.innerHTML='₩'+fmt(krwRate,1);
+  return true;
+}
+/* 홈 · ASSETS 쪽에서 새로 받아도 MACRO 칸이 같은 값을 보이게 */
+window.addEventListener('nn:fx',function(e){ try{ if(document.getElementById('fxRows')) paintFx(e&&e.detail); }catch(err){} });
+
 async function macroFetch(){
   var dot=$id('liveDot'), ts=$id('macroTs');
   if(dot) dot.style.background='rgba(201,169,110,.5)';
   if(ts) ts.textContent='업데이트 중...';
 
+  /* 환율 — 홈 · ASSETS 와 같은 '환율 한 곳(__nnFx, nn-daily.js)'에서 받는다 (2026-12-20)
+     예전엔 open.er-api 에서 따로 받고 전일 대비를 rndChg(=0)로 채워 늘 0.00% 였다 */
   var fxOk=false;
   try{
-    var r=await fetch('https://open.er-api.com/v6/latest/USD');
-    if(r.ok){
-      var d=await r.json(), rates=d.rates;
-      krwRate=rates.KRW||krwRate;
-      document.getElementById('fxRows').innerHTML=
-        tRow('USD/KRW','달러/원',0,rndChg(0,.5),{raw:fmt(krwRate,1)})+
-        tRow('EUR/KRW','유로/원',0,rndChg(0,.5),{raw:fmt(krwRate/rates.EUR,1)})+
-        tRow('JPY/KRW','100엔/원',0,rndChg(0,.4),{raw:fmt(krwRate/rates.JPY*100,2)})+
-        tRow('CNY/KRW','위안/원',0,rndChg(0,.4),{raw:fmt(krwRate/rates.CNY,1)})+
-        tRow('EUR/USD','유로/달러',0,rndChg(0,.4),{raw:fmt(1/rates.EUR,4)})+
-        tRow('USD/JPY','달러/엔',0,rndChg(0,.4),{raw:fmt(rates.JPY,2)});
-      fxOk=true;
+    if(window.__nnFx){
+      var fx=await window.__nnFx.get(false);
+      fxOk=paintFx(fx);
+    }else{
+      var r=await fetch('https://open.er-api.com/v6/latest/USD');
+      if(r.ok){
+        var d=await r.json(), rates=d.rates;
+        if(rates && rates.KRW>0){
+          fxOk=paintFx({at:Date.now(), pairs:{
+            usdkrw:{p:rates.KRW,c:null}, eurkrw:{p:rates.KRW/rates.EUR,c:null}, jpykrw:{p:rates.KRW/rates.JPY*100,c:null},
+            cnykrw:{p:rates.KRW/rates.CNY,c:null}, eurusd:{p:1/rates.EUR,c:null}, usdjpy:{p:rates.JPY,c:null} }});
+        }
+      }
     }
   }catch(e){}
   if(!fxOk) document.getElementById('fxRows').innerHTML='<div class="t-err">환율 연결 실패</div>';
@@ -2456,7 +2488,9 @@ var prevSec='';
 /* ── 한국 공휴일 판정 (달력·시계 공용) ── */
 var KR_FIXED=['01-01','03-01','05-05','06-06','08-15','10-03','10-09','12-25'];
 var KR_EXTRA={
-  '2026':['02-16','02-17','02-18','03-02','05-24','05-25','06-03','07-17','08-17','09-24','09-25','09-26','10-05']
+  '2026':['02-16','02-17','02-18','03-02','05-24','05-25','06-03','07-17','08-17','09-24','09-25','09-26','10-05'],
+  /* 2027 — 한국천문연구원 2027 월력요항(설 · 노동절 · 부처님오신날 · 제헌절 · 추석 · 대체공휴일) 2026-12-20 확인 */
+  '2027':['02-06','02-07','02-08','02-09','05-01','05-03','05-13','07-17','07-19','08-16','09-14','09-15','09-16','10-04','10-11','12-27']
 };
 function isKrHoliday(y,m,d){
   var mm=String(m).padStart(2,'0'), dd=String(d).padStart(2,'0'), key=mm+'-'+dd;
@@ -6316,17 +6350,34 @@ window.addEventListener('storage', function(e){
   var DD_KEY='nn_dday_v1';
   var DD_HIDE_KEY='nn_dday_hide_v1';   /* 숨긴 자동 일정 */
 
-  /* 확정 일정표 (기관 공식 발표 기준 · 연 1회 갱신) */
-  var FIXED_EVENTS=[
-    /* FOMC 2026 — 연방준비제도 공식 일정 (결정일 기준) */
-    {d:'2026-07-29', t:'FOMC 금리결정', tag:'FOMC'},
-    {d:'2026-09-16', t:'FOMC 금리결정 · 점도표', tag:'FOMC'},
-    {d:'2026-10-28', t:'FOMC 금리결정', tag:'FOMC'},
-    {d:'2026-12-09', t:'FOMC 금리결정 · 점도표', tag:'FOMC'},
-    {d:'2027-01-27', t:'FOMC 금리결정', tag:'FOMC'},
-    /* 미국 CPI — BLS 공식 발표일 */
-    {d:'2026-08-12', t:'미국 CPI 발표', tag:'CPI'}
-  ];
+  /* ══ 확정 일정표 (기관 공식 발표 기준 · 연 1회 갱신) — 2026-12-20 다시 짬 ══
+     예전 표는 FOMC 가 2027-01-27, CPI 가 2026-08-12 에서 끊겼고 금통위는 아예 없었다.
+     · FOMC · 금통위 : MACRO 금리 칸의 결정일표(FOMC_DAYS · BOK_DAYS)를 그대로 쓴다
+                       → 결정일이 바뀌면 nn-core.js 금리 칸 표 한 곳만 고치면 된다.
+       점도표(SEP) 회의: 연준 일정표에 별표 — 2026 3·6·9·12월, 2027 3·6·9·11월
+     · 미국 CPI · 고용보고서 : BLS 공식 발표일표 (2026-12-19 bls.gov 확인, 2027년 12월분까지 나와 있음)
+       → 표가 끝나면 그 뒤 달은 띄우지 않는다(날짜를 지어내지 않음). 2027년 가을 BLS 가 2028 표를 내면 이어 붙일 것.
+     · 고용보고서는 '첫째 금요일' 규칙이 틀릴 때가 있다(2027-01-01 은 미국 공휴일 → 실제 1월 8일). 그래서 규칙 대신 표를 쓴다. */
+  var SEP_DAYS={'2026-03-18':1,'2026-06-17':1,'2026-09-16':1,'2026-12-09':1,'2027-03-17':1,'2027-06-09':1,'2027-09-15':1,'2027-11-17':1};
+  var CPI_DAYS=['2026-11-10','2026-12-10','2027-01-13','2027-02-11','2027-03-10','2027-04-13','2027-05-12','2027-06-10',
+                '2027-07-14','2027-08-11','2027-09-14','2027-10-14','2027-11-10','2027-12-10'];
+  var JOBS_DAYS=['2026-11-06','2026-12-04','2027-01-08','2027-02-05','2027-03-05','2027-04-02','2027-05-07','2027-06-04',
+                 '2027-07-02','2027-08-06','2027-09-03','2027-10-08','2027-11-05','2027-12-03'];
+  /* 미국 증시(NYSE) 휴장일 — nyse.com Holidays & Trading Hours (2026-12-19 확인 · 2028년까지 나와 있음).
+     한국도 쉬는 날이면 따로 넣지 않고 아래 '한국 증시 휴장' 줄을 '한·미 증시 휴장'으로 (D-DAY 8칸을 아끼려고) */
+  var US_HOL={'2026-12-25':1,
+    '2027-01-01':1,'2027-01-18':1,'2027-02-15':1,'2027-03-26':1,'2027-05-31':1,'2027-06-18':1,'2027-07-05':1,'2027-09-06':1,'2027-11-25':1,'2027-12-24':1,
+    '2028-01-17':1,'2028-02-21':1,'2028-04-14':1,'2028-05-29':1,'2028-06-19':1,'2028-07-04':1,'2028-09-04':1,'2028-11-23':1,'2028-12-25':1};
+  function krHol(d){ var p=d.split('-'); return typeof window.__isKrHoliday==='function' && !!window.__isKrHoliday(+p[0], +p[1], +p[2]); }
+  var FIXED_EVENTS=(function(){
+    var out=[], P=window.__nnPolDays||{}, i;
+    Object.keys(US_HOL).forEach(function(d){ if(!krHol(d)) out.push({d:d, t:'미국 증시 휴장', tag:'NYSE'}); });
+    (P.fomc||[]).forEach(function(d){ out.push({d:d, t:SEP_DAYS[d]?'FOMC 금리결정 · 점도표':'FOMC 금리결정', tag:'FOMC'}); });
+    (P.bok||[]).forEach(function(d){ out.push({d:d, t:'금통위 기준금리 결정', tag:'BOK'}); });
+    for(i=0;i<CPI_DAYS.length;i++) out.push({d:CPI_DAYS[i], t:'미국 CPI 발표', tag:'CPI'});
+    for(i=0;i<JOBS_DAYS.length;i++) out.push({d:JOBS_DAYS[i], t:'미국 고용보고서', tag:'JOBS'});
+    return out;
+  })();
 
   function ymd(dt){
     return dt.getFullYear()+'-'+String(dt.getMonth()+1).padStart(2,'0')+'-'+String(dt.getDate()).padStart(2,'0');
@@ -6353,9 +6404,7 @@ window.addEventListener('storage', function(e){
         var quad=(mm===2||mm===5||mm===8||mm===11);
         out.push({d:ymd(opt), t:quad?'쿼드러플 위칭 (네 마녀의 날)':'미국 옵션만기', tag:quad?'WITCH':'OPEX'});
       }
-      /* 미국 고용보고서 — 첫째 금요일 */
-      var jobs=nthWeekday(yy,mm,5,1);
-      if(jobs) out.push({d:ymd(jobs), t:'미국 고용보고서', tag:'JOBS'});
+      /* 미국 고용보고서 — 규칙(첫째 금요일) 대신 위 BLS 공식 발표일표(JOBS_DAYS)를 쓴다 (2026-12-20) */
       /* 분기 마감 */
       if(mm===2||mm===5||mm===8||mm===11){
         var last=new Date(yy,mm+1,0);
@@ -6366,8 +6415,9 @@ window.addEventListener('storage', function(e){
     if(typeof window.__isKrHoliday==='function'){
       var cur=new Date(start.getTime());
       while(cur<=end){
-        if(window.__isKrHoliday(cur.getFullYear(), cur.getMonth()+1, cur.getDate())){
-          out.push({d:ymd(cur), t:'한국 증시 휴장', tag:'KRX'});
+        /* 주말은 원래 장이 안 열리니 빼고 평일 휴장만 (2026-12-20) */
+        if(cur.getDay()!==0 && cur.getDay()!==6 && window.__isKrHoliday(cur.getFullYear(), cur.getMonth()+1, cur.getDate())){
+          out.push({d:ymd(cur), t:US_HOL[ymd(cur)]?'한·미 증시 휴장':'한국 증시 휴장', tag:'KRX'});
         }
         cur.setDate(cur.getDate()+1);
       }
