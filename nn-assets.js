@@ -5,6 +5,10 @@
    ⚠ 이 파일은 index.html 에서 정해진 순서로 불러옵니다.
      순서를 바꾸거나 async/defer 를 붙이면 '함수를 찾을 수 없음' 오류가 납니다.
      로딩 순서: nn-core.js → nn-assets.js → nn-modules.js
+
+   2026-12-20 v6 — 순자산(NET WORTH) 큰 숫자를 빨간 네온 대신 흰 글자로(.as-nw).
+     상승 · 하락 색을 한국식(오름 빨강)으로 바꾼 뒤(nn-updown.js) 빨간 순자산이 '올랐다'로 읽혔다.
+     ASSETS 탭 상징색 빨강(단추 · 테두리 · 그래프)은 그대로 — 회장님 결정(탭마다 상징색).
    ══════════════════════════════════════════════════════════════════════ */
 
 
@@ -560,7 +564,7 @@
     var dRows=S.debts.map(function(d){ return '<tr><td><select style="width:120px" onchange="AssetsApp.edit(\'debt\',\''+d.id+'\',\'type\',this.value)">'+debtTypeOpts(d.type)+'</select></td><td><input value="'+esc(d.name)+'" placeholder="\uBD80\uCC44\uBA85" onchange="AssetsApp.edit(\'debt\',\''+d.id+'\',\'name\',this.value)"></td><td><input type="number" class="blurable" value="'+(d.amount||'')+'" placeholder="0" onchange="AssetsApp.edit(\'debt\',\''+d.id+'\',\'amount\',this.value)"></td><td><span class="as-rowdel" onclick="AssetsApp.del(\'debt\',\''+d.id+'\')">\u2715</span></td></tr>'; }).join('');
     return '<div class="as-sec-head">NET WORTH</div><div class="as-sec-sub">\uc8fc\uc2dd\uacfc \ubd80\ub3d9\uc0b0\uc740 \uac01 \ud0ed\uc5d0\uc11c \uc785\ub825\ud55c \uac12\uc774 \uc790\ub3d9\uc73c\ub85c \ud569\uc0b0\ub429\ub2c8\ub2e4. \ud604\uae08\u00b7\uae08\uc735 \ub4f1 \ub098\uba38\uc9c0\ub9cc \uc9c1\uc811 \uc801\uc73c\uba74 \uc21c\uc790\uc0b0\uc774 \uc644\uc131\ub429\ub2c8\ub2e4.</div>'
       +'<div class="as-grid">'
-      +'<div class="as-card span12"><div class="as-card-t">\uC21C\uC790\uC0B0 (NET WORTH)</div><div class="as-big red blurable">'+won(nw)+'</div><div class="as-sub-amt blurable" style="color:rgba(255,255,255,.72);font-size:13px;margin-top:3px">'+wonKo(nw)+'</div><div class="as-sub-amt blurable">\uCD1D\uC790\uC0B0 '+won(totAssets)+' \u2212 \uCD1D\uBD80\uCC44 '+won(dT)+'</div>'
+      +'<div class="as-card span12"><div class="as-card-t">\uC21C\uC790\uC0B0 (NET WORTH)</div><div class="as-big as-nw blurable">'+won(nw)+'</div><div class="as-sub-amt blurable" style="color:rgba(255,255,255,.72);font-size:13px;margin-top:3px">'+wonKo(nw)+'</div><div class="as-sub-amt blurable">\uCD1D\uC790\uC0B0 '+won(totAssets)+' \u2212 \uCD1D\uBD80\uCC44 '+won(dT)+'</div>'
       +'<div class="as-kpis"><div class="as-kpi"><div class="k">\uCD1D\uC790\uC0B0</div><div class="v blurable">'+won(totAssets)+'</div></div><div class="as-kpi"><div class="k">\uCD1D\uBD80\uCC44</div><div class="v blurable">'+won(dT)+'</div></div><div class="as-kpi"><div class="k">레버리지</div><div class="v blurable">'+won(lev)+'</div></div><div class="as-kpi"><div class="k">\uBD80\uCC44\uBE44\uC728</div><div class="v">'+debtRatio.toFixed(1)+'%</div></div><div class="as-kpi"><div class="k">\uD604\uAE08\uC131 \uBE44\uC911</div><div class="v">'+cashRatio.toFixed(1)+'%</div></div></div></div>'
       +'<div class="as-card span12"><div class="as-card-t">\uC790\uC0B0 \uBC30\uBD84</div>'+donut(parts,'\uCD1D\uC790\uC0B0',won(totAssets))+'</div>'
       +'<div class="as-card span6"><div class="as-card-t">통화 구성 <span class="as-mini">원화 / 외화</span></div>'+barsHtml([{name:'원화 자산',v:aT+rT+sp.krw,c:'#4ade80'},{name:'외화 자산(USD)',v:sp.usd,c:'#38bdf8'}])+'</div>'
