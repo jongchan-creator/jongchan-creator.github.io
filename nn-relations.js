@@ -1024,6 +1024,11 @@
       if(localStorage.getItem(SEED_FLAG) === '1') return;
       var k = window.KnowledgeNotes;
       if(!k || !k.data || k._ready !== true) return;   /* 저장본을 읽기 전에는 손대지 않는다 */
+      /* 회장님이 지운 예시가 하나라도 있으면 묶음을 다시 만들지 않는다 (2026-12-21 · §0-BN)
+         — 예전에는 지운 ECONOMICS 예시 '[예시] 72의 법칙으로 확인한 것'이 묶음 다시 만들기로 돌아올 수 있었다 */
+      if(typeof k._seedGone === 'function' && [SAMPLE.book, SAMPLE.check, SAMPLE.judge].some(function(sp){ return k._seedGone(sp.id); })){
+        localStorage.setItem(SEED_FLAG,'1'); return;
+      }
       /* 구버전 예시가 남아 있으면 먼저 걷어낸다 (v1~v4 → v5 교체) */
       var hadOld = false;
       try{

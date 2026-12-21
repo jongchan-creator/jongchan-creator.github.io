@@ -2834,12 +2834,13 @@ window.KnowledgeNotes = {
      그 전에 다른 모듈이 save() 하면 빈 data 가 저장본을 덮어썼다. */
   _loadStore: function() {
     if (this._ready) return;
-    var saved = null;
+    var saved = null, hadSaved = false;
     try {
       saved = localStorage.getItem('nn_knowledge_vault_v2');
       if (saved) {
         this.data = JSON.parse(saved);
         if (!this.data || typeof this.data !== 'object' || Array.isArray(this.data)) throw new Error('vault shape');
+        hadSaved = true;   /* 읽은 저장본이 있다 — 예시가 거기 없으면 회장님이 지운 것 (아래 '예시 넣기') */
 // 📡 인텔리전스 리서치 전용 다차원 서브 메모리 할당
       this.data.holdIntel = this.data.holdIntel || {};
       this.data.thesis = this.data.thesis || [];
@@ -2896,13 +2897,12 @@ window.KnowledgeNotes = {
           var have = this.groups[t].map(function(g){ return g.id; });
           need.forEach(function(ng, idx){ if(have.indexOf(ng.id)<0){ this.groups[t].splice(idx,0,ng); } }, this);
         }
-        /* economics/media 기본 그룹 보정 */
-        if (t === 'economics' && !this.groups[t].some(function(g){ return g.id==='grp_econ_main'; })) {
-          this.groups[t].unshift({ id: 'grp_econ_main', name: '핵심 개념 (예시) 📈', collapsed: false, parentId: null, icon: '📈' });
-        }
-        if (t === 'media' && !this.groups[t].some(function(g){ return g.id==='grp_media_main'; })) {
-          this.groups[t].unshift({ id: 'grp_media_main', name: '아카이브 (예시) 🎬', collapsed: false, parentId: null, icon: '🎬' });
-        }
+        /* economics/media 예시 그룹 — 2026-12-21 바뀜(§0-BN)
+           예전에는 저장본에 없으면 늘 다시 넣었다 → 회장님이 '(예시)' 칸을 지워도 새로고침마다 되살아났다.
+           이제 저장본(그룹 목록)에 없으면 '지운 것'으로 보고 표시(_seedGone)만 남긴다.
+           (이 칸은 처음부터 그룹 목록에 들어 있었으므로, 저장본에 없다는 것은 누군가 지웠다는 뜻이다) */
+        if (t === 'economics' && !this.groups[t].some(function(g){ return g.id==='grp_econ_main'; })) this._seedGone('grp_econ_main', true);
+        if (t === 'media' && !this.groups[t].some(function(g){ return g.id==='grp_media_main'; })) this._seedGone('grp_media_main', true);
         /* 예전 이름 → (예시) 라벨 1회 갱신 */
         this.groups[t].forEach(function(g){
           if(g.id==='grp_econ_main' && g.name==='핵심 개념 📈') g.name='핵심 개념 (예시) 📈';
@@ -2930,6 +2930,14 @@ window.KnowledgeNotes = {
         }
       }
       this.data[t].forEach(function(p){ if(!p.id) p.id = 'p_' + Math.random().toString(36).substr(2,9); });
+      /* 예시 글 — 처음 온 사람(읽은 저장본이 없음)에게만 넣는다. 2026-12-21 바뀜(§0-BN)
+         예전에는 저장본에 없고 '지운 표시'도 없으면 다시 넣었다. 그런데 표시가 생기기 전에 지웠거나,
+         다른 기기 · 합치기를 거치며 표시가 빠진 저장본에서는 지운 예시가 되살아났다.
+         예시는 메모리에 넣었다가 다음 저장 때 함께 저장되므로, 저장본에 없다면 지운 것이다 → 표시만 남긴다. */
+      var SEEDS = { books: 'p_seed_lynch', economics: 'p_seed_econ', media: 'p_seed_media' };
+      if (hadSaved && SEEDS[t] && !this._seedGone(SEEDS[t]) && !this.data[t].some(function(p){ return p && p.id === SEEDS[t]; })) {
+        this._seedGone(SEEDS[t], true);
+      }
       /* 예시 책: 서재가 비어있는 방문자에게 FROM MY LIBRARY 시연용 */
       if (t === 'books' && !this._seedGone('p_seed_lynch') && !this.data.books.some(function(b){ return b && b.id === 'p_seed_lynch'; })) {
         this.data.books.push({
@@ -2959,6 +2967,7 @@ window.KnowledgeNotes = {
       }
     }, this);
     } catch(e2) { try{ console.error('[notes] 기본 그룹 보정 실패', e2); }catch(_){} }
+    try { this._dropGoneExamples(); } catch(e4) {}
 
     /* 여기까지 왔으면 저장본을 읽은 것이다 — 이제부터 save() 를 허용한다 */
     try {
@@ -2978,6 +2987,43 @@ window.KnowledgeNotes = {
     var i = d._seedGone.indexOf(id);
     if (set && i < 0) d._seedGone.push(id);
     if (!set && i >= 0) d._seedGone.splice(i, 1);
+  },
+
+  /* 예시인가 — 예시 글(p_seed_* · 맥락 예시 rlx_*) · 예시 칸(grp_econ_main · grp_media_main · MEDIA 분류 칸 grp_media_*) */
+  _isExampleId: function(id) {
+    return /^(p_seed_|rlx_)/.test(String(id)) || /^grp_(econ_main|media_[a-z]+)$/.test(String(id));
+  },
+
+  /* 지운 표시가 있는데도 남아 있는 예시를 걷어낸다 (메모리만 · 다음 저장 때 함께) — 2026-12-21 (§0-BN)
+     클라우드 합치기 · 백업 합치기는 '이 기기 것은 지우지 않는다'가 원칙이라,
+     한 기기에서 지운 예시가 다른 기기의 옛 저장본을 타고 돌아올 수 있었다.
+     예시만 대상이다 — 회장님이 쓴 글 · 만든 칸은 절대 건드리지 않는다. */
+  _dropGoneExamples: function() {
+    var d = this.data, self = this, n = 0;
+    if (!d || !Array.isArray(d._seedGone) || !d._seedGone.length) return 0;
+    var gone = {};
+    d._seedGone.forEach(function(id){ if (self._isExampleId(id)) gone[id] = 1; });
+    ['books', 'economics', 'media', 'lexicon', 'thesis'].forEach(function(t){
+      var a = d[t];
+      if (!Array.isArray(a)) return;
+      for (var i = a.length - 1; i >= 0; i--) {
+        if (a[i] && gone[a[i].id]) { if (self.activeIds && self.activeIds[t] === a[i].id) self.activeIds[t] = null; a.splice(i, 1); n++; }
+      }
+    });
+    var G = this.groups || {};
+    ['economics', 'media'].forEach(function(t){
+      var g = G[t];
+      if (!Array.isArray(g)) return;
+      for (var i = g.length - 1; i >= 0; i--) {
+        var x = g[i];
+        if (!x || !gone[x.id]) continue;
+        /* 칸을 지울 때와 똑같이 — 안의 글은 밖으로, 하위 칸은 한 단계 위로 */
+        (d[t] || []).forEach(function(p){ if (p && p.groupId === x.id) p.groupId = null; });
+        g.forEach(function(y){ if (y && y.parentId === x.id) y.parentId = x.parentId || null; });
+        g.splice(i, 1); n++;
+      }
+    });
+    return n;
   },
 
   /* 읽지 못한 저장본을 버리지 않는다 — 한 벌은 localStorage 에, 한 벌은 IndexedDB 에 */
@@ -3071,6 +3117,8 @@ window.KnowledgeNotes = {
       /* 새 내용에 없는 타입의 그룹은 그대로 둔다 (기본 그룹은 저장본에 없을 수도 있다) */
     }
     this._lastRaw = raw; this._lastGroupsRaw = graw;
+    /* 다시 읽은 저장본에 지운 예시가 섞여 들어왔으면 걷어낸다(메모리만 · §0-BN) */
+    try { this._dropGoneExamples(); } catch(e5) {}
 
     /* 열려 있던 글이 사라졌으면 편집기를 닫는다 */
     var gone = [];
@@ -3209,6 +3257,8 @@ window.KnowledgeNotes = {
     var newParent = deleting ? deleting.parentId : null;
     self.groups[type].forEach(function(x){ if(x.parentId === gid) x.parentId = newParent; });
     self.groups[type] = self.groups[type].filter(function(x){ return x.id !== gid; });
+    /* 예시 칸이면 지운 표시 — 다른 기기 · 합치기에서 되살아나지 않게 (§0-BN) */
+    if (self._isExampleId(gid)) self._seedGone(gid, true);
     self.save(); self.renderSidebar(type);  } });
   },
 
@@ -3235,6 +3285,9 @@ window.KnowledgeNotes = {
 
   create: function(type, groupId) {
     var dateStr = this._nowStr();
+    /* 없는 칸으로는 넣지 않는다 — '+ 새 페이지 추가'는 예시 칸(grp_econ_main · grp_media_main)을 가리키는데,
+       그 칸을 지웠으면 새 글이 어디에도 안 보였다(2026-12-21 · §0-BN). 그럴 땐 칸 밖에 둔다. */
+    if (groupId && !((this.groups && this.groups[type]) || []).some(function(g){ return g && g.id === groupId; })) groupId = null;
     var newPage = {
       id: 'note_' + Date.now(),
       title: type === 'books' ? '제목 없는 페이지' : (type === 'lexicon' ? '새로운 용어 혹은 단어 기입' : '제목 없는 페이지'),
@@ -3274,7 +3327,7 @@ window.KnowledgeNotes = {
     if(idx<0) return;
     var removed=arr[idx];
     arr.splice(idx,1);
-    if (String(id).indexOf('p_seed_') === 0) this._seedGone(id, true);
+    if (this._isExampleId(id)) this._seedGone(id, true);
     if (this.activeIds[type] === id) this.activeIds[type] = null;
     this.save(); this.renderSidebar(type); this.renderEditor(type);
     var lb={books:'책',media:'미디어',lexicon:'용어',stock:'종목 노트'}[type]||'페이지';
@@ -3283,7 +3336,7 @@ window.KnowledgeNotes = {
       window.__nnToast('🗑 '+lb+' "'+ttl+'" 삭제됨',{kind:'del',undo:function(){
         var a=self.data[type]||(self.data[type]=[]);
         a.splice(Math.min(idx,a.length),0,removed);
-        if (String(id).indexOf('p_seed_') === 0) self._seedGone(id, false);
+        if (self._isExampleId(id)) self._seedGone(id, false);
         self.save(); self.renderSidebar(type); self.renderEditor(type);
         if(window.__nnToast) window.__nnToast('↩ 복원되었습니다');
       }});
