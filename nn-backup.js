@@ -12,6 +12,8 @@
                                   (내용이 절반 넘게 줄면 클라우드 사본부터 뜸)
        ② 하루 한 번 자동 스냅샷 → 이 파일. IndexedDB 에 30일치를 굴린다
        ③ 파일 내보내기 알림     → 이 파일. 30일 넘으면 조용히 한 줄
+       ④ 백업 파일 불러오기    → 이 파일(2026-12-16). 기본은 '합치기' — 이 기기 것은 두고 파일에만 있는 것을 더함
+                                  (nn-core importData 가 파일을 읽은 뒤 __nnBackup.askImport 로 넘긴다)
 
      ②는 브라우저 안이라 '사이트 데이터 삭제'에는 같이 지워진다.
      브라우저 밖으로 나가는 것은 ③ 뿐이므로, 그것만이 진짜 백업이다.
@@ -276,6 +278,196 @@
   }
 
   /* ══════════════════════════════════════════════════════
+     ④ 백업 파일 불러오기 — 합치기 (2026-12-16 · §0-AZ 3단계)
+
+     예전에는 파일 속 칸으로 이 기기의 같은 칸을 통째로 덮었다.
+     그래서 백업을 받은 뒤 쓴 글 · 단어가 복구 한 번에 사라졌다(노트는 칸 하나라 통째로).
+     이제 기본은 '합치기' — 이 기기에 있는 것은 그대로 두고, 파일에만 있는 것을 더한다.
+       · 이 기기에 없는 칸            → 파일 것
+       · 목록(노트 · 단어 · 논거 …)    → 같은 글(id)은 이 기기 것, 파일에만 있는 글을 더한다
+                                         (id 가 없는 목록은 name → label → 내용 전체로 같은 것을 가린다)
+       · 날짜 · 종목처럼 이름표가 붙은 묶음 → 없는 이름표만 더한다(같은 이름표는 이 기기 것)
+       · 글자 · 숫자 · 설정 하나짜리    → 이 기기 것
+       · 지운 예시 글 표시(_seedGone)   → 합집합 — 지운 예시가 되살아나지 않게
+     '통째로 덮어쓰기'도 고를 수 있다(예전 방식 — 예전 상태로 돌아가고 싶을 때).
+     어느 쪽이든 먼저 지금 상태를 '되돌리기 직전' 스냅샷으로 떠 둔다.
+     ⚠ 이 기기에서 지운 글이 파일에는 남아 있으면 합치기로 다시 나타난다(지운 기록을 따로 두지 않으므로).
+     ══════════════════════════════════════════════════════ */
+  function isObj(v){ return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function idOf(el){
+    if(isObj(el)){
+      if(el.id !== undefined && el.id !== null && el.id !== '') return 'i:' + el.id;
+      if(typeof el.name === 'string') return 'n:' + el.name;
+      if(typeof el.label === 'string') return 'l:' + el.label;
+    }
+    try{ return 'j:' + JSON.stringify(el); }catch(e){ return 'j:' + String(el); }
+  }
+  /* 목록 합치기 — L 은 그대로 두고 뒤에 B 에만 있는 것을 붙인다. gone: 넣지 않을 id */
+  function mergeArr(L, B, st, gone){
+    var seen = {}, out = L.slice(), n = 0;
+    L.forEach(function(x){ seen[idOf(x)] = 1; });
+    B.forEach(function(x){
+      var k = idOf(x);
+      if(seen[k]) return;
+      if(gone && isObj(x) && x.id !== undefined && gone[x.id]) return;
+      seen[k] = 1; out.push(x); n++;
+    });
+    st.items += n;
+    /* 단어 복습 기록처럼 [id, 시각 ms, …] 줄이면 시각 순으로 */
+    if(n && out.length && out.every(function(r){ return Array.isArray(r) && typeof r[1] === 'number'; })){
+      out.sort(function(a, b){ return a[1] - b[1]; });
+    }
+    return out;
+  }
+  /* lim: 몇 겹까지 이름표를 더할지. 보통 1(맨 바깥 이름표만), 노트 칸은 2(그룹 › 종목 메모 holdIntel 의 종목까지) */
+  function mergeVal(L, B, depth, st, gone, lim){
+    if(L === undefined || L === null) return B;
+    if(Array.isArray(L) && Array.isArray(B)) return mergeArr(L, B, st, gone);
+    if(isObj(L) && isObj(B)){
+      if(depth >= lim) return L;                /* 이름표 하나의 속(하루치 일기 · 종목 한 칸)은 섞지 않는다 */
+      Object.keys(B).forEach(function(k){
+        if(k === '_seedGone') return;
+        if(!(k in L)){ L[k] = B[k]; st.items++; }
+        else L[k] = mergeVal(L[k], B[k], depth + 1, st, gone, lim);
+      });
+      return L;
+    }
+    return L;
+  }
+  /* 칸 하나 합치기 — 결과 글자와 무엇을 했는지 */
+  function mergeKey(k, lraw, braw){
+    var st = { items:0 };
+    if(lraw === null || lraw === undefined) return { v:braw, how:'new', items:0 };
+    if(lraw === braw) return { v:lraw, how:'same', items:0 };
+    var L, B;
+    try{ L = JSON.parse(lraw); B = JSON.parse(braw); }catch(e){ return { v:lraw, how:'keep', items:0 }; }
+    if(L === null || typeof L !== 'object' || B === null || typeof B !== 'object') return { v:lraw, how:'keep', items:0 };
+    if(Array.isArray(L) !== Array.isArray(B)) return { v:lraw, how:'keep', items:0 };
+    var gone = null;
+    if(isObj(L) && isObj(B) && (Array.isArray(L._seedGone) || Array.isArray(B._seedGone))){
+      gone = {};
+      [L._seedGone, B._seedGone].forEach(function(a){ if(Array.isArray(a)) a.forEach(function(id){ gone[id] = 1; }); });
+      L._seedGone = Object.keys(gone);
+      /* 이 기기에 남아 있는 지운 예시도 그대로 둔다(이 기기 것을 건드리지 않음) — 파일 쪽만 거른다 */
+    }
+    var out = mergeVal(L, B, 0, st, gone, k === 'nn_knowledge_vault_v2' ? 2 : 1);
+    var v = JSON.stringify(out);
+    return { v:v, how:(st.items ? 'merged' : 'keep'), items:st.items };
+  }
+  /* 지도 둘(이 기기 · 파일)을 받아 쓸 것만 돌려준다 — 저장소는 건드리지 않음(시험용으로도 씀) */
+  function mergeMaps(local, file){
+    var write = {}, rep = { fresh:0, merged:0, items:0, kept:0, same:0, notes:0 };
+    var skip = window.__nnLocalOnlyKeys || {};
+    Object.keys(file).forEach(function(k){
+      if(k === 'nn_db_pin' || skip[k] || k.indexOf('nn_') !== 0) return;
+      if(typeof file[k] !== 'string') return;
+      var r = mergeKey(k, local[k] === undefined ? null : local[k], file[k]);
+      if(r.how === 'new'){ write[k] = r.v; rep.fresh++; }
+      else if(r.how === 'merged'){ write[k] = r.v; rep.merged++; rep.items += r.items; if(k === 'nn_knowledge_vault_v2') rep.notes = r.items; }
+      else if(r.how === 'same') rep.same++;
+      else rep.kept++;
+    });
+    return { write:write, report:rep };
+  }
+  function localMap(keys){
+    var m = {};
+    keys.forEach(function(k){ try{ var v = localStorage.getItem(k); if(v !== null) m[k] = v; }catch(e){} });
+    return m;
+  }
+  /* 아주 옛 백업은 값이 글자가 아니라 객체로 들어 있다 — 글자로 맞춘다(예전에는 '[object Object]' 로 깨졌다) */
+  function normMap(map){
+    var m = {};
+    Object.keys(map || {}).forEach(function(k){
+      var v = map[k];
+      if(typeof v === 'string') m[k] = v;
+      else if(v !== null && typeof v === 'object'){ try{ m[k] = JSON.stringify(v); }catch(e){} }
+    });
+    return m;
+  }
+  /* 저장 · 얼리기 · 새로고침 — mode: 'merge' | 'replace' */
+  function applyImport(map, mode){
+    map = normMap(map);
+    var keys = Object.keys(map);
+    var plan;
+    if(mode === 'replace'){
+      var w = {}, skip = window.__nnLocalOnlyKeys || {};
+      keys.forEach(function(k){ if(k !== 'nn_db_pin' && !skip[k] && typeof map[k] === 'string') w[k] = map[k]; });
+      plan = { write:w, report:{ replaced:Object.keys(w).length } };
+    } else plan = mergeMaps(localMap(keys), map);
+    return Promise.resolve(snapshotBefore()).catch(function(){}).then(function(){
+      var ok = 0, fail = 0, done = [];
+      Object.keys(plan.write).forEach(function(k){
+        try{ localStorage.setItem(k, plan.write[k]); ok++; done.push(k); }catch(e){ fail++; }
+      });
+      if(window.__nnMarkRestored) window.__nnMarkRestored(done);
+      if(window.__nnFreeze) window.__nnFreeze(done);
+      plan.report.ok = ok; plan.report.fail = fail;
+      return plan.report;
+    });
+  }
+  function reportText(r, mode){
+    if(mode === 'replace') return '✓ ' + (r.ok || 0) + '개 항목을 파일 내용으로 바꿨습니다 — 곧 새로고침됩니다';
+    if(!r.ok) return '✓ 이 기기에 이미 다 있습니다 — 바뀐 것 없음';
+    var p = [];
+    if(r.notes) p.push('노트 ' + r.notes + '개');
+    if(r.items - (r.notes || 0) > 0) p.push('기록 ' + (r.items - (r.notes || 0)) + '개');
+    if(r.fresh) p.push('새 칸 ' + r.fresh + '개');
+    return '✓ 합쳤습니다 — ' + (p.join(' · ') || '바뀐 칸 ' + r.ok + '개') + ' 더함 · 곧 새로고침됩니다';
+  }
+  function escH(s){ return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  /* 고르는 창 — nn-modules 의 확인 창 모양(.bga-ov · .nnd-*)을 그대로 쓴다 */
+  function askImport(map, info){
+    info = info || {};
+    var n = Object.keys(map).length;
+    var ov = document.createElement('div');
+    ov.className = 'bga-ov nnd-ov nnb-imp';
+    ov.innerHTML = '<div class="bga-card nnd-card">'
+      + '<div class="bga-head"><span class="bga-ic">📂</span><div>'
+      + '<div class="bga-title">백업 파일을 어떻게 넣을까요?</div>'
+      + '<div class="bga-sub">' + escH('백업 시점: ' + (info.when || '날짜 미상') + ' · ' + n + '개 항목 (형식 v' + (info.ver || 1) + ')') + '</div>'
+      + '</div></div>'
+      + '<label class="nnb-opt"><input type="radio" name="nnbImp" value="merge" checked><span><b>합치기 (권장)</b>'
+      + '<em>이 기기에 있는 글 · 기록은 그대로 두고, 파일에만 있는 것을 더합니다. 같은 글은 이 기기 것을 남깁니다.</em></span></label>'
+      + '<label class="nnb-opt"><input type="radio" name="nnbImp" value="replace"><span><b>통째로 덮어쓰기</b>'
+      + '<em>파일에 든 칸을 파일 내용으로 바꿉니다. 그 뒤에 이 기기에서 쓴 글은 사라집니다(예전 방식).</em></span></label>'
+      + '<div class="nnd-note">어느 쪽이든 지금 상태를 \'되돌리기 직전\' 백업으로 먼저 떠 둡니다(설정 › 데이터에서 되돌릴 수 있음).</div>'
+      + '<div class="bga-btns"><button type="button" class="bga-btn bga-cancel">취소</button>'
+      + '<button type="button" class="bga-btn bga-save">넣기</button></div>'
+      + '</div>';
+    if(!document.getElementById('nnbImpCss')){
+      var css = document.createElement('style'); css.id = 'nnbImpCss';
+      css.textContent = '.nnb-imp .nnb-opt{display:flex;gap:10px;align-items:flex-start;margin:10px 0 0;padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.12);cursor:pointer}'
+        + '.nnb-imp .nnb-opt:has(input:checked){border-color:rgba(201,169,110,.7);background:rgba(201,169,110,.08)}'
+        + '.nnb-imp .nnb-opt input{margin-top:3px;accent-color:#c9a96e}'
+        + '.nnb-imp .nnb-opt b{display:block;font-size:14px}'
+        + '.nnb-imp .nnb-opt em{display:block;font-style:normal;font-size:12.5px;opacity:.72;line-height:1.5;margin-top:2px}'
+        + '.nnb-imp .nnd-note{margin-top:12px}';
+      document.head.appendChild(css);
+    }
+    document.body.appendChild(ov);
+    var closed = false;
+    function close(){ if(closed) return; closed = true; ov.classList.remove('show'); setTimeout(function(){ if(ov.parentNode) ov.remove(); }, 220); }
+    ov.querySelector('.bga-cancel').onclick = close;
+    ov.addEventListener('click', function(e){ if(e.target === ov) close(); });
+    ov.addEventListener('keydown', function(e){ if(e.key === 'Escape'){ e.preventDefault(); close(); } });
+    ov.querySelector('.bga-save').onclick = function(){
+      var r = ov.querySelector('input[name="nnbImp"]:checked');
+      var mode = (r && r.value === 'replace') ? 'replace' : 'merge';
+      close();
+      if(window.__nnToast) window.__nnToast('지금 상태를 먼저 한 장 떠 두는 중…');
+      applyImport(map, mode).then(function(rep){
+        var msg = reportText(rep, mode);
+        if(rep.fail) msg = (rep.ok || 0) + '개 넣음 · ' + rep.fail + '개 실패 (저장 공간 부족)';
+        if(window.__nnToast) window.__nnToast(msg, rep.fail ? { kind:'del' } : undefined);
+        if(mode === 'merge' && !rep.ok) return;          /* 바뀐 것이 없으면 새로고침하지 않는다 */
+        setTimeout(function(){ try{ location.reload(); }catch(e){} }, rep.fail ? 2600 : 1600);
+      });
+    };
+    requestAnimationFrame(function(){ ov.classList.add('show'); });
+    setTimeout(function(){ try{ ov.querySelector('.bga-save').focus(); }catch(e){} }, 60);
+  }
+
+  /* ══════════════════════════════════════════════════════
      시작
      ══════════════════════════════════════════════════════ */
   function boot(){
@@ -297,7 +489,9 @@
     before: snapshotBefore,      /* 큰 변화 직전에 지금 상태를 한 장 (nn-core save 의 축소 감지가 쓴다) */
     list: list, restore: restore,
     daysSinceExport: daysSinceExport,
-    refreshBar: renderBar
+    refreshBar: renderBar,
+    /* 백업 파일 불러오기 — 합치기 (§0-AZ 3단계) */
+    askImport: askImport, applyImport: applyImport, mergeMaps: mergeMaps
   };
   window.__nnBackupList    = list;
   window.__nnBackupRestore = restore;

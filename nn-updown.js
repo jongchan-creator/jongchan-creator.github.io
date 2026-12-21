@@ -146,6 +146,8 @@
   /* 다른 창 · 클라우드에서 값이 바뀌면 따라간다 */
   window.addEventListener('storage', function(e){ if (!e || e.key === KEY || e.key === null) apply(); });
   document.addEventListener('nn:sync', apply);
+  /* 2026-12-21: 클라우드 알림 nn:sync 는 window 에 온다(index.html emitSync) — 기기끼리 맞춘 숫자 색이 새로고침 없이 바로 */
+  window.addEventListener('nn:sync', apply);
 
   window.__nnUpDown = { mode: mode, set: set, col: col, list: LIST, pal: PAL };
 })();

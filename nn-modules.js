@@ -1427,6 +1427,69 @@
     setTimeout(startFade, 1200);         /* 프리로드 지연 시에도 강행 */
   }
   function setBg(id){ try{ localStorage.setItem(CUR_KEY,id); }catch(e){} apply(id, true); renderMenu(); }
+  /* ── 사진마다 밝기 — ☀ · ☾ 표시 · [자동 · 밝게 · 어둡게] (2026-12-16 §0-AZ 6단계) ──
+     · 목록 항목에 tone:'light'|'dark' 를 적는다(없으면 자동). nn_bg_list_v1 은 ☁ SYNC 라 휴대폰 · 노트북이 같은 값
+     · 자동일 때 표시는 nn-polish.js 가 재어 둔 축소본(📱 nn_bg_tone_v1)의 위쪽 5줄(약 40% — 메뉴 띠 · 머리글이 놓이는 곳) 평균 밝기 Y ≥ 0.30 → ☀
+       못 읽은 사진은 ?, 아직 한 번도 안 띄운 사진은 · (띄우면 nn-polish 가 잰다)
+     · window.__nnBgTone(주소?) → 'light' | 'dark' | '' — 지금 화면에 보이는 사진(--site-bg) 기준. 머리글(5단계)이 먼저 따른다
+     · 바꾸면 document 에 'nn-bgtone' 알림 + 메뉴 띠 다시 보기(__nnNavUpdate — 메뉴 띠가 이 값을 따를지는 nn-polish.js 몫) */
+  var TONE_KEY='nn_bg_tone_v1';
+  function toneOf(b){ return (b && (b.tone==='light'||b.tone==='dark')) ? b.tone : ''; }
+  function shownUrl(){
+    var v=''; try{ v=document.documentElement.style.getPropertyValue('--site-bg'); }catch(e){}
+    var m=/url\(\s*(['"]?)(.*?)\1\s*\)/.exec(v||''); return m?m[2]:'';
+  }
+  /* 재어 둔 밝기 — {Y} · {fail:true} · null(아직 모름) */
+  function measured(url){
+    var g=null;
+    try{ var o=JSON.parse(localStorage.getItem(TONE_KEY)||'{}'); g=o && o[url]; }catch(e){ g=null; }
+    if(g && g.fail) return { fail:true };
+    if(!(g && g.px && g.w && g.h && g.px.length===g.w*g.h*3)) return null;
+    function lin(v){ v/=255; return v<=0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055,2.4); }
+    var rows=Math.min(g.h, Math.max(1, Math.round(g.h*0.4))), r=0, gg=0, bb=0, n=0;
+    for(var y=0;y<rows;y++) for(var x=0;x<g.w;x++){ var q=(y*g.w+x)*3; r+=g.px[q]; gg+=g.px[q+1]; bb+=g.px[q+2]; n++; }
+    r/=n; gg/=n; bb/=n;
+    return { Y:0.2126*lin(r)+0.7152*lin(gg)+0.0722*lin(bb) };
+  }
+  /* 목록 한 줄의 표시: {k:'light'|'dark'|'unk'|'wait', fix, tip} */
+  function toneBadge(b){
+    var t=toneOf(b);
+    if(t) return { k:t, fix:true, tip:(t==='light'?'밝게':'어둡게')+'로 정해 둠' };
+    var m=measured(b.url);
+    if(m && m.fail) return { k:'unk', fix:false, tip:'자동 · 사진 서버가 읽기를 막아 밝기를 몰라요 — 이 사진을 띄우고 밝게 · 어둡게로 정해 주세요' };
+    if(!m) return { k:'wait', fix:false, tip:'자동 · 아직 안 쟀어요(한 번 띄우면 잽니다)' };
+    return { k:(m.Y>=0.30?'light':'dark'), fix:false, tip:'자동 · 재어 보니 '+(m.Y>=0.30?'밝음':'어두움') };
+  }
+  function fireTone(){
+    try{
+      var ev;
+      if(typeof CustomEvent==='function') ev=new CustomEvent('nn-bgtone');
+      else { ev=document.createEvent('Event'); ev.initEvent('nn-bgtone',false,false); }
+      document.dispatchEvent(ev);
+    }catch(e){}
+    try{ if(window.__nnNavUpdate) window.__nnNavUpdate(); }catch(e){}
+  }
+  function setTone(id, tone){
+    var l=loadList(), hit=false;
+    for(var i=0;i<l.length;i++){
+      if(l[i].id!==id) continue;
+      if(tone==='light'||tone==='dark') l[i].tone=tone; else delete l[i].tone;
+      hit=true; break;
+    }
+    if(!hit) return false;
+    saveList(l); renderMenu(); fireTone();
+    return true;
+  }
+  window.__nnBgTone=function(u){
+    var url=u||shownUrl(), l=loadList(), i;
+    for(i=0;i<l.length;i++) if(l[i].url===url) return toneOf(l[i]);
+    if(!u && !url){ var cur=current(); for(i=0;i<l.length;i++) if(l[i].id===cur) return toneOf(l[i]); }
+    return '';
+  };
+  window.__nnBgSetTone=function(tone, id){ return setTone(id||current(), tone); };
+  window.__nnBgToneInfo=function(){
+    return loadList().map(function(b){ var d=toneBadge(b); return { id:b.id, name:b.name, tone:toneOf(b)||'auto', shows:d.k, fixed:d.fix }; });
+  };
   /* 커맨드 팔레트용 전역 */
   window.__bgNext=function(){
     var l=loadList(); if(!l.length) return;
@@ -1506,7 +1569,20 @@
     requestAnimationFrame(function(){ ov.classList.add('show'); uIn.focus(); });
   }
 
+  function toneCss(){
+    if(document.getElementById('nnBgToneCss')) return;
+    var st=document.createElement('style'); st.id='nnBgToneCss';
+    st.textContent=[
+      '.bgm-tone{flex-shrink:0;width:18px;height:18px;margin-left:-4px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;line-height:1;color:rgba(255,255,255,.28)}',
+      '.bgm-tone.t-light{color:#f2d27a}',
+      '.bgm-tone.t-dark{color:#a9bde0}',
+      '.bgm-tone.t-unk{color:rgba(255,255,255,.45);font-size:10px;font-weight:700}',
+      '.bgm-tone.fix{box-shadow:inset 0 0 0 1px rgba(201,169,110,.7);background:rgba(201,169,110,.12)}'
+    ].join('\n');
+    (document.head||document.documentElement).appendChild(st);
+  }
   function build(){
+    toneCss();
     initBg(); /* DOM 준비 후 최초 배경 페이드인 */
     var menu=document.createElement('div');
     menu.id='bgSwitchMenu'; menu.className='bg-switch-menu';
@@ -1515,6 +1591,7 @@
     var btn=document.getElementById('bgSwitchBtn');
     if(btn) btn.onclick=function(e){ e.stopPropagation(); var m=document.getElementById('bgSwitchMenu');
       if(m){ if(!m.classList.contains('show')){
+        renderMenu();                                                          /* 그사이 잰 밝기 · 받은 값으로 (§0-AZ 6단계) */
         var r=btn.getBoundingClientRect();
         var txt=btn.querySelector('.bgn-txt');
         var tr=(txt && txt.offsetWidth) ? txt.getBoundingClientRect() : r;   /* BACKDROP 글씨 기준 */
@@ -1545,6 +1622,7 @@
     h+=list.map(function(b,i){
       return '<div class="bgm-item'+(b.id===cur?' sel':'')+'" data-id="'+b.id+'">'
         +'<span class="bgm-thumb" style="background-image:url(\''+esc(b.url)+'\')"></span>'
+        +(function(){ var d=toneBadge(b); return '<span class="bgm-tone t-'+d.k+(d.fix?' fix':'')+'" title="'+esc(d.tip)+'" aria-label="'+esc(d.tip)+'">'+(d.k==='light'?'☀':d.k==='dark'?'☾':d.k==='unk'?'?':'·')+'</span>'; })()
         +'<span class="bgm-name">'+esc(b.name)+'</span>'
         +(b.id===cur?'<span class="bgm-check">✓</span>':'')
         +'<span class="bgm-ctrl"><button type="button" class="bgm-edit" data-i="'+i+'" title="이름 편집">✎</button><button type="button" class="bgm-del" data-i="'+i+'" title="삭제">✕</button></span>'
@@ -1552,6 +1630,23 @@
     }).join('');
     h+='<button type="button" class="bgm-add" id="bgmAdd">＋ 배경 추가</button>';
     h+='<div class="bgm-divider"></div>';
+    /* 지금 사진의 밝기 — 자동 · 밝게 · 어둡게 (§0-AZ 6단계) */
+    var curB=null; for(var ci=0;ci<list.length;ci++){ if(list[ci].id===cur){ curB=list[ci]; break; } }
+    if(curB){
+      var ct=toneOf(curB), cd=toneBadge(curB);
+      h+='<div class="bgm-auto-row"><span class="bgm-auto-label">사진 밝기</span><div class="bgm-auto-opts">'
+        +[['auto','자동'],['light','☀ 밝게'],['dark','☾ 어둡게']].map(function(o){
+          var on=(o[0]==='auto') ? !ct : (ct===o[0]);
+          return '<button type="button" class="bgm-mode-opt bgm-tone-opt'+(on?' sel':'')+'" data-tone="'+o[0]+'">'+o[1]+'</button>';
+        }).join('')+'</div></div>';
+      h+='<div class="bgm-note">'+esc(curB.name)+' — '+(ct
+        ? (ct==='light' ? '밝은 사진으로 정해 둠. 탭 머리글을 먹색으로 보여 줘요.' : '어두운 사진으로 정해 둠. 탭 머리글을 흰 글씨로 보여 줘요.')
+        : (cd.k==='unk' ? '사진 서버가 읽기를 막아 밝기를 몰라요. 밝게 · 어둡게로 정해 주세요.'
+          : cd.k==='wait' ? '아직 밝기를 재는 중이에요.'
+          : '재어 보니 '+(cd.k==='light'?'밝아요(☀)':'어두워요(☾)')+'. 자동이 맞지 않으면 직접 정해 주세요.'))
+        +'</div>';
+      h+='<div class="bgm-divider"></div>';
+    }
     h+='<div class="bgm-auto-row"><span class="bgm-auto-label">자동 전환</span><div class="bgm-auto-opts">'
       +[['off','끄기'],['3','3분'],['5','5분'],['10','10분'],['30','30분']].map(function(o){
         return '<button type="button" class="bgm-auto-opt'+(mode===o[0]?' sel':'')+'" data-mode="'+o[0]+'">'+o[1]+'</button>';
@@ -1638,6 +1733,14 @@
     /* 추가 */
     var add=menu.querySelector('#bgmAdd');
     if(add) add.onclick=function(e){ e.stopPropagation(); openAddBgModal(); };
+    /* 사진 밝기 (§0-AZ 6단계) */
+    menu.querySelectorAll('[data-tone]').forEach(function(b){
+      b.onclick=function(e){ e.stopPropagation();
+        var tv=b.getAttribute('data-tone');
+        setTone(current(), tv==='auto' ? '' : tv);
+        if(window.__nnToast) window.__nnToast(tv==='auto' ? '사진 밝기를 자동으로 봅니다' : (tv==='light' ? '☀ 이 사진을 밝은 사진으로 정했어요' : '☾ 이 사진을 어두운 사진으로 정했어요'));
+      };
+    });
     /* 자동 전환 옵션 */
     menu.querySelectorAll('.bgm-auto-opt').forEach(function(b){
       b.onclick=function(e){ e.stopPropagation(); setAuto(b.getAttribute('data-mode'));
@@ -1727,6 +1830,159 @@
   initBg();
   setupAuto();
   if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',build); else build();
+})();
+
+/* ══════════ 페이지 머리글 — 밝은 배경화면이면 먹색 (2026-12-16 §0-AZ 5단계) ══════════
+   각 탭 맨 위 머리글(영문 작은 글씨 · 큰 제목 · 부제 · 설명 두 줄) 뒤에 보이는 배경화면 부분의 밝기를 잰다.
+   · 밝기 자료는 nn-polish.js 가 만들어 둔 사진 축소본(📱 nn_bg_tone_v1 · 16×12)을 읽기만 한다 — 사진을 다시 받지 않는다
+   · 배경은 꽉 채우기 · 가운데 맞춤 · 화면에 고정이라, 머리글 자리(화면 좌표)를 사진 칸으로 바꿔 평균 밝기 Y 를 낸다
+   · Y ≥ 0.32 이면 밝음, 0.28 아래로 내려가야 다시 어두움(경계에서 깜빡이지 않게)
+   · 밝으면 머리글 글씨에 .nn-ph-lt — 제목 먹색, 부제·설명 짙은 회색, 영문 작은 글씨는 제 색을 어둡게, 그림자는 크림빛 빛무리
+   · 사진마다 '밝게 · 어둡게'를 직접 골라 두었으면(window.__nnBgTone · 6단계) 그 값을 먼저 따른다
+   · 축소본이 아직 없거나 사진을 못 읽었으면 지금 모습(흰 글씨) 그대로
+   · 홈 탭에는 이 머리글이 없다. 메뉴 띠(nn-polish.js)는 건드리지 않는다
+   · 규칙마다 :not(#nnPhX):not(#nnPhY) — 탭별로 #page-… 를 붙여 쓴 !important 규칙(id 하나)보다 늘 이기게 하려는 것 */
+(function(){
+  var TONE_KEY='nn_bg_tone_v1', ON=0.32, OFF=0.28;
+  var CSS=[
+    '.nn-ph-h1.nn-ph-lt:not(#nnPhX):not(#nnPhY){color:#1d1a15!important;text-shadow:0 0 18px rgba(255,253,248,.6),0 0 3px rgba(255,253,248,.5)!important}',
+    '.nn-ph-eb.nn-ph-lt:not(#nnPhX):not(#nnPhY){filter:brightness(.45) saturate(1.5)!important;text-shadow:none!important}',
+    '.nn-ph-sub.nn-ph-lt:not(#nnPhX):not(#nnPhY){color:rgba(43,38,30,.74)!important;text-shadow:0 0 10px rgba(255,253,248,.55)!important}',
+    '.nn-ph-desc.nn-ph-lt:not(#nnPhX):not(#nnPhY){color:rgba(29,26,21,.88)!important;text-shadow:0 0 12px rgba(255,253,248,.6),0 0 2px rgba(255,253,248,.45)!important}',
+    '.nn-ph-desc.nn-ph-lt:not(#nnPhX):not(#nnPhY) b{color:#14120f!important}',
+    '.nn-ph-h1,.nn-ph-eb,.nn-ph-sub,.nn-ph-desc{transition:color .45s ease,text-shadow .45s ease,filter .45s ease}'
+  ].join('\n');
+  function injectCss(){
+    if(document.getElementById('nnPhCss')) return;
+    var st=document.createElement('style'); st.id='nnPhCss'; st.textContent=CSS;
+    (document.head||document.documentElement).appendChild(st);
+  }
+  /* ── 머리글 찾아 표시 — 정적인 큰 제목(h1)만. 창·카드 안의 다른 h1 은 건드리지 않는다 ── */
+  var SEL='h1.as-h1, .research-header > h1, .macro-header > h1, .kn-pane > div > h1:not([class]), .page > div > h1:not([class])';
+  var groups=[];
+  function hasCls(el,c){ return !!(el && el.classList && el.classList.contains(c)); }
+  function isDesc(el){ return hasCls(el,'hold-desc')||hasCls(el,'macro-desc')||hasCls(el,'as-hdesc'); }
+  function tagAll(){
+    var hs=document.querySelectorAll(SEL);
+    for(var i=0;i<hs.length;i++){
+      var h=hs[i]; if(h.getAttribute('data-nnph')) continue;
+      h.setAttribute('data-nnph','1');
+      var g={ h:h, els:[h], lt:false };
+      h.classList.add('nn-ph-h1');
+      var p=h.previousElementSibling;
+      if(p && p.tagName==='DIV' && !/cove/.test(p.className||'')){ p.classList.add('nn-ph-eb'); g.els.push(p); }
+      var n=h.nextElementSibling, sub=false;
+      for(var k=0;n && k<5;k++, n=n.nextElementSibling){
+        if(isDesc(n)){ n.classList.add('nn-ph-desc'); g.els.push(n); break; }
+        if(n.tagName==='DIV' && n.firstElementChild && isDesc(n.firstElementChild)){ n.firstElementChild.classList.add('nn-ph-desc'); g.els.push(n.firstElementChild); break; }
+        if(n.tagName==='P' && !sub){ n.classList.add('nn-ph-sub'); g.els.push(n); sub=true; continue; }
+        if(/cove/.test(n.className||'')) continue;
+        break;
+      }
+      groups.push(g);
+    }
+  }
+  /* ── 사진 축소본 · 지금 배경 주소 (nn-polish.js 와 같은 방식으로 읽기만) ── */
+  function bgUrl(){
+    var v='';
+    try{ v=document.documentElement.style.getPropertyValue('--site-bg'); }catch(e){}
+    var m=/url\(\s*(['"]?)(.*?)\1\s*\)/.exec(v||'');
+    return m?m[2]:'';
+  }
+  var failed=false;                                          /* 이 사진은 nn-polish.js 가 못 읽었다({fail}) — 기다려도 안 생긴다 */
+  function gridFor(url){
+    failed=false;
+    if(!url) return null;
+    try{
+      var o=JSON.parse(localStorage.getItem(TONE_KEY)||'{}'), g=o && o[url];
+      if(g && g.px && g.w && g.h && g.px.length===g.w*g.h*3) return g;
+      if(g && g.fail) failed=true;
+    }catch(e){}
+    return null;
+  }
+  /* 화면의 한 네모(px) 뒤 배경화면 평균 밝기 Y (0 검정 ~ 1 흰색) — 배경은 꽉 채우기 · 가운데 · 고정 */
+  function lin(v){ v/=255; return v<=0.04045 ? v/12.92 : Math.pow((v+0.055)/1.055,2.4); }
+  function rectY(g,L,T,R,B){
+    var vw=window.innerWidth||1, vh=window.innerHeight||1, ar=g.ar||(g.w/g.h), dw, dh, ox, oy;
+    if(vw/vh>ar){ dw=vw; dh=vw/ar; ox=0; oy=(vh-dh)/2; } else { dh=vh; dw=vh*ar; oy=0; ox=(vw-dw)/2; }
+    var cx0=Math.floor((L-ox)/dw*g.w), cx1=Math.ceil((R-ox)/dw*g.w)-1;
+    var cy0=Math.floor((T-oy)/dh*g.h), cy1=Math.ceil((B-oy)/dh*g.h)-1;
+    cx0=Math.max(0,Math.min(g.w-1,cx0)); cx1=Math.max(cx0,Math.min(g.w-1,cx1));
+    cy0=Math.max(0,Math.min(g.h-1,cy0)); cy1=Math.max(cy0,Math.min(g.h-1,cy1));
+    var r=0,gg=0,b=0,n=0;
+    for(var y=cy0;y<=cy1;y++) for(var x=cx0;x<=cx1;x++){ var q=(y*g.w+x)*3; r+=g.px[q]; gg+=g.px[q+1]; b+=g.px[q+2]; n++; }
+    if(!n) return null;
+    r/=n; gg/=n; b/=n;
+    return 0.2126*lin(r)+0.7152*lin(gg)+0.0722*lin(b);
+  }
+  /* 머리글 한 묶음이 차지한 네모 — 화면 밖은 잘라 낸다. 안 보이면 null */
+  function boxOf(g){
+    var vw=window.innerWidth||1, vh=window.innerHeight||1, L=1e9,T=1e9,R=-1e9,B=-1e9, any=false;
+    for(var i=0;i<g.els.length;i++){
+      var el=g.els[i]; if(!el.getClientRects().length) continue;
+      /* 글씨가 실제로 놓인 자리만 — 제목 줄은 상자가 화면 끝까지 넓어도 글은 왼쪽에 있다 */
+      var r=null;
+      try{ var rg=document.createRange(); rg.selectNodeContents(el); r=rg.getBoundingClientRect(); }catch(e){ r=null; }
+      if(!r || !r.width || !r.height) r=el.getBoundingClientRect();
+      if(!r.width || !r.height) continue;
+      any=true; L=Math.min(L,r.left); T=Math.min(T,r.top); R=Math.max(R,r.right); B=Math.max(B,r.bottom);
+    }
+    if(!any) return null;
+    L=Math.max(0,L); T=Math.max(0,T); R=Math.min(vw,R); B=Math.min(vh,B);
+    if(R-L<4||B-T<4) return null;
+    return [L,T,R,B];
+  }
+  function setLt(g,lt){
+    if(g.lt===lt) return;
+    g.lt=lt;
+    for(var i=0;i<g.els.length;i++) g.els[i].classList.toggle('nn-ph-lt',lt);
+  }
+  var last={ url:'', manual:'', known:false }, raf=0, waitN=0, waitT=0;
+  function manualTone(){
+    try{ if(typeof window.__nnBgTone==='function'){ var t=window.__nnBgTone(); if(t==='light'||t==='dark') return t; } }catch(e){}
+    return '';
+  }
+  function update(){
+    raf=0;
+    if(!groups.length) tagAll();
+    var url=bgUrl(), man=manualTone(), grid=man?null:gridFor(url);
+    last.url=url; last.manual=man; last.known=!!grid;
+    for(var i=0;i<groups.length;i++){
+      var g=groups[i];
+      if(man){ setLt(g, man==='light'); continue; }
+      if(!grid){ setLt(g,false); continue; }
+      var bx=boxOf(g); if(!bx) continue;                     /* 안 보이는 머리글은 그대로 둔다 */
+      var Y=rectY(grid,bx[0],bx[1],bx[2],bx[3]); if(Y==null) continue;
+      g.Y=Math.round(Y*1000)/1000;
+      setLt(g, g.lt ? Y>=OFF : Y>=ON);
+    }
+    /* 축소본이 아직 없으면(nn-polish.js 가 사진을 읽는 중) 잠시 뒤 다시 — 사진 하나에 최대 30번(약 45초) */
+    if(!man && url && !grid && !failed){
+      if(waitN<30 && !waitT){ waitN++; waitT=setTimeout(function(){ waitT=0; onEvt(); },1500); }
+    }
+  }
+  function onEvt(){ if(!raf) raf=(window.requestAnimationFrame||function(f){ return setTimeout(f,16); })(update); }
+  window.__nnHeadTone=function(){
+    update();
+    return { url:last.url, manual:last.manual, known:last.known, heads:groups.map(function(g){ return { title:(g.h.textContent||'').trim(), light:g.lt, Y:g.Y==null?null:g.Y }; }) };
+  };
+  window.__nnHeadToneUpdate=onEvt;
+  function init(){
+    injectCss(); tagAll(); onEvt();
+    window.addEventListener('scroll',onEvt,{passive:true});
+    window.addEventListener('resize',onEvt,{passive:true});
+    /* 탭 · 하위 탭을 바꾸면 보이는 머리글이 바뀐다 */
+    document.addEventListener('click',function(){ setTimeout(onEvt,60); setTimeout(onEvt,450); },true);
+    document.addEventListener('nn-bgtone',onEvt);
+    window.addEventListener('storage',function(e){ if(!e || !e.key || e.key===TONE_KEY) onEvt(); });
+    /* 배경화면이 바뀌면(페이드가 끝나며 --site-bg 가 바뀐다) 다시 잰다 */
+    if(window.MutationObserver){
+      var prev=bgUrl();
+      new MutationObserver(function(){ var u=bgUrl(); if(u!==prev){ prev=u; waitN=0; onEvt(); } })
+        .observe(document.documentElement,{attributes:true,attributeFilter:['style']});
+    }
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init); else init();
 })();
 
 /* ══════════ 편집기 선택영역 보존 · 공용 대화상자 ══════════ */

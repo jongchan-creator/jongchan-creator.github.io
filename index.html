@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="nn-tokens.css?v=1"/>
 <!-- 작은 글자 키우기(V-3) — 스타일시트가 다 읽힌 뒤, 첫 화면을 그리기 전에 돈다 -->
 <script src="nn-type.js?v=2"></script>
-<script src="nn-updown.js?v=1"></script>
+<script src="nn-updown.js?v=2"></script>
 <!-- 앱처럼 설치(M-3) — 저장소 맨 위의 manifest.webmanifest · icon-*.png 는 다른 앱 것이라 건드리지 않고 이름을 따로 쓴다 -->
 <link rel="manifest" href="nn-app.webmanifest?v=1"/>
 <meta name="theme-color" content="#050507"/>
@@ -676,7 +676,7 @@
             <h1>리서치</h1>
             <p class="research-subtitle">Global Asset &amp; Equity Explorer</p>
             <div class="research-cove-line"></div>
-            <p class="macro-desc" style="margin-top:18px; margin-bottom: 26px; color:rgba(255,255,255,0.95) !important; text-align:left !important;">
+            <p class="macro-desc" style="margin-top:18px; margin-bottom: 26px; color:rgba(255,255,255,0.95); text-align:left !important;">
                 무엇을 찾을지 막막할 때는 <b>갈래</b>부터 고르세요. 켜 둔 기준을 통과한 후보를 5개씩 보여 드려요.<br>
                 마음에 드는 종목은 <b>팔로업</b>에 담아 주가 · 재무제표 · 실적 발표 · 공시를 한곳에서 따라가요.
             </p>
@@ -1624,7 +1624,7 @@
 
     </div>
     </div></div> </div>
-<script src="nn-core.js?v=57"></script>
+<script src="nn-core.js?v=58"></script>
 
 <script src="nn-bill.js?v=3"></script>
 <div id="intelDrawer" class="intel-drawer" contenteditable="false">
@@ -1881,11 +1881,127 @@
     assets:   ['nn_assets_v1'],
     holdings: ['nn_hold_v2','nn_hold_order'],
     watch:    ['nn_tb_watch'],
-    misc:     ['nn_recent_v1','nn_fmp_key','nn_finnhub','nn_worker_url','nn_watchlist_v1','nn_dday_v1','nn_ticker_v1','nn_wl_memo_v1','nn_apt_key','nn_apt_fav_v1','nn_apt_pref_v1','nn_wl_alert_v1','nn_wl_view_v1','nn_policy_v1','nn_ecos_key','nn_macrowatch_v1','nn_panel_opacity_v1','nn_share_map_v1','nn_share_bulk_v1','nn_bg_mode_v1','nn_bg_scroll_v1','nn_custom_tabs_v1','nn_hidden_tabs_v1','nn_relations_v1','nn_rel_intro_v1','nn_rel_seed_v1','nn_rel_seed_v2','nn_rel_seed_v3','nn_rel_seed_v4','nn_rel_seed_v5','nn_autolist_v1','nn_conviction_v1','nn_bg_name_en_v1','nn_thread_meta_v1','nn_journal_v1','nn_review_v1','nn_conv_seed_v1','nn_jn_seed_v1','nn_wl_names_v1','nn_diary_v1','nn_daily_mig_v1','nn_stdict_key','nn_opendict_key','nn_bq_state_v1','nn_bill_off_v1','nn_type_fix_v1','nn_srs_log_v1','nn_srs_param_v1','nn_rx_follow_v1','nn_rx_crit_v1','nn_rx_pins_v1','nn_rx_univ_v1'],
+    misc:     ['nn_recent_v1','nn_fmp_key','nn_finnhub','nn_worker_url','nn_watchlist_v1','nn_dday_v1','nn_ticker_v1','nn_wl_memo_v1','nn_apt_key','nn_apt_fav_v1','nn_apt_pref_v1','nn_wl_alert_v1','nn_wl_view_v1','nn_policy_v1','nn_ecos_key','nn_macrowatch_v1','nn_panel_opacity_v1','nn_share_map_v1','nn_share_bulk_v1','nn_bg_mode_v1','nn_bg_scroll_v1','nn_custom_tabs_v1','nn_hidden_tabs_v1','nn_relations_v1','nn_rel_intro_v1','nn_rel_seed_v1','nn_rel_seed_v2','nn_rel_seed_v3','nn_rel_seed_v4','nn_rel_seed_v5','nn_autolist_v1','nn_conviction_v1','nn_bg_name_en_v1','nn_thread_meta_v1','nn_journal_v1','nn_review_v1','nn_conv_seed_v1','nn_jn_seed_v1','nn_wl_names_v1','nn_diary_v1','nn_daily_mig_v1','nn_stdict_key','nn_opendict_key','nn_bq_state_v1','nn_bill_off_v1','nn_type_fix_v1','nn_srs_log_v1','nn_srs_param_v1','nn_rx_follow_v1','nn_rx_crit_v1','nn_rx_pins_v1','nn_rx_univ_v1',
+                /* 2026-12-16 (§0-AZ 2단계) 빠져 있던 키 — 책 분류 · 독서 목표 · 논지 태그 · 주간 총평 칸.
+                   새 키는 tools/nntest/syncaudit.mjs 가 잡는다: SYNC 에 넣거나 그 파일의 '이 기기에만' 목록에 까닭과 함께 적을 것 */
+                'nn_book_categories_v1','nn_book_goal_v1','nn_thesis_tags_v1','nn_week_note_v1',
+                /* 2026-12-16 (§0-AZ 3단계 · 회장님 결정): 휴대폰 · 노트북 똑같이 — 배경화면 목록 · 고른 사진 · 자동 전환 · 숨긴 자동 D-DAY */
+                'nn_bg_list_v1','nn_site_bg_v1','nn_bg_auto_v1','nn_dday_hide_v1',
+                /* 2026-12-21 (회장님 결정 12-20): 숫자 색(한국식 · 서양식)도 기기끼리 */
+                'nn_updown_v1'],
     hub:      ['nn_hub_v1','nn_refdesk_v1','nn_masters_v1','nn_masters_v2']
   };
   const KEY2DOC = {};
   Object.keys(SYNC).forEach(g => SYNC[g].forEach(k => KEY2DOC[k]=g));
+
+  /* ══════════════════════════════════════════════════════════════════
+     큰 그룹 나눠 담기 (2026-12-16 · §0-AZ)
+
+     Firestore 문서 하나는 1MiB(1,048,576바이트 · UTF-8)를 넘을 수 없다. 넘으면 올리기가 통째로 거절되고
+     '안 올라감'으로만 남는다 — 그 기기에서는 멀쩡해 보여도 클라우드 · 다른 기기에는 그 뒤 기록이 하나도 안 간다.
+     노션 이전 뒤 노트 칸(nn_knowledge_vault_v2)이 약 754KB(한도의 72%)가 되어, 계속 쓰면 곧 닿는다.
+
+     그래서 그룹의 내용이 INLINE_MAX(700KB)를 넘으면
+       · 100KB 넘는 칸(대개 노트 칸)을 PART_MAX(400KB) 조각으로 잘라 users/{uid}/data/{그룹}_part0, _part1 … 에 담고
+       · 그룹 문서(머리)에는 작은 칸들과 조각 목록 nn_parts_v1 = {v:1, id:올린 시각, n:조각 수, len:{칸:글자 수}} 만 둔다.
+       · 머리 · 조각 · 이제 안 쓰는 옛 조각 지우기를 writeBatch 한 번으로 쓴다 — 전부 되거나 전부 안 된다.
+     읽을 때는 머리를 읽고, 조각이 있으면 조각을 전부 읽어 이어 붙인다. 조각의 id 가 머리와 다르면
+     (다른 기기가 막 올리는 중) 잠깐 뒤 다시 읽고, 세 번 다 어긋나면 '못 읽음'으로 본다 → 올리지도 받지도 않는다.
+     700KB 이하면 예전처럼 문서 하나 — 옛 코드로 열린 창과도 그대로 맞는다.
+
+     · 글자 수가 아니라 UTF-8 바이트로 잰다(한글 한 자 = 3바이트).
+     · 자를 때 이모지 같은 두 칸짜리 글자(서로게이트 쌍)를 가르지 않는다 — 가르면 Firestore 가 글자를 망가뜨린다.
+     · 위의 '같은가 · 합치기 · 스냅샷'은 전부 이어 붙인 뒤의 내용으로 한다 — 나눠 담기는 이 두 함수 안에서만 안다.
+     ══════════════════════════════════════════════════════════════════ */
+  const PARTS_FIELD = 'nn_parts_v1';
+  const INLINE_MAX  = 700000;     /* 그룹 전체가 이보다 크면 나눠 담는다 (UTF-8 바이트) */
+  const PART_MAX    = 400000;     /* 조각 하나의 크기 */
+  const BIG_FIELD   = 100000;     /* 이보다 큰 칸만 조각으로 */
+  const partRef = (uid, g, i) => doc(db, 'users', uid, 'data', g + '_part' + i);
+  function utf8Len(s){
+    let n = 0;
+    for (let i = 0; i < s.length; i++){
+      const c = s.charCodeAt(i);
+      if (c < 0x80) n += 1;
+      else if (c < 0x800) n += 2;
+      else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s.length && (s.charCodeAt(i+1) & 0xFC00) === 0xDC00){ n += 4; i++; }
+      else n += 3;
+    }
+    return n;
+  }
+  function splitUtf8(s, max){
+    const out = []; let start = 0, bytes = 0;
+    for (let i = 0; i < s.length; i++){
+      const c = s.charCodeAt(i);
+      let b = 3, w = 1;
+      if (c < 0x80) b = 1;
+      else if (c < 0x800) b = 2;
+      else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < s.length && (s.charCodeAt(i+1) & 0xFC00) === 0xDC00){ b = 4; w = 2; }
+      if (bytes + b > max && i > start){ out.push(s.slice(start, i)); start = i; bytes = 0; }
+      bytes += b; i += w - 1;
+    }
+    out.push(s.slice(start));
+    return out;
+  }
+  const wait = ms => new Promise(z => setTimeout(z, ms));
+
+  /* 그룹 읽기 — 돌려주는 것은 getDoc 의 결과와 같은 모양 { exists(), data() } + parts(조각 수) */
+  async function readGroup(uid, g){
+    for (let t = 0; t < 3; t++){
+      const head = await getFresh(doc(db, 'users', uid, 'data', g));
+      if (!head.exists()) return { exists: () => false, data: () => undefined, parts: 0 };
+      const d = head.data() || {};
+      const pm = d[PARTS_FIELD];
+      if (!pm || typeof pm !== 'object' || !(pm.n > 0)) return { exists: () => true, data: () => d, parts: 0 };
+      const snaps = await Promise.all(Array.from({ length: pm.n }, (_, i) => getFresh(partRef(uid, g, i))));
+      const acc = {}; let ok = true;
+      snaps.forEach((s, i) => {
+        if (!ok) return;
+        const p = s.exists() ? s.data() : null;
+        if (!p || p.id !== pm.id || p.i !== i || typeof p.k !== 'string' || typeof p.s !== 'string'){ ok = false; return; }
+        (acc[p.k] = acc[p.k] || []).push(p.s);
+      });
+      const out = Object.assign({}, d);
+      delete out[PARTS_FIELD];
+      if (ok) Object.keys(acc).forEach(k => { out[k] = acc[k].join(''); });
+      if (ok && pm.len) Object.keys(pm.len).forEach(k => { if (typeof out[k] !== 'string' || out[k].length !== pm.len[k]) ok = false; });
+      if (ok) return { exists: () => true, data: () => out, parts: pm.n };
+      console.warn('[cloud] 나눠 담은 조각이 머리와 맞지 않습니다 — 다시 읽습니다:', g, t + 1);
+      await wait(500 * (t + 1));
+    }
+    const er = new Error('나눠 담은 조각이 서로 맞지 않습니다'); er.code = 'nn/parts-mismatch'; throw er;
+  }
+
+  /* 그룹 쓰기 — prevParts: 클라우드에 지금 있는 조각 수(방금 읽은 것). 줄어든 만큼 지운다 */
+  async function writeGroup(uid, g, payload, prevParts){
+    const headRef = doc(db, 'users', uid, 'data', g);
+    const keys = SYNC[g].filter(k => typeof payload[k] === 'string');
+    const size = {}; let total = 0;
+    keys.forEach(k => { size[k] = utf8Len(payload[k]); total += size[k]; });
+    let big = [];
+    if (total > INLINE_MAX){
+      big = keys.filter(k => size[k] > BIG_FIELD).sort((a, b) => size[b] - size[a]);
+      /* 큰 칸을 빼고도 남은 것이 크면(작은 칸이 아주 많을 때) 큰 순서로 더 뺀다 */
+      let rest = total - big.reduce((n, k) => n + size[k], 0);
+      keys.filter(k => big.indexOf(k) < 0).sort((a, b) => size[b] - size[a]).forEach(k => {
+        if (rest > INLINE_MAX){ big.push(k); rest -= size[k]; }
+      });
+      big = keys.filter(k => big.indexOf(k) >= 0);     /* 칸 순서는 SYNC 순서대로 */
+    }
+    if (!big.length && !(prevParts > 0)){ await setDoc(headRef, payload); return 0; }
+    if (typeof FS.writeBatch !== 'function'){ const er = new Error('writeBatch 없음'); er.code = 'nn/no-batch'; throw er; }
+    const batch = FS.writeBatch(db);
+    const head = {}, parts = [], len = {};
+    Object.keys(payload).forEach(k => { if (big.indexOf(k) < 0) head[k] = payload[k]; });
+    big.forEach(k => { len[k] = payload[k].length; splitUtf8(payload[k], PART_MAX).forEach(s => parts.push({ k, s })); });
+    if (parts.length) head[PARTS_FIELD] = { v: 1, id: payload.updatedMs, n: parts.length, len };
+    batch.set(headRef, head);
+    parts.forEach((p, i) => batch.set(partRef(uid, g, i), { id: payload.updatedMs, i, k: p.k, s: p.s }));
+    for (let i = parts.length; i < (prevParts || 0); i++) batch.delete(partRef(uid, g, i));
+    await batch.commit();
+    return parts.length;
+  }
+  window.__nnCloudParts = { INLINE_MAX, PART_MAX, BIG_FIELD, utf8Len, splitUtf8 };
 
   /* ══════════════════════════════════════════════════════════════════
      동기화 안전장치 (2026-08-18)
@@ -1916,6 +2032,8 @@
   const SEEN_KEY  = 'nn_cloud_seen_v1';    /* 그룹별: 이 기기의 로컬이 바탕으로 삼고 있는 클라우드 판(updatedMs) */
   const UID_KEY   = 'nn_sync_uid_v1';      /* 이 브라우저가 마지막으로 맞춘 계정 — 계정이 바뀌면 장부를 새로 시작한다 */
   const NOMERGE_KEY = 'nn_sync_nomerge_v1';/* 계정이 바뀐 직후: 앞 계정의 글을 새 계정의 노트에 합치지 않는다 */
+  const PARTS_KEY = 'nn_cloud_parts_v1';    /* 그룹별: 마지막으로 올린 조각 수 (0 이면 문서 하나) — 화면 표시용 */
+  try{ if (window.__nnLocalOnlyKeys) window.__nnLocalOnlyKeys[PARTS_KEY] = 1; }catch(e){}   /* 기기 장부 — 백업 되돌리기 때 건너뛴다 */
 
   let currentUser = null;
   let applying = false;           /* 클라우드→로컬 반영 중엔 재업로드 방지 */
@@ -2044,7 +2162,7 @@
   async function snapshotCloud(g, why){
     try{
       if(!window.__nnBigStore || !currentUser) return;
-      const snap = await getFresh(doc(db, 'users', currentUser.uid, 'data', g));
+      const snap = await readGroup(currentUser.uid, g);
       if(!snap.exists()) return;
       const d = snap.data(), data = {};
       SYNC[g].forEach(k => { if (typeof d[k] === 'string') data[k] = d[k]; });
@@ -2060,6 +2178,17 @@
   }
 
   /* 클라우드 내용이 지금 로컬과 같은가 */
+  /* 클라우드에 있는 칸은 모두 같고, 이 기기에만 있는 칸이 하나 이상 더 있다 (§0-BM) */
+  function onlyLocalExtra(g, d){
+    let extra = false;
+    const same = SYNC[g].every(k => {
+      const local = localStorage.getItem(k);
+      if (typeof d[k] !== 'string'){ if (local !== null) extra = true; return true; }
+      return d[k] === local;
+    });
+    return same && extra;
+  }
+
   function sameAsLocal(g, d){
     return SYNC[g].every(k => {
       const cloud = (typeof d[k] === 'string') ? d[k] : null;
@@ -2219,7 +2348,7 @@
   }
 
   /* 같은 그룹의 올리기는 한 번에 하나만. 도는 중에 또 부르면, 끝난 뒤 아직 밀린 것이 있을 때 한 번 더 돈다. */
-  const pushing = {}, pushAgain = {};
+  const pushing = {}, pushAgain = {}, failToast = {};
   let firstTimer = 0;
   function pushGroup(g){
     if (!currentUser) return Promise.resolve(false);
@@ -2238,13 +2367,12 @@
 
   async function doPush(g){
     const uid = currentUser.uid;
-    const ref = doc(db, 'users', uid, 'data', g);
 
     /* ① 올리기 전에 클라우드의 지금 상태를 읽는다.
           못 읽으면(오프라인 등) 올리지 않는다 — 클라우드가 어떤 상태인지 모르는 채 덮어쓰면
           다른 기기에서 쓴 것을 지울 수 있다. '아직 안 올라감' 표시는 남으므로 다음 기회에 다시 한다. */
     let cur;
-    try { cur = await getFresh(ref); }
+    try { cur = await readGroup(uid, g); }
     catch(e){
       syncState.lastError = { at: Date.now(), group: g, msg: '클라우드를 읽지 못했습니다' };
       console.warn('[cloud] 올리기 전 확인 실패 — 이번에는 올리지 않습니다:', g, e && (e.code || e.message));
@@ -2300,16 +2428,26 @@
       cloudToast('⚠ 기록이 크게 줄어 예전 내용을 먼저 백업했습니다', 'out');
     }
 
+    let partsNow = 0;
     try {
-      await setDoc(ref, payload);
+      partsNow = await writeGroup(uid, g, payload, (cur && cur.parts) || 0);
     }
     catch(e){
       syncState.lastError = { at: Date.now(), group: g, msg: '클라우드에 올리지 못했습니다' };
       console.error('[cloud] 저장 실패:', g, e);
+      /* 나눠 담기를 클라우드 규칙이 막았거나(조각 문서 이름) 크기 한도에 걸렸으면 한 번 알린다 */
+      const code = (e && e.code) || '';
+      if (/permission-denied|invalid-argument|nn\/no-batch/.test(code) && !failToast[g + code]){
+        failToast[g + code] = 1;
+        cloudToast(/permission/.test(code)
+          ? '⚠ 클라우드 규칙이 큰 기록 나눠 담기를 막았습니다 — 이 기기에는 그대로 있어요(설정 안내 필요)'
+          : '⚠ 기록이 커서 클라우드에 올리지 못했습니다 — 이 기기에는 그대로 있어요', 'out');
+      }
       return false;
     }
     markPushedAt(g, stamp - 1);
     setSeen(g, stamp);
+    { const pm = readMap(PARTS_KEY); if (partsNow) pm[g] = partsNow; else delete pm[g]; writeMap(PARTS_KEY, pm); }
     { const sm = readMap(SIZE_KEY); sm[g] = bytes; writeMap(SIZE_KEY, sm); }
     try{ _set('nn_last_sync', String(Date.now())); }catch(e){}
     syncState.lastError = null; syncState.lastOkAt = Date.now();
@@ -2381,7 +2519,7 @@
     const canReload = recentCloudReloads().length < 2;
     for (const g of Object.keys(SYNC)){
       try {
-        const snap = await getFresh(doc(db, 'users', uid, 'data', g));
+        const snap = await readGroup(uid, g);
         if (!currentUser || currentUser.uid !== uid) break;
 
         if (!snap.exists()){
@@ -2407,6 +2545,16 @@
         if (sameAsLocal(g, d)){
           setSeen(g, msOf(d));
           if (first) markPushedAt(g, Date.now());     /* 같은 내용이니 이제 '맞춰진 기기'다 */
+          continue;
+        }
+
+        /* 2026-12-21 (§0-BM): 클라우드에 있는 칸은 모두 이 기기와 같고 이 기기에만 있는 칸이 더 있을 뿐이면
+           (SYNC 에 새로 넣은 키 — 사이트를 새 판으로 바꾼 직후) 받을 것이 없다. 새로고침 없이 그 칸만 올린다.
+           결과는 아래 길(받고 → localOnly 로 다시 올림)과 같고, 쓸데없는 새로고침 한 번만 빠진다. */
+        if (!first && onlyLocalExtra(g, d)){
+          setSeen(g, msOf(d));
+          markTouchAt(g, Date.now());
+          await pushGroup(g);
           continue;
         }
 
@@ -2514,6 +2662,7 @@
     user:  () => currentUser ? { uid: currentUser.uid, name: currentUser.displayName || '' } : null,
     dirty: () => Object.keys(SYNC).filter(isDirty),
     state: () => Object.assign({}, syncState, { lastSync: +(localStorage.getItem('nn_last_sync') || 0) }),
+    parts: () => readMap(PARTS_KEY),
     check: () => checkCloud('수동', true),
     flush: () => flushDirty('수동')
   };
@@ -3442,6 +3591,6 @@
   else start();
 })();
 </script>
-<script src="nn-relations.js?v=31"></script><script src="nn-conviction.js?v=8"></script><script src="nn-journal.js?v=6"></script><script src="nn-flow.js?v=5"></script><script src="nn-modules.js?v=14"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=4"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=2"></script><script src="nn-stocks.js?v=4"></script><script src="nn-daily.js?v=9"></script><script src="nn-glance.js?v=3"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=15"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=7"></script><script src="nn-route.js?v=4"></script><script src="nn-settings.js?v=6"></script><script src="nn-srs.js?v=16"></script><script src="nn-wordlink.js?v=2"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=4"></script><script src="nn-ticker.js?v=4"></script><script src="nn-masters.js?v=7"></script><script src="nn-rx-data.js?v=2"></script><script src="nn-research.js?v=2"></script><script src="nn-follow.js?v=3"></script><script src="nn-notes.js?v=9"></script>
+<script src="nn-relations.js?v=31"></script><script src="nn-conviction.js?v=8"></script><script src="nn-journal.js?v=6"></script><script src="nn-flow.js?v=5"></script><script src="nn-modules.js?v=16"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=4"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=3"></script><script src="nn-stocks.js?v=4"></script><script src="nn-daily.js?v=9"></script><script src="nn-glance.js?v=3"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=15"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=7"></script><script src="nn-route.js?v=4"></script><script src="nn-settings.js?v=6"></script><script src="nn-srs.js?v=16"></script><script src="nn-wordlink.js?v=2"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=4"></script><script src="nn-ticker.js?v=4"></script><script src="nn-masters.js?v=7"></script><script src="nn-rx-data.js?v=2"></script><script src="nn-research.js?v=2"></script><script src="nn-follow.js?v=3"></script><script src="nn-notes.js?v=9"></script>
 </body>
 </html>

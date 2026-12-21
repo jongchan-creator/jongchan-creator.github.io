@@ -4515,6 +4515,12 @@ window.KnowledgeNotes = {
 
         var ver = backup.schemaVersion || 1;
         var when = backup.createdAt ? String(backup.createdAt).slice(0,10) : '날짜 미상';
+        /* 2026-12-16 (§0-AZ 3단계): 기본은 '합치기' — 고르는 창 · 합치기 · 직전 스냅샷은 nn-backup.js 가 한다.
+           nn-backup 이 없을 때만 아래의 예전 방식(통째로 덮어쓰기)으로 */
+        if(window.__nnBackup && window.__nnBackup.askImport){
+          window.__nnBackup.askImport(map, { when: when, ver: ver });
+          return;
+        }
         var run = function(){
           var ok=0, fail=0;
           var done = [];
