@@ -301,6 +301,8 @@
   }
   function decorateCards(){
     var L = document.getElementById('lexicon-sidebar-list'); if(!L) return;
+    /* 2026-12-21 v2 — 카드가 아직 없으면(단어 칸을 연 적 없음 · nn-core 가 숨은 목록은 나중에 그림) 글 전체 훑기를 건너뛴다 (§0-BL) */
+    if(!L.querySelector('.lex-card')) return;
     var u = computeUsage();
     L.querySelectorAll('.lex-card').forEach(function(c){
       if(c.closest('.lx-xp-ghost')) return;

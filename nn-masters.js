@@ -1869,11 +1869,26 @@
     }, 150);
   }
 
+  /* 2026-12-21 v7 — 첫 카드 그리기는 칸이 가까워질 때 (첫 로딩 줄이기 · §0-BL)
+     SUPER INVESTORS 는 홈 맨 아래쪽이라 첫 화면엔 안 보이는데, 예전엔 사이트를 열자마자 카드를 다 그렸다
+     (휴대폰 첫 로딩에서 0.08초 남짓 · 시험 크롬 · CPU 4배 느리게). 이제 화면 1200px 안으로 다가오면 그린다.
+     늦어도 8초 뒤엔 그린다(13F 받기는 원래대로 watchVisible 이 정한다). 다른 길(render · open · storage)은 그대로 바로 그린다. */
+  function firstRender(){
+    var sec = document.querySelector('.masters-section'), done = false, io = null;
+    function go(){ if (done) return; done = true; try { if (io) io.disconnect(); } catch(e) {} render(); }
+    if (!sec || typeof IntersectionObserver !== 'function'){ go(); return; }
+    try {
+      io = new IntersectionObserver(function(en){ for (var i = 0; i < en.length; i++) if (en[i].isIntersecting){ go(); return; } }, { rootMargin: '1200px 0px' });
+      io.observe(sec);
+    } catch(e) { go(); return; }
+    setTimeout(go, 8000);
+  }
+
   function boot(){
     injectCss();
     if (!mount()){ setTimeout(boot, 400); return; }
     lastRail = isRail();
-    render();
+    firstRender();
     document.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey, true);
     document.addEventListener('mouseover', coHover, { passive: true });

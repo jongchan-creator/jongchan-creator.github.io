@@ -3976,8 +3976,26 @@ window.KnowledgeNotes = {
     return gp;
   },
 
+  /* ══ 보이지 않는 칸의 목록은 나중에 그린다 (2026-12-21 첫 로딩 줄이기 · §0-BL) ══
+     홈에서 사이트를 열어도 init() 이 책 · 단어 · 경제 · 미디어 네 칸 목록을 다 그리고(단어 669개면 카드 669장),
+     단어 칸에 붙은 모듈들(퀴즈 · 🔊 · 글 N · 겹친 단어 …)이 그 위에 또 손을 댔다.
+     휴대폰 첫 로딩의 0.4초 남짓이 아무도 안 보는 목록에 들어갔다(시험 크롬 · CPU 4배 느리게).
+     이제 KNOWLEDGE 탭이 닫혀 있거나 그 칸이 숨어 있으면 '그려야 함'만 적어 두고 넘어간다.
+     칸을 보여 줄 때 nn-notes 의 show() 가 언제나 renderSidebar 를 다시 부르므로 그때 그린다.
+     데이터 · 저장은 건드리지 않는다 — 목록 화면(DOM)만 미룬다. renderEditor 는 그대로 둔다(저장 안전장치가 편집기를 본다).
+     끄기: window.__nnLazySideOff = true */
+  _lazySideT: { books:1, lexicon:1, economics:1, media:1 },
+  _sideHidden: function(type){
+    if(window.__nnLazySideOff || !this._lazySideT[type]) return false;
+    var pane = document.getElementById('page-' + type), host = document.getElementById('page-notes');
+    if(!pane || !host || !host.contains(pane)) return false;
+    if(!host.classList.contains('active')) return true;
+    return pane.style.display === 'none';
+  },
   renderSidebar: function(type) {
     if(type==='thesis'){ if(window.ThesisApp) ThesisApp.renderList(); return; }
+    if(this._sideHidden(type)){ (this._sideLater || (this._sideLater = {}))[type] = 1; return; }
+    if(this._sideLater) delete this._sideLater[type];
     var container = document.getElementById(type + '-sidebar-list'); if (!container) return; container.innerHTML = '';
     var self = this; var activeId = this.activeIds[type]; var groups = this.groups[type] || [];
     groups.filter(function(g){ return !g.parentId; }).forEach(function(g){ container.appendChild(self._buildGroup(type, g, activeId)); });

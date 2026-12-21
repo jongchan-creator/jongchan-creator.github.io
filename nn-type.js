@@ -73,10 +73,19 @@
       else if (r.cssRules) walk(r.cssRules);                                                       /* @media · @supports … */
     }
   }
+  /* 2026-12-21 v2 — 이미 다 본 시트는 다시 훑지 않는다 (첫 로딩 줄이기 · §0-BL)
+     예전엔 모듈이 <style> 하나를 넣을 때마다 nn-style.css(규칙 1만 개 남짓)까지 처음부터 다시 훑었다.
+     휴대폰 첫 로딩에서 이 파일 하나가 0.3초 가까이 썼다(시험 크롬 · CPU 4배 느리게).
+     <style> 글이 바뀌면 브라우저가 새 시트를 만들므로 새 시트는 그대로 훑고,
+     같은 시트라도 규칙 수가 달라졌으면(insertRule — 지금은 쓰는 곳 없음) 다시 훑는다. */
+  var doneLen = (typeof WeakMap === 'function') ? new WeakMap() : null;
   function fixSheet(sh){
     var rules;
     try { rules = sh.cssRules; } catch(e) { return; }   /* 다른 도메인(글꼴) 시트는 읽을 수 없다 */
+    if (!rules) return;
+    if (doneLen && doneLen.get(sh) === rules.length) return;
     walk(rules);
+    if (doneLen) doneLen.set(sh, rules.length);
   }
   function applyAll(){
     if (!on) return;
@@ -90,6 +99,7 @@
     }
     changed = [];
     seen = hasWS ? new WeakSet() : null;
+    doneLen = (typeof WeakMap === 'function') ? new WeakMap() : null;
   }
   function set(v){
     v = !!v;
