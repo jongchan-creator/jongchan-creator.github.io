@@ -137,13 +137,30 @@
       + '</span>';
   }
 
+  /* ── 52주 고점 대비 (2026-12-21) ──
+     '고점에서 얼마나 내려와 있나'를 칸마다 한 줄로. 고점 = 최근 1년 종가 중 가장 높은 값(Worker /quote · 야후 일봉).
+     10년물은 % 대신 bp(0.01%p) — 금리 4.18% 가 고점 4.80% 보다 '−62bp' 낮다. 지금 값이 고점 이상이면 '52주 신고가'.
+     반올림한 값이 0 이면(−0.0%) 신고가와 헷갈리지 않게 '고점 근처'. 값 · 고점 중 하나라도 없으면 줄을 비운다. */
+  function fmtH(x, v){
+    if(!v || v.p == null || v.h == null || !(v.h > 0)) return null;
+    var p = v.p, h = v.h;
+    if(p >= h) return {t: '52주 신고가', cls: 'qg-h-top', tip: '52주 신고가 (최근 1년 종가 기준)'};
+    var r, t;
+    if(x.bp){ r = Math.round((p - h) * 100); t = MINUS + Math.abs(r) + 'bp'; }
+    else { r = Math.round((p / h - 1) * 1000) / 10; t = MINUS + Math.abs(r).toFixed(1) + '%'; }
+    var hs = (x.pre || '') + h.toLocaleString('en-US', {minimumFractionDigits: x.dec, maximumFractionDigits: x.dec}) + (x.suf || '');
+    if(r === 0) return {t: '52주 고점 근처', cls: 'qg-h-near', tip: '52주 고점 ' + hs + ' 근처'};
+    return {t: '52주 고점 ' + t, cls: '', tip: '52주 고점 ' + hs + ' 대비 ' + t.replace(MINUS, '-') + ' (최근 1년 종가 기준)'};
+  }
+
   /* ── 한 칸 ── */
   function tile(x, v, at){
-    var c = fmtC(x, v), has = !!(v && v.p != null);
+    var c = fmtC(x, v), has = !!(v && v.p != null), hd = has ? fmtH(x, v) : null;
     var old = has && v.t && at && (at - v.t > OLD);
     var tip = x.full + (has ? ' · ' + plainV(x, v) + (c.t ? ' (' + c.t.replace(MINUS, '-') + ')' : '') : ' · 아직 값이 없습니다')
       + (v && v.via ? ' · ' + v.via + ' 시세로 대신 표시' : '')
       + (old ? ' · ' + hhmm(v.t) + ' 에 받은 값' : '')
+      + (hd ? ' · ' + hd.tip : '')
       + (v && v.s ? ' · 작은 선 = 최근 30거래일' : '')
       + ' · 누르면 TradingView 차트';
     return '<a class="qg-t ' + c.cls + (has ? '' : ' qg-none') + (old ? ' qg-old' : '') + '" data-k="' + x.k + '"'
@@ -152,6 +169,7 @@
       +   '<span class="qg-n">' + esc(x.lb) + (v && v.via ? '<i class="qg-via">' + esc(v.via) + '</i>' : '') + '</span>'
       +   '<span class="qg-v">' + fmtV(x, v) + '</span>'
       +   '<span class="qg-c">' + (c.t || '&nbsp;') + '</span>'
+      +   (hd ? '<span class="qg-h ' + hd.cls + '">' + esc(hd.t) + '</span>' : '')
       + '</span>'
       + spark(x.k, v && v.s)
       + '</a>';
@@ -228,6 +246,10 @@
           if(n.via) next[x.k].via = n.via;
           if(Array.isArray(n.s) && n.s.length >= 3) next[x.k].s = n.s;
           else if(o && o.s && !n.via) next[x.k].s = o.s;           /* 흐름만 못 받았으면 직전 흐름을 쓴다 */
+          if(num(n.h) != null) next[x.k].h = num(n.h);              /* 52주 고점 · 저점 — 이번에 못 받았으면 직전 값 */
+          else if(o && o.h != null && !n.via) next[x.k].h = o.h;
+          if(num(n.l) != null) next[x.k].l = num(n.l);
+          else if(o && o.l != null && !n.via) next[x.k].l = o.l;
         } else if(o && o.p != null){
           next[x.k] = o;                                            /* 이번에 못 받은 칸 — 직전 값(받은 시각 t 유지) */
           if(!o.t) o.t = old.at;
@@ -276,7 +298,7 @@
     setInterval(tick, 30 * 1000);
 
     /* ══ 환율 한 곳(__nnFx, nn-daily.js)이 새 값을 받으면 원/달러 칸만 그 값으로 (2026-12-20) ══
-       MACRO · ASSETS 에서 새로 받아도 홈이 5분 동안 옛 값을 들고 있지 않게. 흐름(s)은 그대로 둔다 */
+       MACRO · ASSETS 에서 새로 받아도 홈이 5분 동안 옛 값을 들고 있지 않게. 흐름(s) · 52주 고점(h · l)은 그대로 둔다 */
     window.addEventListener('nn:fx', function(e){
       var u = e && e.detail && e.detail.pairs && e.detail.pairs.usdkrw;
       if(!u || !(u.p > 0) || !st.data || st.busy) return;
@@ -286,6 +308,8 @@
       items.krw = {p: u.p, c: (u.c == null ? null : u.c), t: e.detail.at};
       if(u.src === 'ecb') items.krw.via = 'ECB'; else if(u.src === 'er') items.krw.via = '일 1회';
       if(o && o.s) items.krw.s = o.s;
+      if(o && o.h != null) items.krw.h = o.h;                     /* 52주 고점 · 저점도 그대로 (2026-12-21) */
+      if(o && o.l != null) items.krw.l = o.l;
       st.data = {at: old.at, items: items};
       save(st.data);
       render(old);
@@ -365,6 +389,9 @@
     '.qg-v .qg-suf{margin-left:2px}',
     '.qg-na{color:var(--qg-ink3);font-weight:400}',
     '.qg-c{font:600 11.5px/1.2 "Pretendard",sans-serif;font-variant-numeric:tabular-nums;color:var(--qg-ink3);white-space:nowrap;min-height:14px}',
+    /* 52주 고점 대비 — 전일 대비 아래 옅은 한 줄(방향 색 없음 · 신고가만 금빛) */
+    '.qg-h{font:500 10.5px/1.2 "Pretendard",sans-serif;font-variant-numeric:tabular-nums;color:var(--qg-ink3);white-space:nowrap;letter-spacing:-.005em;margin-top:1px}',
+    '.qg-h-top{color:var(--qg-acc);font-weight:600}',
     '.qg-up .qg-c{color:var(--qg-up)}',
     '.qg-dn .qg-c{color:var(--qg-dn)}',
 

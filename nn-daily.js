@@ -563,15 +563,29 @@
       if(k === 'tnx') a = a.map(function(v){ return v > 20 ? v / 10 : v; });
       if(a.length >= 3) out[k].s = a.slice(-30);
     }
+    /* ── 52주 고점 · 저점 (2026-12-21) — 홈 QUICK GLANCE 의 '52주 고점 −N%' 한 줄용 · spark 와 같이 opts.spark 일 때만 ──
+       Worker /quote 의 미국 쪽(야후 1년 일봉)은 hi52 · lo52 를 '1년 종가의 최고 · 최저'로 이미 준다 → 추가 호출 없음.
+       비트코인은 /quote 암호화폐 쪽 hi52 가 '24시간 고가'라 쓰지 않고, 야후 BTC-USD 1년 일봉 값을 같이 묻는다.
+       코스피 값은 네이버, 고점은 야후 ^KS11 · 원/달러 값은 환율 한 곳(__nnFx), 고점은 야후 KRW=X 로 서로 출처가 다르다
+       → 지금 값이 고점보다 크면 고점을 지금 값으로 맞춘다(신고가로 읽힌다). 일기 박제(note.market)에는 넣지 않는다 */
+    function range(k, q){
+      if(!out[k] || !q) return;
+      var h = num(q.hi52), l = num(q.lo52);
+      if(k === 'tnx'){ if(h != null && h > 20) h = h / 10; if(l != null && l > 20) l = l / 10; }
+      if(h != null && h > 0) out[k].h = h;
+      if(l != null && l > 0) out[k].l = l;
+    }
 
     if(W){
       var syms = ITEMS.filter(function(x){ return x.sym; }).map(function(x){ return x.sym; });
-      if(SP) syms.push('^KS11');
+      if(SP) syms.push('^KS11', 'BTC-USD');
       jobs.push(get(W + '/quote?us=' + encodeURIComponent(syms.join(',')) + '&crypto=btc').then(function(d){
         if(!d) return;
         var us = d.us || {}, cr = d.crypto || {};
-        ITEMS.forEach(function(x){ if(x.sym && us[x.sym]) put(x.k, us[x.sym].price, us[x.sym].chg, us[x.sym].spark); });
+        ITEMS.forEach(function(x){ if(x.sym && us[x.sym]){ put(x.k, us[x.sym].price, us[x.sym].chg, us[x.sym].spark); if(SP) range(x.k, us[x.sym]); } });
         if(cr.btc) put('btc', cr.btc.price, cr.btc.chg, cr.btc.spark);
+        else if(SP && us['BTC-USD']) put('btc', us['BTC-USD'].price, us['BTC-USD'].chg, us['BTC-USD'].spark);   /* 암호화폐 쪽이 막히면 야후 값으로 */
+        if(SP && us['BTC-USD']) range('btc', us['BTC-USD']);
         if(SP && us['^KS11']) ks = us['^KS11'];
       }));
       jobs.push(get(W + '/kr').then(function(d){
@@ -583,6 +597,7 @@
       if(ks){
         if(!out.kospi) put('kospi', ks.price, ks.chg, ks.spark);   /* 네이버가 안 되면 야후 값으로 */
         else spark('kospi', ks.spark);
+        range('kospi', ks);
       }
       var more = [];
       if(!out.btc || !out.gold){
@@ -597,9 +612,11 @@
         more.push(window.__nnFx.get(false).then(function(fx){
           var u = fx && fx.pairs && fx.pairs.usdkrw;
           if(!u || !(u.p > 0)) return;
-          var s = out.krw && out.krw.s;
+          var s = out.krw && out.krw.s, kh = out.krw && out.krw.h, kl = out.krw && out.krw.l;
           out.krw = {p: u.p, c: (u.c == null ? null : u.c)};
           if(s) out.krw.s = s;
+          if(kh) out.krw.h = kh;
+          if(kl) out.krw.l = kl;
           if(u.src === 'ecb') out.krw.via = 'ECB';          /* Worker 없이 유럽중앙은행 하루 1번 값 */
           else if(u.src === 'er') out.krw.via = '일 1회';
         }));

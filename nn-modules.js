@@ -2360,6 +2360,26 @@
   function pct52(price,lo,hi){ if(price==null||lo==null||hi==null||hi<=lo) return null;
     var p=(price-lo)/(hi-lo)*100; return Math.max(0,Math.min(100,p));
   }
+  /* ══ 52주 고점 대비 (2026-12-21) — '고점에서 얼마나 내려와 있나' 한 칸 ══
+     미국 = Worker /quote 가 주는 최근 1년 종가 최고값, 한국 = 네이버 52주 최고가(장중).
+     암호화폐는 Worker 가 주는 범위가 24시간 고가 · 저가라 52주 값이 아니다 → 쓰지 않는다(null).
+     지금 값이 고점 이상이면 '신고가', 반올림해서 0.0% 면 '고점 근처'. */
+  function dd52(it,o){
+    if(!o||it.market==='crypto') return null;
+    var p=o.price, h=o.hi52;
+    if(p==null||isNaN(p)||h==null||isNaN(h)||!(h>0)) return null;
+    if(p>=h) return {t:'신고가',cls:'wl-dd-top'};
+    var r=Math.round((p/h-1)*1000)/10;
+    if(r===0) return {t:'고점 근처',cls:'wl-dd-near'};
+    return {t:'\u2212'+Math.abs(r).toFixed(1)+'%',cls:''};
+  }
+  /* 52주 고점 대비 칸 색 — 시가총액(금빛)과 나란히 서도 '돈'처럼 안 보이게 흰 글자, 신고가만 금빛 */
+  (function(){
+    if(document.getElementById('nnWlDdCss')) return;
+    var st=document.createElement('style'); st.id='nnWlDdCss';
+    st.textContent='.wl-meta-v.wl-dd{color:rgba(255,255,255,.84)}.wl-meta-v.wl-dd-top{color:#e8c47e}.wl-meta-v.wl-dd-near{color:rgba(255,255,255,.7);font-weight:600}';
+    (document.head||document.documentElement).appendChild(st);
+  })();
 
   /* 목표가 배지 — 현재가와 목표가의 거리 */
   function targetBadge(it,o,cur){
@@ -2502,6 +2522,7 @@
       var mktLabel=it.market==='us'?'US':it.market==='kr'?'KR':'CRYPTO';
       var mktCls=it.market;
       var p52=o?pct52(o.price,o.lo52,o.hi52):null;
+      var dd=dd52(it,o);
       h+='<div class="wl-card wl-clickable" data-i="'+i+'" title="클릭하면 상세 정보가 열립니다">'
         +'<button class="wl-del" data-i="'+i+'" title="삭제">✕</button>'
         +'<div class="wl-card-top">'
@@ -2513,6 +2534,7 @@
         +((o&&o.spark)?'<div class="wl-spark-wrap">'+sparkSvg(o.spark, (o.chg==null?true:o.chg>=0))+'</div>':'')
         +'<div class="wl-meta">'
         +'<div class="wl-meta-item"><span class="wl-meta-lb">시가총액</span><span class="wl-meta-v">'+(o?fmtMcap(o.mcap,cur):'—')+'</span></div>'
+        +(dd?'<div class="wl-meta-item"><span class="wl-meta-lb">52주 고점 대비</span><span class="wl-meta-v wl-dd '+dd.cls+'">'+esc(dd.t)+'</span></div>':'')
         +'</div>'
         +(p52!=null?(function(){ var rlb = it.market==='crypto' ? '24H' : '52주';
           return '<div class="wl-52"><div class="wl-52-bar"><div class="wl-52-fill" style="width:'+p52.toFixed(0)+'%"></div><div class="wl-52-dot" style="left:'+p52.toFixed(0)+'%"></div></div>'
