@@ -5767,9 +5767,11 @@ window.addEventListener('storage', function(e){
     var key=it.market+':'+it.sym;
     var memos=memoLoad();
 
-    var p52=null;
-    if(o && o.price!=null && o.lo52!=null && o.hi52!=null && o.hi52>o.lo52)
-      p52=Math.max(0,Math.min(100,(o.price-o.lo52)/(o.hi52-o.lo52)*100));
+    /* 코인의 hi52 · lo52 는 24시간 값 — Worker v21 이 주는 1년 값(hi1y · lo1y)이 있으면 카드처럼 52주로 (2026-12-22) */
+    var p52=null, y1=!!(o && it.market==='crypto' && o.hi1y>0 && o.lo1y!=null);
+    var rLo=o?(y1?o.lo1y:o.lo52):null, rHi=o?(y1?o.hi1y:o.hi52):null;
+    if(o && o.price!=null && rLo!=null && rHi!=null && rHi>rLo)
+      p52=Math.max(0,Math.min(100,(o.price-rLo)/(rHi-rLo)*100));
 
     var prev=document.getElementById('wlDrawer'); if(prev) prev.remove();
     var ov=document.createElement('div');
@@ -5786,9 +5788,9 @@ window.addEventListener('storage', function(e){
       + '</div>'
       + ((o&&o.spark)?'<div class="wd-chart-wrap">'+bigChart(o.spark,up)+'<div class="wd-chart-lb">최근 30거래일</div></div>'
                      :'<div class="wd-nochart">차트 데이터가 없습니다</div>')
-      + (p52!=null?'<div class="wd-52"><div class="wd-52-head"><span>'+(it.market==='crypto'?'24시간':'52주')+' 위치</span><b>'+p52.toFixed(0)+'%</b></div>'
+      + (p52!=null?'<div class="wd-52"><div class="wd-52-head"><span>'+(it.market==='crypto'&&!y1?'24시간':'52주')+' 위치</span><b>'+p52.toFixed(0)+'%</b></div>'
         + '<div class="wd-52-bar"><i style="width:'+p52.toFixed(1)+'%"></i><span class="wd-52-dot" style="left:'+p52.toFixed(1)+'%"></span></div>'
-        + '<div class="wd-52-lb"><span>저 '+fmt(o.lo52,cur)+'</span><span>고 '+fmt(o.hi52,cur)+'</span></div></div>':'')
+        + '<div class="wd-52-lb"><span>저 '+fmt(rLo,cur)+'</span><span>고 '+fmt(rHi,cur)+'</span></div></div>':'')
       + '<div class="wd-stats">'
       +   '<div class="wd-st"><span>시가총액</span><b>'+fmtCap(o?o.mcap:null,cur)+'</b></div>'
       +   '<div class="wd-st"><span>통화</span><b>'+cur+'</b></div>'

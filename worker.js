@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v20
+   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v21
    - /kr      : 코스피·코스닥 실시간 지수 (네이버)
    - /news    : 경제 뉴스 헤드라인 (매경·한경·연합 RSS)
    - /rates   : 미국 국채 수익률 (재무부 공식 API)
@@ -31,6 +31,14 @@
        SEC_UA        (꼭 필요) SEC 가 요구하는 '보내는 사람' 표시. 예) Hong Gildong hong@example.com
                      SEC 는 이름과 연락처가 없는 요청을 막는다(403). /sec13f 만 쓴다.
        OPENFIGI_KEY  (선택) OpenFIGI 무료 키. 없어도 되지만 넣으면 한 번에 100개씩 티커를 찾는다(없으면 10개).
+
+   v21 변경 (2026-12-22) — 코인도 최근 1년 종가의 최고 · 최저
+              /quote 의 암호화폐 칸에 hi1y · lo1y 를 더한다(미국 종목과 같은 야후 1년 일봉 종가). 기존 hi52 · lo52 는 그대로 24시간
+              고가 · 저가다 — 이름을 새로 둔 까닭: 옛 사이트 화면이 1년 값을 '24H' 로 잘못 적지 않게.
+              · 상장한 지 1년이 안 된 코인, 야후가 모르는 코인, 이름만 같은 다른 코인(지금 값이 15% 넘게 다름)에는 붙이지 않는다.
+              · 흐름 선(spark 30일)도 같은 응답에서 꺼낸다. 전에 쓰던 CryptoCompare 는 2026-05 무료 이용을 끝내 열쇠 없는
+                요청을 막는 것으로 보인다 → 야후가 안 될 때만 예전처럼 물어본다. 코인마다 부르는 횟수는 그대로 한 번.
+              새로 넣을 설정값은 없다
 
    v20 변경 (2026-12-16 · §0-AZ 4단계) — 출처 잠금
               예전에는 어느 웹사이트든 이 Worker 를 불러 쓸 수 있었다(Access-Control-Allow-Origin: *).
@@ -455,13 +463,23 @@ export default {
           }));
         }
 
-        /* 암호화폐 스파크라인 — CryptoCompare 일봉 30개
+        /* 암호화폐 1년 최고 · 최저 + 스파크라인 (v21) — 야후 1년 일봉 종가, 안 되면 스파크라인만 CryptoCompare 30일
            out.crypto 의 키는 요청한 그대로(bitcoin·btc 등)라 심볼로 바꿔서 조회한다 */
         if (cr.length) {
           await Promise.all(cr.map(async tok => {
             const o = out.crypto[tok];
             if (!o) return;
             const sym = String(o.name || tok).toUpperCase();
+            try {
+              const d = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(YAHOO_COIN[sym] || sym + '-USD') + '?range=1y&interval=1d', UA)
+                .then(r => r.json());
+              const y = coinYear(d && d.chart && d.chart.result && d.chart.result[0], o.price, Date.now());
+              if (y) {
+                if (y.spark.length >= 3) o.spark = y.spark;
+                if (y.hi != null) { o.hi1y = y.hi; o.lo1y = y.lo; }
+              }
+            } catch (e) {}
+            if (o.spark) return;
             try {
               const d = await fetch('https://min-api.cryptocompare.com/data/v2/histoday?fsym=' + encodeURIComponent(sym) + '&tsym=USD&limit=29')
                 .then(r => r.json());
@@ -804,7 +822,7 @@ export default {
       if (url.pathname !== '/' && url.pathname !== '') {
         return new Response(JSON.stringify({ error: 'unknown path', path: url.pathname }), { status: 404, headers: cors });
       }
-      return json({ ok: true, v: 20, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
+      return json({ ok: true, v: 21, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
     } catch (e) {
       return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: cors });
     }
@@ -970,6 +988,22 @@ function compactChart(d) {
 }
 
 /* ── v17 Yahoo 쿠키 · crumb — 이 Worker(아이솔레이트)가 살아 있는 동안 1시간 기억. 401 · 403 이면 한 번 새로 받는다 ── */
+/* ── v21 코인 1년 최고 · 최저 ──
+   야후 기호가 '심볼-USD' 가 아닌 코인(같은 이름의 다른 코인이 먼저 있어 번호가 붙음). 표에 없으면 '심볼-USD' 로 묻고,
+   틀린 코인이면 아래 값 비교에서 걸러진다. */
+const YAHOO_COIN = { SUI: 'SUI20947-USD', TON: 'TON11419-USD', PEPE: 'PEPE24478-USD', APT: 'APT21794-USD', HYPE: 'HYPE32196-USD', UNI: 'UNI7083-USD' };
+/* 야후 1년 일봉 → { hi, lo, spark } · 다른 코인이면 null · 기록이 1년이 안 되면 hi · lo 는 null */
+function coinYear(res, price, now) {
+  const ts = (res && res.timestamp) || [];
+  const q = res && res.indicators && res.indicators.quote && res.indicators.quote[0];
+  const cl = (q && q.close) || [], t = [], c = [];
+  for (let i = 0; i < cl.length; i++) if (cl[i] > 0 && ts[i]) { t.push(ts[i]); c.push(cl[i]); }
+  if (!c.length || !(price > 0)) return null;
+  const r = c[c.length - 1] / price;
+  if (!(r > 0.85 && r < 1.15)) return null;                       /* 이름만 같은 다른 코인 · 멈춘 시세 */
+  const full = now / 1000 - t[0] >= 358 * 86400 && c.length >= 330;   /* 1년을 다 채운 기록일 때만 '1년 최고' */
+  return { hi: full ? Math.max(...c) : null, lo: full ? Math.min(...c) : null, spark: c.slice(-30) };
+}
 const BUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 let YC = null;
 async function yahooCrumb(force) {

@@ -2618,11 +2618,20 @@
   }
   /* ══ 52주 고점 대비 (2026-12-21) — '고점에서 얼마나 내려와 있나' 한 칸 ══
      미국 = Worker /quote 가 주는 최근 1년 종가 최고값, 한국 = 네이버 52주 최고가(장중).
-     암호화폐는 Worker 가 주는 범위가 24시간 고가 · 저가라 52주 값이 아니다 → 쓰지 않는다(null).
+     암호화폐의 hi52 · lo52 는 24시간 고가 · 저가라 52주 값이 아니다 → Worker v21 이 따로 주는
+     hi1y · lo1y(최근 1년 종가 최고 · 최저)가 있을 때만 그린다. 옛 Worker · 상장 1년 미만 코인이면 없다(null).
      지금 값이 고점 이상이면 '신고가', 반올림해서 0.0% 면 '고점 근처'. */
+  function rng52(it,o){
+    if(!o) return {lo:null,hi:null,lb:'52주'};
+    if(it.market!=='crypto') return {lo:o.lo52,hi:o.hi52,lb:'52주'};
+    if(o.hi1y!=null&&o.lo1y!=null&&o.hi1y>0) return {lo:o.lo1y,hi:o.hi1y,lb:'52주'};
+    return {lo:o.lo52,hi:o.hi52,lb:'24H'};
+  }
   function dd52(it,o){
-    if(!o||it.market==='crypto') return null;
-    var p=o.price, h=o.hi52;
+    if(!o) return null;
+    var g=rng52(it,o);
+    if(g.lb!=='52주') return null;
+    var p=o.price, h=g.hi;
     if(p==null||isNaN(p)||h==null||isNaN(h)||!(h>0)) return null;
     if(p>=h) return {t:'신고가',cls:'wl-dd-top'};
     var r=Math.round((p/h-1)*1000)/10;
@@ -2745,7 +2754,7 @@
         if(V.sort==='name') return String(data[a].sym).toUpperCase().localeCompare(String(data[b].sym).toUpperCase());
         var oa=qo(a), ob=qo(b), va, vb;
         if(V.sort==='mcap'){ va=mcapUsd(oa); vb=mcapUsd(ob); }
-        else if(V.sort==='p52'){ va=oa?pct52(oa.price,oa.lo52,oa.hi52):null; vb=ob?pct52(ob.price,ob.lo52,ob.hi52):null; }
+        else if(V.sort==='p52'){ var ga=rng52(data[a],oa), gb=rng52(data[b],ob); va=oa?pct52(oa.price,ga.lo,ga.hi):null; vb=ob?pct52(ob.price,gb.lo,gb.hi):null; }
         else { va=gv(oa,'chg'); vb=gv(ob,'chg'); }
         if(va==null && vb==null) return 0;
         if(va==null) return 1;
@@ -2777,7 +2786,8 @@
       var cur=o&&o.cur?o.cur:(it.market==='kr'?'KRW':'USD');
       var mktLabel=it.market==='us'?'US':it.market==='kr'?'KR':'CRYPTO';
       var mktCls=it.market;
-      var p52=o?pct52(o.price,o.lo52,o.hi52):null;
+      var rg=rng52(it,o);
+      var p52=o?pct52(o.price,rg.lo,rg.hi):null;
       var dd=dd52(it,o);
       h+='<div class="wl-card wl-clickable" data-i="'+i+'" title="클릭하면 상세 정보가 열립니다">'
         +'<button class="wl-del" data-i="'+i+'" title="삭제">✕</button>'
@@ -2792,9 +2802,9 @@
         +'<div class="wl-meta-item"><span class="wl-meta-lb">시가총액</span><span class="wl-meta-v">'+(o?fmtMcap(o.mcap,cur):'—')+'</span></div>'
         +(dd?'<div class="wl-meta-item"><span class="wl-meta-lb">52주 고점 대비</span><span class="wl-meta-v wl-dd '+dd.cls+'">'+esc(dd.t)+'</span></div>':'')
         +'</div>'
-        +(p52!=null?(function(){ var rlb = it.market==='crypto' ? '24H' : '52주';
+        +(p52!=null?(function(){ var rlb = rg.lb;
           return '<div class="wl-52"><div class="wl-52-bar"><div class="wl-52-fill" style="width:'+p52.toFixed(0)+'%"></div><div class="wl-52-dot" style="left:'+p52.toFixed(0)+'%"></div></div>'
-          +'<div class="wl-52-lb"><span>'+rlb+' 저 '+fmtPrice(o.lo52,cur)+'</span><span>고 '+fmtPrice(o.hi52,cur)+'</span></div></div>'; })():'')
+          +'<div class="wl-52-lb"><span>'+rlb+' 저 '+fmtPrice(rg.lo,cur)+'</span><span>고 '+fmtPrice(rg.hi,cur)+'</span></div></div>'; })():'')
         +targetBadge(it,o,cur)
         +'</div>';
     }
