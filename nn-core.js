@@ -2766,7 +2766,7 @@ var MEDIA_SEED_CONTENT = '<div class="np-note" contenteditable="false" style="bo
 window.__nnLocalOnlyKeys = {
   nn_local_touch_v1:1, nn_last_push_v1:1, nn_push_size_v1:1, nn_cloud_snap_idx_v1:1, nn_cloud_seen_v1:1,
   nn_last_sync:1, nn_auto_snap_v1:1, nn_export_hide_v1:1, nn_last_export_v1:1, nn_vault_rescue_v1:1,
-  nn_restore_mark_v1:1, nn_sync_uid_v1:1, nn_sync_nomerge_v1:1
+  nn_restore_mark_v1:1, nn_sync_uid_v1:1, nn_sync_nomerge_v1:1, nn_gone_floor_v1:1
 };
 
 /* ── 되돌렸다는 표시 ──
@@ -2775,6 +2775,15 @@ window.__nnLocalOnlyKeys = {
    이 표시가 없으면, 로그인하지 않은 채 되돌린 뒤 로그인했을 때 클라우드의 옛 내용이
    방금 되돌린 것을 다시 덮어쓸 수 있다. */
 window.__nnMarkRestored = function(keys){
+  /* 되돌린 노트 · 칸은 '되살린 것'으로 적는다 — 다른 기기가 들고 있는 지운 표시가 다시 없애지 못하게 (§0-BQ).
+     되돌리기 전에 알던 지운 표시는 이 창의 메모리에 남아 있다 */
+  try{
+    var E = window.__nnGone, K = window.KnowledgeNotes;
+    if (E && (keys || []).some(function(k){ return k === E.VK || k === E.GK; })
+        && E.reviveStored(function(k, v){ localStorage.setItem(k, v); }, K && K.data && K.data._gone)
+        && keys.indexOf(E.VK) < 0) keys = keys.concat([E.VK]);
+    if (E && keys && keys.indexOf(E.VK) >= 0 && window.__nnFreeze) window.__nnFreeze([E.VK]);
+  }catch(e){}
   try{
     var prev = null;
     try{ prev = JSON.parse(localStorage.getItem('nn_restore_mark_v1') || 'null'); }catch(e){}
@@ -2798,6 +2807,314 @@ window.__nnFreeze = function(keys){
   }
 };
 
+/* ══════════════════════════════════════════════════════════════════════
+   지운 기록 (2026-12-22 · §0-BQ) — 한 기기에서 지운 글 · 단어 · 칸이 다른 기기에서 되살아나지 않게
+
+   왜 되살아났나
+     두 기기가 어긋났을 때의 합치기는 '없애는 일은 하지 않는다'가 원칙이라, 한쪽에만 있는 글은 늘 더했다.
+     그런데 '다른 기기에서 새로 쓴 글'과 '이 기기에서 지운 글'은 둘 다 '한쪽에만 있는 글'로 보인다.
+     그래서 휴대폰에서 지워도, 지운 줄 모르는 노트북이 무언가 저장하는 순간 되살아났다.
+
+   어떻게 막나
+     지웠다는 사실을 노트 저장본 안(data._gone)에 적는다 — 동기화 · 백업에 저절로 같이 간다.
+       { id, t:칸 이름, at:지운 시각, e:지운 글을 마지막으로 고친 시각, h:지울 때 내용의 지문, w:[함께 바뀐 글], g:1(칸), back:되살린 시각 }
+     · 지우는 곳이 여러 파일에 흩어져 있어(삭제 단추 · 겹친 단어 합치기 · 종목 노트 합치기 · 만든 탭 지우기 …)
+       한 곳, save() 에서 '직전 저장 때 있던 것이 이번에 없다'로 알아낸다. 되돌리기는 '없던 것이 다시 있다'로 알아낸다.
+     · 늦게 한 일이 이긴다 — 되살린 시각(back)이 지운 시각(at)보다 같거나 늦으면 살아 있는 글이다.
+
+   ⚠ 기록이 사라지는 것이 되살아나는 것보다 나쁘다. 애매하면 남긴다.
+     · 지울 때 본 내용과 다르고, 지운 판보다 나중에 고쳤거나 아직 아무 데도 안 올라간 글 → 남긴다.
+     · 한 번에 아주 많이 사라진 저장은 사고로 본다 → 지운 표시를 남기지 않는다(다른 기기 것이 돌아온다).
+     · 백업 되돌리기 · 백업 파일로 돌아온 글은 되살린 것으로 적는다(다른 기기의 지운 표시가 다시 없애지 못한다).
+     · 칸(그룹)이 없어져도 안의 글은 칸 밖으로 나올 뿐 지워지지 않는다.
+   예시 글 · 예시 칸은 예전 표시(_seedGone · §0-BN)가 맡는다 — 여기서는 다루지 않는다.
+   배열 + id 모양인 까닭: 새로고침하지 않은 옛 화면의 합치기도 '없는 id 는 더한다'라서, 이 표시를 잃지 않고 날라 준다.
+   ══════════════════════════════════════════════════════════════════════ */
+window.__nnGone = (function(){
+  var VK = 'nn_knowledge_vault_v2', GK = 'nn_knowledge_groups_v1';
+  var KEEP_MS = 180 * 86400000, MAX = 3000;      /* 표시 보관: 180일 · 3000개 (하나에 100자 남짓) */
+  /* 글의 '내용'이 아닌 칸 — 열어 본 시각 · 복습 기록 · 어느 칸에 있나 · 저절로 붙는 시세. 이것만 바뀐 것은 고친 것으로 치지 않는다 */
+  var SOFT = { id:1, mtime:1, date:1, ed:1, ctime:1, createdAt:1, updatedAt:1, groupId:1, parentId:1, icon:1,
+               srs:1, mem:1, star:1, collapsed:1, dupOk:1, snap:1, market:1 };
+  /* 늘 있어야 하는 책 칸 — _loadStore 가 없으면 다시 넣는다 */
+  function fixed(id){ return /^grp_books_(wish|reading|done)$/.test(String(id)); }
+  function isEx(id){ var k = window.KnowledgeNotes; return !!(k && k._isExampleId && k._isExampleId(id)); }
+  function isObj(v){ return !!v && typeof v === 'object' && !Array.isArray(v); }
+
+  function parts(n){
+    var f = {};
+    Object.keys(n).forEach(function(k){
+      var v = n[k];
+      if (SOFT[k] || v === undefined || v === null || v === '' || typeof v === 'function') return;
+      f[k] = (typeof v === 'object') ? JSON.stringify(v) : v;
+    });
+    return f;
+  }
+  function sameParts(a, b){
+    var ka = Object.keys(a), i;
+    if (ka.length !== Object.keys(b).length) return false;
+    for (i = 0; i < ka.length; i++) if (a[ka[i]] !== b[ka[i]]) return false;
+    return true;
+  }
+  function hash(n){
+    var f = parts(n), s = Object.keys(f).sort().map(function(k){ return k + '=' + f[k]; }).join('\u0001');
+    var a = 0xdeadbeef, b = 0x41c6ce57, i, c;
+    for (i = 0; i < s.length; i++){ c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (b >>> 0).toString(36) + (a >>> 0).toString(36);
+  }
+  function whenOf(s){
+    var m = /^(\d{4})\.(\d{1,2})\.(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/.exec(String(s || ''));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0)).getTime() : 0;
+  }
+  /* 마지막으로 고친 때 — save() 가 찍는 ed. 그것이 생기기 전의 글은 아는 시각 가운데 가장 늦은 것 */
+  function touch(n){
+    var d = whenOf(n.date), t = Math.max(+n.ed || 0, d);
+    if (!n.ed) t = Math.max(t, +n.mtime || 0, +n.ctime || 0);
+    return t;
+  }
+
+  /* 표시 목록 → { id: 표시 }. 같은 id 는 늦은 쪽을 살린다 */
+  function toMap(){
+    var m = {}, i;
+    for (i = 0; i < arguments.length; i++){
+      if (!Array.isArray(arguments[i])) continue;
+      arguments[i].forEach(function(x){
+        if (!isObj(x) || !x.id) return;
+        var o = m[x.id];
+        if (!o){ m[x.id] = x; return; }
+        var late = ((+x.at || 0) > (+o.at || 0)) ? x : o, c = {};
+        Object.keys(late).forEach(function(k){ c[k] = late[k]; });
+        var back = Math.max(+x.back || 0, +o.back || 0);
+        if (back) c.back = back;
+        c.e = Math.max(+x.e || 0, +o.e || 0) || undefined;
+        if (c.e === undefined) delete c.e;
+        m[x.id] = c;
+      });
+    }
+    return m;
+  }
+  function toArr(m){
+    var now = Date.now();
+    var a = Object.keys(m).map(function(k){ return m[k]; }).filter(function(x){ return now - Math.max(+x.at || 0, +x.back || 0) < KEEP_MS; });
+    a.sort(function(x, y){ return (x.at - y.at) || (String(x.id) < String(y.id) ? -1 : 1); });
+    return a.length > MAX ? a.slice(-MAX) : a;
+  }
+  function dead(m, id){ var g = m[id]; return !!(g && (+g.at || 0) > (+g.back || 0)); }
+  function revive(m, id){
+    if (!dead(m, id)) return false;
+    var c = {}, g = m[id];
+    Object.keys(g).forEach(function(k){ c[k] = g[k]; });
+    c.back = Math.max(Date.now(), +g.at || 0); m[id] = c;
+    return true;
+  }
+  /* 지운 표시가 있는 글이 눈앞에 있다 — 없애도 되는가.
+     base: 이 시각 뒤에 고쳤으면 아직 아무 데도 안 올라간 것(이 기기가 마지막으로 올린 시각) */
+  function shouldDrop(m, n, base){
+    if (!dead(m, n.id)) return false;
+    var g = m[n.id];
+    if (g.g) return false;
+    if (hash(n) === g.h) return true;
+    var t = touch(n);
+    return !(t > (+g.e || 0) || (base > 0 && t > base));
+  }
+  function eachArr(d, fn){ Object.keys(d || {}).forEach(function(t){ if (t.charAt(0) !== '_' && Array.isArray(d[t])) fn(d[t], t); }); }
+  function find(d, id){
+    var r = null;
+    eachArr(d, function(a){ if (!r) for (var i = 0; i < a.length; i++) if (a[i] && a[i].id === id){ r = a[i]; return; } });
+    return r;
+  }
+
+  /* 지워진 칸 걷어내기 — 안의 글은 칸 밖으로(다른 기기가 옮겨 둔 칸을 알면 그 칸으로), 하위 칸은 한 단계 위로 */
+  function dropGroups(m, d, G, other){
+    var n = 0;
+    Object.keys(G || {}).forEach(function(t){
+      var a = G[t]; if (!Array.isArray(a)) return;
+      for (var i = a.length - 1; i >= 0; i--){
+        var x = a[i];
+        if (!x || !x.id || !dead(m, x.id) || !m[x.id].g || fixed(x.id) || isEx(x.id)) continue;
+        a.splice(i, 1); n++;
+        a.forEach(function(y){ if (y && y.parentId === x.id) y.parentId = x.parentId || null; });
+      }
+    });
+    /* 지워진 칸을 가리키는 글 */
+    eachArr(d, function(a, t){
+      a.forEach(function(p){
+        if (!p || !p.groupId || !dead(m, p.groupId) || !m[p.groupId].g || fixed(p.groupId) || isEx(p.groupId)) return;
+        var o = other ? find(other, p.id) : null, to = o && o.groupId;
+        p.groupId = (to && !dead(m, to) && ((G && G[t]) || []).some(function(x){ return x && x.id === to; })) ? to : null;
+      });
+    });
+    return n;
+  }
+
+  /* 저장본 하나 안에서 — 지운 표시와 글이 같이 들어 있으면(옛 화면이 합친 저장본) 걷어낸다 */
+  function settle(d, G){
+    if (!d || !Array.isArray(d._gone) || !d._gone.length) return 0;
+    var m = toMap(d._gone), n = 0, ch = false;
+    eachArr(d, function(a){
+      for (var i = a.length - 1; i >= 0; i--){
+        var x = a[i];
+        if (!isObj(x) || !x.id || !dead(m, x.id) || isEx(x.id)) continue;
+        if (shouldDrop(m, x, 0)){ a.splice(i, 1); n++; }
+        else ch = revive(m, x.id) || ch;
+      }
+    });
+    n += dropGroups(m, d, G, null);
+    if (ch) d._gone = toArr(m);
+    return n;
+  }
+
+  /* 두 저장본 합치기 — L(이 기기) 을 제자리에서 고친다. C: 클라우드
+     o: { base: 이 기기가 마지막으로 올린 시각, floor: 되돌리기 한 시각(그보다 먼저 지운 표시는 되돌린 글을 못 없앤다) }
+     지우는 것은 '지운 표시가 있고, 그 뒤로 고치지 않은' 글뿐이다 */
+  function mergeInto(L, LG, C, CG, o){
+    o = o || {};
+    var before = JSON.stringify(L._gone || []);
+    var m = toMap(L._gone, C._gone), seed = {}, r = { added:0, dropped:0, adopted:0, groups:0 };
+    [L._seedGone, C._seedGone].forEach(function(a){ if (Array.isArray(a)) a.forEach(function(id){ seed[id] = 1; }); });
+    if (Object.keys(seed).length) L._seedGone = Object.keys(seed);
+    var here = {}, hereG = {};
+    eachArr(L, function(a){ a.forEach(function(x){ if (x && x.id) here[x.id] = x; }); });
+    Object.keys(LG || {}).forEach(function(t){ if (Array.isArray(LG[t])) LG[t].forEach(function(x){ if (x && x.id) hereG[x.id] = 1; }); });
+    if (o.floor) Object.keys(m).forEach(function(id){ if ((here[id] || hereG[id]) && (+m[id].at || 0) <= o.floor) revive(m, id); });
+
+    /* ① 다른 기기에서 지운 글을 이 기기에서도 */
+    eachArr(L, function(a){
+      for (var i = a.length - 1; i >= 0; i--){
+        var x = a[i];
+        if (!isObj(x) || !x.id || !dead(m, x.id) || isEx(x.id)) continue;
+        var ok = shouldDrop(m, x, o.base || 0);
+        /* 겹친 단어 합치기처럼 '지우면서 다른 글에 내용을 옮긴' 경우 — 옮겨 받은 글도 함께 가져와야 내용이 남는다.
+           그 글을 이 기기에서 따로 고쳤으면 가져올 수 없으니 지우지 않는다 */
+        var take = [];
+        if (ok) (m[x.id].w || []).forEach(function(id){
+          var lw = here[id], cw = find(C, id);
+          if (!lw || !cw || hash(lw) === hash(cw)) return;
+          var lt = touch(lw);
+          if ((o.base > 0 && lt > o.base) || lt > touch(cw)) ok = false; else take.push([lw, cw]);
+        });
+        if (!ok){ revive(m, x.id); continue; }
+        take.forEach(function(p){
+          Object.keys(p[0]).forEach(function(k){ if (!(k in p[1])) delete p[0][k]; });
+          Object.keys(p[1]).forEach(function(k){ p[0][k] = p[1][k]; });
+          r.adopted++;
+        });
+        a.splice(i, 1); delete here[x.id]; r.dropped++;
+      }
+    });
+
+    /* ② 다른 기기에서 새로 쓴 글을 더한다 — 이 기기에서 지운 글은 빼고 */
+    Object.keys(C).forEach(function(t){
+      var cv = C[t];
+      if (t.charAt(0) === '_') return;
+      if (Array.isArray(cv)){
+        if (L[t] === undefined) L[t] = [];
+        if (!Array.isArray(L[t])) return;
+        var ids = {};
+        L[t].forEach(function(n){ if (n && n.id) ids[n.id] = 1; });
+        cv.forEach(function(n){
+          if (!isObj(n) || !n.id || ids[n.id] || seed[n.id]) return;
+          if (dead(m, n.id)){ if (shouldDrop(m, n, 0)) return; revive(m, n.id); }
+          L[t].push(n); ids[n.id] = 1; r.added++;
+        });
+      } else if (t === 'holdIntel' && isObj(cv)){
+        if (!isObj(L.holdIntel)) L.holdIntel = {};
+        Object.keys(cv).forEach(function(k){ if (!(k in L.holdIntel)){ L.holdIntel[k] = cv[k]; r.added++; } });
+      }
+    });
+
+    /* ③ 칸 — 새 글이 가리키는 칸이 이 기기에 없으면 목록에서 안 보일 수 있다 */
+    if (isObj(LG) && isObj(CG)){
+      Object.keys(CG).forEach(function(t){
+        if (!Array.isArray(CG[t])) return;
+        if (!Array.isArray(LG[t])) LG[t] = [];
+        var ids = {};
+        LG[t].forEach(function(x){ if (x && x.id) ids[x.id] = 1; });
+        CG[t].forEach(function(x){
+          if (!x || !x.id || ids[x.id] || seed[x.id] || (dead(m, x.id) && m[x.id].g)) return;
+          LG[t].push(x); ids[x.id] = 1; r.groups++;
+        });
+      });
+    }
+    if (isObj(LG)) r.groups += dropGroups(m, L, LG, C);
+
+    var out = toArr(m);
+    if (out.length || Array.isArray(L._gone)) L._gone = out;
+    r.changed = !!(r.added || r.dropped || r.adopted || r.groups || JSON.stringify(L._gone || []) !== before);
+    return r;
+  }
+
+  /* 저장소에 방금 되돌려 넣은 저장본 — 거기 든 글 · 칸은 모두 '되살린 것'으로 적는다.
+     carry: 되돌리기 전에 알던 지운 표시(되돌린 저장본에는 없다) */
+  function reviveStored(write, carry){
+    try{
+      var raw = localStorage.getItem(VK); if (!raw) return false;
+      var V = JSON.parse(raw); if (!isObj(V)) return false;
+      var m = toMap(V._gone, carry), ids = Object.keys(m); if (!ids.length) return false;
+      var G = null; try{ G = JSON.parse(localStorage.getItem(GK) || 'null'); }catch(e){}
+      eachArr(V, function(a){ a.forEach(function(x){ if (x && x.id) revive(m, x.id); }); });
+      Object.keys(G || {}).forEach(function(t){ if (Array.isArray(G[t])) G[t].forEach(function(x){ if (x && x.id) revive(m, x.id); }); });
+      V._gone = toArr(m);
+      var next = JSON.stringify(V); if (next === raw) return false;
+      write(VK, next);
+      return true;
+    }catch(e){ return false; }
+  }
+
+  /* ── save() 가 쓰는 두 가지 ── */
+  function look(d, G){          /* 지금 있는 글 · 칸을 적어 둔다 */
+    var s = { items:{}, groups:{} };
+    eachArr(d, function(a, t){ a.forEach(function(x){ if (isObj(x) && x.id) s.items[x.id] = { t:t, o:x, f:parts(x) }; }); });
+    Object.keys(G || {}).forEach(function(t){ if (Array.isArray(G[t])) G[t].forEach(function(x){ if (x && x.id) s.groups[x.id] = t; }); });
+    return s;
+  }
+  function record(prev, d, G){  /* 직전에 적어 둔 것과 견줘 고침 · 지움 · 되살림을 적는다. 돌려주는 것: 새로 적은 것 */
+    var now = Date.now(), cur = look(d, G), m = null, edited = {}, lost = [], per = {}, had = 0;
+    function map(){ return m || (m = toMap(d._gone)); }
+    var known = Array.isArray(d._gone) && d._gone.length > 0;
+    Object.keys(cur.items).forEach(function(id){
+      var c = cur.items[id], p = prev.items[id];
+      if (!p){ if (known) revive(map(), id); return; }
+      if (!sameParts(p.f, c.f)){ c.o.ed = now; (edited[c.t] = edited[c.t] || []).push(id); }
+    });
+    Object.keys(prev.items).forEach(function(id){
+      var p = prev.items[id];
+      if (p.t.indexOf('ct_') !== 0){ had++; per[p.t] = per[p.t] || { n:0, lost:0 }; per[p.t].n++; }
+      if (cur.items[id] || isEx(id)) return;
+      lost.push(id); if (per[p.t]) per[p.t].lost++;
+    });
+    /* 사고 막기 — 한 갈래(20개 이상)가 통째로 비었거나 전체의 절반 넘게 사라졌으면 표시하지 않는다.
+       (만든 탭을 지우는 일은 확인 창을 거친 것이라 셈에서 뺀다) */
+    var bulk = 0, wiped = {};
+    Object.keys(per).forEach(function(t){ bulk += per[t].lost; if (per[t].n >= 20 && per[t].lost === per[t].n) wiped[t] = 1; });
+    var accident = bulk >= 10 && bulk > had * 0.5;
+    lost.forEach(function(id){
+      var p = prev.items[id];
+      if (per[p.t] && (accident || wiped[p.t])) return;
+      if (dead(map(), id)) return;
+      var old = map()[id], g = { id:id, t:p.t, at:Math.max(now, old && old.back ? old.back + 1 : 0), e:touch(p.o), h:hash(p.o) };
+      if (old && old.back) g.back = old.back;
+      if (edited[p.t]) g.w = edited[p.t].slice(0, 5);
+      m[id] = g;
+    });
+    var gl = Object.keys(prev.groups).filter(function(id){ return !cur.groups[id] && !fixed(id) && !isEx(id); });
+    if (!(gl.length >= 5 && !Object.keys(cur.groups).length)) gl.forEach(function(id){
+      if (dead(map(), id)) return;
+      var old = map()[id], g = { id:id, t:prev.groups[id], g:1, at:Math.max(now, old && old.back ? old.back + 1 : 0) };
+      if (old && old.back) g.back = old.back;
+      m[id] = g;
+    });
+    if (known) Object.keys(cur.groups).forEach(function(id){ if (!prev.groups[id]) revive(map(), id); });
+    if (m){ var a = toArr(m); if (a.length || known) d._gone = a; }
+    return cur;
+  }
+
+  return { VK:VK, GK:GK, toMap:toMap, toArr:toArr, dead:dead, revive:revive, shouldDrop:shouldDrop, hash:hash, touch:touch,
+           settle:settle, mergeInto:mergeInto, reviveStored:reviveStored, look:look, record:record };
+})();
+
 window.KnowledgeNotes = {
   data: { books: [], lexicon: [], economics: [], media: [], thesis: [] },
   activeIds: { books: null, lexicon: null, economics: null, media: null, thesis: null },
@@ -2811,6 +3128,7 @@ window.KnowledgeNotes = {
   _ready: false,
   _lastRaw: null,
   _lastGroupsRaw: null,
+  _seen: null,       /* 마지막으로 읽거나 저장했을 때 있던 글 · 칸 — 무엇이 지워졌는지는 이것과 견줘 안다 (§0-BQ) */
 
   init: function() {
     var self = this;
@@ -2970,6 +3288,7 @@ window.KnowledgeNotes = {
     }, this);
     } catch(e2) { try{ console.error('[notes] 기본 그룹 보정 실패', e2); }catch(_){} }
     try { this._dropGoneExamples(); } catch(e4) {}
+    this._settleGone();
 
     /* 여기까지 왔으면 저장본을 읽은 것이다 — 이제부터 save() 를 허용한다 */
     try {
@@ -3025,6 +3344,14 @@ window.KnowledgeNotes = {
         g.splice(i, 1); n++;
       }
     });
+    return n;
+  },
+
+  /* 다른 기기에서 지운 글 · 칸이 저장본에 섞여 있으면 걷어내고(메모리만 · 다음 저장 때 함께), 지금 있는 것을 적어 둔다 (§0-BQ) */
+  _settleGone: function() {
+    var E = window.__nnGone, n = 0;
+    try { n = E.settle(this.data, this.groups); } catch(e) { try{ console.warn('[notes] 지운 기록 반영 실패', e); }catch(_){} }
+    try { this._seen = E.look(this.data, this.groups); } catch(e2) { this._seen = null; }
     return n;
   },
 
@@ -3121,6 +3448,7 @@ window.KnowledgeNotes = {
     this._lastRaw = raw; this._lastGroupsRaw = graw;
     /* 다시 읽은 저장본에 지운 예시가 섞여 들어왔으면 걷어낸다(메모리만 · §0-BN) */
     try { this._dropGoneExamples(); } catch(e5) {}
+    this._settleGone();
 
     /* 열려 있던 글이 사라졌으면 편집기를 닫는다 */
     var gone = [];
@@ -3173,6 +3501,9 @@ window.KnowledgeNotes = {
       this._reloadFromStore('save');
       return false;
     }
+    /* 무엇을 고쳤고 지웠고 되살렸는지 적는다 — 다른 기기와 합칠 때 쓴다 (§0-BQ) */
+    try { this._seen = this._seen ? window.__nnGone.record(this._seen, this.data, this.groups) : window.__nnGone.look(this.data, this.groups); }
+    catch(e) { try{ console.warn('[notes] 지운 기록 남기기 실패', e); }catch(_){} }
     var next;
     try { next = JSON.stringify(this.data); } catch(e) { return false; }
     /* ④ 한 번에 절반 넘게 줄어드는 저장이면 직전 상태를 먼저 떠 둔다 (10분에 한 번) */

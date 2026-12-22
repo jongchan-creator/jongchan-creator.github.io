@@ -1624,7 +1624,7 @@
 
     </div>
     </div></div> </div>
-<script src="nn-core.js?v=60"></script>
+<script src="nn-core.js?v=61"></script>
 
 <script src="nn-bill.js?v=3"></script>
 <div id="intelDrawer" class="intel-drawer" contenteditable="false">
@@ -2033,6 +2033,7 @@
   const UID_KEY   = 'nn_sync_uid_v1';      /* 이 브라우저가 마지막으로 맞춘 계정 — 계정이 바뀌면 장부를 새로 시작한다 */
   const NOMERGE_KEY = 'nn_sync_nomerge_v1';/* 계정이 바뀐 직후: 앞 계정의 글을 새 계정의 노트에 합치지 않는다 */
   const PARTS_KEY = 'nn_cloud_parts_v1';    /* 그룹별: 마지막으로 올린 조각 수 (0 이면 문서 하나) — 화면 표시용 */
+  const FLOOR_KEY = 'nn_gone_floor_v1';     /* 백업 되돌리기를 한 시각 — 그보다 먼저 지운 표시는 되돌린 글을 다시 못 없앤다 (§0-BQ) */
   try{ if (window.__nnLocalOnlyKeys) window.__nnLocalOnlyKeys[PARTS_KEY] = 1; }catch(e){}   /* 기기 장부 — 백업 되돌리기 때 건너뛴다 */
 
   let currentUser = null;
@@ -2095,6 +2096,7 @@
       Object.keys(groups).forEach(g => {
         if (touchOf(g) < at) markTouchAt(g, at);
         if (!(pushedOf(g) > 0)) markPushedAt(g, 1);
+        if (g === 'vault') _set(FLOOR_KEY, String(at));
       });
       localStorage.removeItem('nn_restore_mark_v1');
     }catch(e){ try{ localStorage.removeItem('nn_restore_mark_v1'); }catch(_){} }
@@ -2217,66 +2219,41 @@
   /* 노트 합치기 — 충돌했을 때만 부른다.
      클라우드에만 있는 노트(= 다른 기기에서 새로 쓴 것)를 이 기기의 노트에 더한다.
      같은 id 가 양쪽에 있으면 이 기기 것을 둔다(그쪽 내용은 스냅샷에 남아 있다).
-     지우는 일은 하지 않는다 — 합치기가 기록을 없애는 일은 없어야 한다. */
-  function mergeVaultFromCloud(cd){
-    let added = 0;
+     2026-12-22 (§0-BQ): 예전에는 '지우는 일은 하지 않는다'여서 한 기기에서 지운 글이 되살아났다.
+       이제 지운 표시(vault._gone)가 있고 그 뒤로 고치지 않은 글만 뺀다. 판단은 nn-core.js 의 __nnGone 이 한다 —
+       표시가 없거나 애매하면 예전처럼 남긴다.
+     dry = true 면 저장하지 않고 무엇이 바뀔지만 돌려준다(없앨 것이 있으면 먼저 이 기기 것을 떠 두려고).
+     돌려주는 값: { added, dropped, … } */
+  function mergeVaultFromCloud(cd, dry){
+    const none = { added:0, dropped:0 };
     try{
-      const VK = 'nn_knowledge_vault_v2', GK = 'nn_knowledge_groups_v1';
+      const E = window.__nnGone, VK = 'nn_knowledge_vault_v2', GK = 'nn_knowledge_groups_v1';
       const lraw = localStorage.getItem(VK), craw = cd[VK];
-      if (typeof craw !== 'string' || !lraw) return 0;
-      /* 얼려 둔 칸(되돌리기 직후)에는 쓰지 못한다 — 합치지 않는다. 그쪽 내용은 스냅샷에 남아 있다 */
-      if (window.__nnFrozenKeys && (window.__nnFrozenKeys[VK] || window.__nnFrozenKeys[GK])) return 0;
+      if (!E || typeof craw !== 'string' || !lraw) return none;
       const L = JSON.parse(lraw), C = JSON.parse(craw);
-      if (!L || !C || typeof L !== 'object' || typeof C !== 'object' || Array.isArray(L) || Array.isArray(C)) return 0;
-
-      /* 사용자가 지운 예시 글 표시는 합집합 — 지운 예시가 합치기로 되살아나지 않게 */
-      const gone = {};
-      [L._seedGone, C._seedGone].forEach(arr => { if (Array.isArray(arr)) arr.forEach(id => { gone[id] = 1; }); });
-      if (Object.keys(gone).length) L._seedGone = Object.keys(gone);
-
-      Object.keys(C).forEach(k => {
-        const cv = C[k];
-        if (k === '_seedGone') return;
-        if (Array.isArray(cv)){
-          if (L[k] === undefined) L[k] = [];
-          if (!Array.isArray(L[k])) return;
-          const ids = {};
-          L[k].forEach(n => { if (n && n.id) ids[n.id] = 1; });
-          cv.forEach(n => {
-            if (n && typeof n === 'object' && n.id && !ids[n.id] && !gone[n.id]){ L[k].push(n); ids[n.id] = 1; added++; }
-          });
-        } else if (k === 'holdIntel' && cv && typeof cv === 'object'){
-          if (!L.holdIntel || typeof L.holdIntel !== 'object' || Array.isArray(L.holdIntel)) L.holdIntel = {};
-          Object.keys(cv).forEach(t => { if (!(t in L.holdIntel)){ L.holdIntel[t] = cv[t]; added++; } });
-        }
-      });
-
-      /* 그룹(토글)도 합친다 — 새 노트가 가리키는 그룹이 이 기기에 없으면 목록에서 안 보일 수 있다 */
-      let gout = null;
+      if (!L || !C || typeof L !== 'object' || typeof C !== 'object' || Array.isArray(L) || Array.isArray(C)) return none;
+      /* 얼려 둔 칸(되돌리기 직후)에는 글을 합치지 않는다. 그쪽 내용은 스냅샷에 남아 있다.
+         다만 다른 기기의 지운 표시는 받아서 '되살림'으로 적어 둔다 — 안 그러면 그 기기가 되돌린 글을 다시 없앤다 */
+      if (window.__nnFrozenKeys && (window.__nnFrozenKeys[VK] || window.__nnFrozenKeys[GK])){
+        if (!dry) E.reviveStored(_set, C._gone);
+        return none;
+      }
+      const graw = localStorage.getItem(GK);
+      let LG = null, CG = null;
       if (typeof cd[GK] === 'string'){
-        const graw = localStorage.getItem(GK);
-        const LG = graw ? JSON.parse(graw) : {}, CG = JSON.parse(cd[GK]);
-        if (LG && CG && typeof LG === 'object' && typeof CG === 'object' && !Array.isArray(LG) && !Array.isArray(CG)){
-          let gch = false;
-          Object.keys(CG).forEach(t => {
-            if (!Array.isArray(CG[t])) return;
-            if (!Array.isArray(LG[t])) LG[t] = [];
-            const ids = {};
-            LG[t].forEach(x => { if (x && x.id) ids[x.id] = 1; });
-            CG[t].forEach(x => { if (x && x.id && !ids[x.id]){ LG[t].push(x); ids[x.id] = 1; gch = true; } });
-          });
-          if (gch) gout = JSON.stringify(LG);
-        }
+        LG = graw ? JSON.parse(graw) : {}; CG = JSON.parse(cd[GK]);
+        if (!LG || typeof LG !== 'object' || Array.isArray(LG)) LG = null;
+        if (!CG || typeof CG !== 'object' || Array.isArray(CG)) CG = null;
       }
-
-      if (added || gout){
-        if (added) _set(VK, JSON.stringify(L));
-        if (gout)  _set(GK, gout);
-        /* 메모리도 맞춘다 — 안 그러면 이 창의 다음 저장이 방금 합친 것을 다시 지운다 */
-        try{ const k = window.KnowledgeNotes; if (k && k._reloadFromStore) k._reloadFromStore('cloud'); }catch(e){}
-      }
+      const r = E.mergeInto(L, LG, C, CG, { base: pushedOf('vault'), floor: +(localStorage.getItem(FLOOR_KEY) || 0) });
+      if (dry || !r.changed) return r;
+      _set(VK, JSON.stringify(L));
+      if (LG && r.groups) _set(GK, JSON.stringify(LG));
+      /* 메모리도 맞춘다 — 안 그러면 이 창의 다음 저장이 방금 합친 것을 다시 지운다 */
+      try{ const k = window.KnowledgeNotes; if (k && k._reloadFromStore) k._reloadFromStore('cloud'); }catch(e){}
+      return r;
     }catch(e){ console.warn('[cloud] 노트 합치기 실패:', e); }
-    return added;
+    return none;
   }
 
   /* 첫 만남용 합치기 — 클라우드를 바탕으로, 이 브라우저에만 있는 글을 더한다.
@@ -2296,9 +2273,12 @@
       [L._seedGone, C._seedGone].forEach(arr => { if (Array.isArray(arr)) arr.forEach(id => { gone[id] = 1; }); });
       let added = 0;
       const usedGroups = {};
+      /* 클라우드에 지운 표시가 있는 글 — 그 뒤로 고친 것이 아니면 건지지 않는다 (§0-BQ).
+         이 브라우저의 지운 표시는 쓰지 않는다: 첫 만남에서는 클라우드가 기준이다 */
+      const E = window.__nnGone, gm = E ? E.toMap(C._gone) : {};
       Object.keys(L).forEach(k => {
         const lv = L[k];
-        if (k === '_seedGone') return;
+        if (k === '_seedGone' || k === '_gone') return;
         if (Array.isArray(lv)){
           if (C[k] === undefined) C[k] = [];
           if (!Array.isArray(C[k])) return;
@@ -2306,6 +2286,8 @@
           C[k].forEach(n => { if (n && n.id) ids[n.id] = 1; });
           lv.forEach(n => {
             if (n && typeof n === 'object' && n.id && !ids[n.id] && !gone[n.id] && !isExample(n.id)){
+              if (E && E.dead(gm, n.id)){ if (E.shouldDrop(gm, n, 0)) return; E.revive(gm, n.id); C._gone = E.toArr(gm); }
+              if (E && n.groupId && E.dead(gm, n.groupId)) n.groupId = null;
               C[k].push(n); ids[n.id] = 1; added++;
               if (n.groupId) usedGroups[n.groupId] = 1;
             }
@@ -2398,16 +2380,32 @@
         /* ② 이 기기가 마지막으로 본 뒤에 다른 기기가 올렸다.
               그쪽 내용을 먼저 떠 두고(어느 쪽도 버리지 않는다), 노트는 양쪽을 합친다. */
         await snapshotData(g, cd, '다른 기기가 올린 내용 — 이 기기가 올리기 전', 'cloud');
-        let added = 0;
-        if (g === 'vault') added = mergeVaultFromCloud(cd);
+        let added = 0, dropped = 0;
+        if (g === 'vault'){
+          /* 합치는 코드(nn-core.js 의 __nnGone)가 없으면 올리지 않는다 — 합치지 않고 올리면 다른 기기에서 쓴 글이 지워진다.
+             (옛 nn-core.js 가 캐시에 남은 채 이 판만 새것일 때 · '안 올라감' 표시는 남는다) */
+          if (!window.__nnGone){
+            syncState.lastError = { at: Date.now(), group: g, msg: '새 판이 덜 받아졌습니다 — 새로고침해 주세요' };
+            return false;
+          }
+          /* 다른 기기에서 지운 것을 이 기기에서도 없애기 전에, 이 기기 것을 먼저 떠 둔다(설정 › 데이터에서 되돌릴 수 있음) */
+          if (mergeVaultFromCloud(cd, true).dropped){
+            const mine = {};
+            SYNC.vault.forEach(k => { const v = localStorage.getItem(k); if (v !== null) mine[k] = v; });
+            await snapshotData('vault', mine, '다른 기기에서 지운 글을 이 기기에 반영하기 전', 'local');
+          }
+          const mr = mergeVaultFromCloud(cd);
+          added = mr.added; dropped = mr.dropped;
+        }
         /* 단어 복습 기록(nn_srs_log_v1)은 기기마다 따로 쌓이므로 버리지 않고 합친다 (nn-srs.js) */
         if (g === 'misc' && window.__nnSrsMergeLog){ try { window.__nnSrsMergeLog(cd['nn_srs_log_v1']); } catch(e){} }
         syncState.conflictAt = Date.now();
         cloudToast(g === 'vault'
-          ? (added ? '☁️ 다른 기기에서 쓴 기록 ' + added + '개를 이 기기와 합쳤습니다'
+          ? (added ? '☁️ 다른 기기에서 쓴 기록 ' + added + '개를 이 기기와 합쳤습니다' + (dropped ? ' · 지운 글 ' + dropped + '개도 맞췄습니다' : '')
+             : dropped ? '☁️ 다른 기기에서 지운 글 ' + dropped + '개를 이 기기에서도 지웠습니다'
                    : '☁️ 다른 기기에서도 노트가 바뀌어, 그쪽 내용을 백업해 두었습니다')
           : '☁️ 다른 기기에서도 기록이 바뀌어, 그쪽 내용을 백업해 두고 이 기기 것을 올렸습니다', 'ok');
-        console.log('[cloud] 다른 기기와 어긋남:', g, '— 합친 노트', added, '개');
+        console.log('[cloud] 다른 기기와 어긋남:', g, '— 합친 노트', added, '개 · 지운 글', dropped, '개');
       }
     }
     if (!currentUser || currentUser.uid !== uid) return false;
@@ -2447,6 +2445,7 @@
     }
     markPushedAt(g, stamp - 1);
     setSeen(g, stamp);
+    if (g === 'vault') try{ localStorage.removeItem(FLOOR_KEY); }catch(e){}
     { const pm = readMap(PARTS_KEY); if (partsNow) pm[g] = partsNow; else delete pm[g]; writeMap(PARTS_KEY, pm); }
     { const sm = readMap(SIZE_KEY); sm[g] = bytes; writeMap(SIZE_KEY, sm); }
     try{ _set('nn_last_sync', String(Date.now())); }catch(e){}
@@ -2687,6 +2686,8 @@
     const rec = await window.__nnBigStore.get(key);
     if(!rec) { console.warn('그런 스냅샷이 없습니다:', key); return false; }
     Object.keys(rec.data).forEach(k => { _set(k, rec.data[k]); });
+    /* 되돌린 글 · 칸은 되살린 것으로 — 다른 기기의 지운 표시가 다시 없애지 못하게 (§0-BQ) */
+    if (rec.group === 'vault' && window.__nnGone) window.__nnGone.reviveStored(_set, window.KnowledgeNotes && window.KnowledgeNotes.data && window.KnowledgeNotes.data._gone);
     if (window.__nnFreeze) window.__nnFreeze(Object.keys(rec.data));   /* 새로고침 전까지 옛 메모리가 덮지 못하게 */
     markTouch(rec.group);
     await pushGroup(rec.group);
@@ -2794,6 +2795,7 @@
         if (prevUid && prevUid !== user.uid){
           writeMap(PUSH_KEY, {}); writeMap(SEEN_KEY, {}); writeMap(SIZE_KEY, {});
           _set(NOMERGE_KEY, '1');
+          localStorage.removeItem(FLOOR_KEY);
           console.log('[cloud] 다른 계정으로 로그인 — 이 브라우저의 동기화 장부를 새로 시작합니다');
         }
         if (prevUid !== user.uid) _set(UID_KEY, user.uid);
@@ -3591,6 +3593,6 @@
   else start();
 })();
 </script>
-<script src="nn-relations.js?v=32"></script><script src="nn-conviction.js?v=8"></script><script src="nn-journal.js?v=6"></script><script src="nn-flow.js?v=5"></script><script src="nn-modules.js?v=16"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=4"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=3"></script><script src="nn-stocks.js?v=4"></script><script src="nn-daily.js?v=9"></script><script src="nn-glance.js?v=3"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=15"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=7"></script><script src="nn-route.js?v=4"></script><script src="nn-settings.js?v=6"></script><script src="nn-srs.js?v=16"></script><script src="nn-wordlink.js?v=2"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=4"></script><script src="nn-ticker.js?v=4"></script><script src="nn-masters.js?v=7"></script><script src="nn-rx-data.js?v=2"></script><script src="nn-research.js?v=2"></script><script src="nn-follow.js?v=3"></script><script src="nn-calm.js?v=1"></script><script src="nn-notes.js?v=9"></script>
+<script src="nn-relations.js?v=32"></script><script src="nn-conviction.js?v=8"></script><script src="nn-journal.js?v=6"></script><script src="nn-flow.js?v=5"></script><script src="nn-modules.js?v=16"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=4"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=4"></script><script src="nn-stocks.js?v=4"></script><script src="nn-daily.js?v=9"></script><script src="nn-glance.js?v=3"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=15"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=7"></script><script src="nn-route.js?v=4"></script><script src="nn-settings.js?v=6"></script><script src="nn-srs.js?v=16"></script><script src="nn-wordlink.js?v=2"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=4"></script><script src="nn-ticker.js?v=4"></script><script src="nn-masters.js?v=7"></script><script src="nn-rx-data.js?v=2"></script><script src="nn-research.js?v=2"></script><script src="nn-follow.js?v=3"></script><script src="nn-calm.js?v=1"></script><script src="nn-notes.js?v=9"></script>
 </body>
 </html>
