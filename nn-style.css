@@ -4721,10 +4721,10 @@ html.bg-js body::before{ background:transparent !important; }
   color:inherit !important;-webkit-text-fill-color:inherit;
   text-shadow:inherit !important;font-weight:inherit !important}
 
-/* 숨쉬는 발광 */
+/* 숨쉬는 발광 — 2026-12-22 (§0-BP) 밝기 필터 대신 투명도(같은 5.6초 · 같은 약 7% 차이) */
 @keyframes clkBreath{
-  0%,100%{filter:brightness(1) saturate(1)}
-  50%    {filter:brightness(1.07) saturate(1.04)}
+  0%,100%{opacity:.93}
+  50%    {opacity:1}
 }
 /* 꺼진 세그먼트 잔상 — 전광판 특유의 8888 배경 */
 .clk-hm::before{content:'88:88'}
@@ -4759,19 +4759,36 @@ html.bg-js body::before{ background:transparent !important; }
 .clk-time .clk-d.rolling{overflow:visible}
 .clk-time .clk-d .d-new{position:relative;display:inline-block;font-style:normal;
   animation:secIn .62s cubic-bezier(.2,.85,.3,1) both}
-.clk-time .clk-d .d-old{position:absolute;left:0;right:0;text-align:center;font-style:normal;
+/* top:0 — 휴대폰에서는 줄바꿈이 풀려(white-space:normal) 옛 숫자가 한 줄 아래에서 흩어지던 것을 제자리로 */
+.clk-time .clk-d .d-old{position:absolute;left:0;right:0;top:0;text-align:center;font-style:normal;
   pointer-events:none;animation:secOut .62s cubic-bezier(.3,.1,.5,1) both}
+/* 2026-12-22 (§0-BP) 가볍게 — 예전에는 숫자에 filter:blur 를 걸고 매 프레임 다시 흐렸다(크롬은 흐림 애니메이션을 GPU 에 못 넘긴다).
+   이제 또렷한 숫자(d-new · d-old)와 미리 흐려 둔 숫자(d-fog)를 겹쳐 두고 투명도 · 자리만 바꾼다. ⚠ 여기 키프레임에 filter 를 다시 넣지 말 것 */
+.clk-time .clk-d .d-fog{position:absolute;left:0;right:0;top:0;text-align:center;font-style:normal;pointer-events:none;
+  -webkit-text-stroke:0;-webkit-text-fill-color:transparent;
+  text-shadow:0 0 4px currentColor,0 0 7px currentColor,0 0 16px rgba(255,190,90,.55) !important}
+.clk-time .clk-d .d-fogin{animation:secFogIn .62s cubic-bezier(.2,.85,.3,1) both}
+.clk-time .clk-d .d-fogout{animation:secFogOut .62s cubic-bezier(.3,.1,.5,1) both}
 @keyframes secIn{
-  0%  {opacity:0;  transform:translateY(.5em);  filter:blur(2.6px)}
-  40% {opacity:.85;transform:translateY(.14em); filter:blur(.9px)}
-  70% {opacity:1;  transform:translateY(0);     filter:blur(0)}
-  100%{opacity:1;  transform:translateY(0);     filter:blur(0)}
+  0%      {opacity:0; transform:translateY(.5em)}
+  40%     {opacity:.5;transform:translateY(.14em)}
+  70%,100%{opacity:1; transform:translateY(0)}
+}
+@keyframes secFogIn{
+  0%      {opacity:0;  transform:translateY(.5em)}
+  40%     {opacity:.55;transform:translateY(.14em)}
+  70%,100%{opacity:0;  transform:translateY(0)}
 }
 @keyframes secOut{
-  0%  {opacity:.9; transform:translateY(0);      filter:blur(0)}
-  35% {opacity:.45;transform:translateY(-.22em); filter:blur(1.4px)}
-  70% {opacity:.14;transform:translateY(-.44em); filter:blur(2.8px)}
-  100%{opacity:0;  transform:translateY(-.6em);  filter:blur(4px)}
+  0%      {opacity:.9; transform:translateY(0)}
+  35%     {opacity:.16;transform:translateY(-.22em)}
+  70%,100%{opacity:0;  transform:translateY(-.44em)}
+}
+@keyframes secFogOut{
+  0%  {opacity:0; transform:translateY(0)}
+  35% {opacity:.5;transform:translateY(-.22em)}
+  70% {opacity:.2;transform:translateY(-.44em)}
+  100%{opacity:0; transform:translateY(-.6em)}
 }
 
 /* 요일 — 토요일 파랑 · 일요일/공휴일 빨강 */

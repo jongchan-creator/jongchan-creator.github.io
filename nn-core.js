@@ -2682,7 +2682,9 @@ window.updateClock = function(){
       var p0=(P.sec||'').charAt(0), p1=(P.sec||'').charAt(1);
       function mkDigit(nw, ol, changed){
         if(!changed || ol==='') return '<span class="clk-d">'+nw+'</span>';
-        return '<span class="clk-d rolling"><i class="d-new">'+nw+'</i><i class="d-old">'+ol+'</i></span>';
+        /* 2026-12-22 (§0-BP) d-fog = 미리 흐려 둔 숫자. 매 프레임 흐림을 다시 계산하지 않고 투명도만 바꿔 겹친다 */
+        return '<span class="clk-d rolling"><i class="d-new">'+nw+'</i><i class="d-old">'+ol+'</i>'
+          + '<i class="d-fog d-fogin" aria-hidden="true">'+nw+'</i><i class="d-fog d-fogout" aria-hidden="true">'+ol+'</i></span>';
       }
       secEl.innerHTML=mkDigit(d0,p0,!!P.sec&&d0!==p0)+mkDigit(d1,p1,!!P.sec&&d1!==p1);
     }
