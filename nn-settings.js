@@ -17,6 +17,10 @@
       상단 톱니(⚙) · 검색창 · 알약의 [백업 · 설정] · 휴대폰 메뉴의 '설정 · 백업' 에서 연다.
       window.__nnSettingsOpen(tab)   tab: 'keys'(연결) · 'look'(화면) · 'data'(데이터) · 'shortcuts'(단축키)
 
+   ④ 지금 판 한 줄 (2026-12-22 · v7) — 설정 창 제목 바로 아래. 어느 탭을 보고 있어도 보인다.
+      '최신 판입니다 · 12월 22일 (화) 오후 7:08에 올림' / '새 판이 있습니다 [새로 받기]'.
+      올릴 때 적어 둘 것이 없다 — 아래 '④ 지금 판' 칸의 설명 참고.
+
    로딩 순서: … → nn-route.js → nn-settings.js → nn-notes.js
    ══════════════════════════════════════════════════════════════════ */
 (function(){
@@ -150,7 +154,7 @@
   }
 
   /* 글을 쓰는 동안 저장되면 잠깐 "저장됨 ✓" */
-  var lastInput = 0;
+  var lastInput = 0, saveBad = false;
   document.addEventListener('input', function(){ lastInput = Date.now(); }, true);
   document.addEventListener('keydown', function(){ lastInput = Date.now(); }, true);
   function hookSave(){
@@ -159,6 +163,7 @@
     var orig = k.save;
     var w = function(){
       var r = orig.apply(this, arguments);
+      if (r !== false) saveBad = false; else if (Date.now() - lastInput < 4000) saveBad = true;   /* ④ [새로 받기]가 본다 */
       if (r !== false && Date.now() - lastInput < 4000){ flashUntil = Date.now() + 1300; paint(); setTimeout(paint, 1350); }
       return r;
     };
@@ -353,6 +358,17 @@
   '#nnSet .st-top{display:flex;align-items:center;gap:var(--nn-sp-3);padding:var(--nn-sp-5) var(--nn-sp-5) var(--nn-sp-3)}',
   '#nnSet .st-h{font:600 var(--nn-fs-xs) var(--nn-font-label);letter-spacing:.24em;color:var(--nn-gold-2)}',
   '#nnSet .st-t{font-size:var(--nn-fs-xl);font-weight:700;margin-top:4px}',
+  /* ④ 지금 판 한 줄 */
+  '#nnSetVer{display:flex;align-items:center;gap:var(--nn-sp-2);margin:0 var(--nn-sp-5) var(--nn-sp-3);font-size:var(--nn-fs-sm);line-height:1.55;color:var(--nn-ink-3);font-variant-numeric:tabular-nums}',
+  '#nnSetVer .vr-i{width:7px;height:7px;border-radius:50%;flex:none;box-shadow:inset 0 0 0 1.5px currentColor}',
+  '#nnSetVer .vr-t{flex:1;min-width:0;word-break:keep-all}',
+  '#nnSetVer .vr-t b{font-weight:600;color:var(--nn-ink-2)}',
+  '#nnSetVer .vr-n{white-space:nowrap}',
+  '#nnSetVer.v-ok .vr-i{background:var(--nn-good);box-shadow:0 0 6px rgba(74,222,128,.6)}',
+  '#nnSetVer.v-ok .vr-t b{color:var(--nn-good)}',
+  '#nnSetVer.v-new{gap:var(--nn-sp-3);padding:11px 12px 11px 14px;border-radius:var(--nn-r-lg);background:var(--nn-gold-soft);border:1px solid var(--nn-gold-line);color:var(--nn-ink-2)}',
+  '#nnSetVer.v-new .vr-i{background:var(--nn-gold-2);box-shadow:0 0 6px rgba(232,196,126,.7)}',
+  '#nnSetVer.v-new .vr-t b{display:block;font-size:var(--nn-fs-md);font-weight:700;color:var(--nn-gold-2)}',
   '#nnSet .st-x{margin-left:auto;width:34px;height:34px;border-radius:50%;border:1px solid var(--nn-line);background:transparent;color:var(--nn-ink-2);cursor:pointer;font-size:15px}',
   '#nnSet .st-x:hover{color:var(--nn-ink);border-color:var(--nn-line-2)}',
   '#nnSet .st-tabs{display:flex;gap:4px;padding:0 var(--nn-sp-5);border-bottom:1px solid var(--nn-line)}',
@@ -424,6 +440,7 @@
   '  #nnSetOv{align-items:flex-end}',
   '  #nnSet{width:100%;height:92vh;height:92dvh;border-left:0;border-top:1px solid var(--nn-line);border-radius:var(--nn-r-xl) var(--nn-r-xl) 0 0;transform:translateY(24px)}',
   '  #nnSet .st-top{padding:var(--nn-sp-4) var(--nn-sp-4) var(--nn-sp-2)}',
+  '  #nnSetVer{margin:0 var(--nn-sp-4) var(--nn-sp-2)}',
   '  #nnSet .st-tabs{padding:0 var(--nn-sp-3);overflow-x:auto;scrollbar-width:none}',
   '  #nnSet .st-body{padding:var(--nn-sp-3) var(--nn-sp-4) var(--nn-sp-6)}',
   '  #nnSet .st-row{flex-wrap:wrap}',
@@ -474,6 +491,7 @@
       ov.innerHTML = '<div id="nnSet" role="dialog" aria-modal="true" aria-labelledby="nnSetT">'
         + '<div class="st-top"><div><div class="st-h">SETTINGS</div><div class="st-t" id="nnSetT">설정 · 백업</div></div>'
         + '<button type="button" class="st-x" aria-label="닫기">✕</button></div>'
+        + '<div id="nnSetVer" role="status"></div>'
         + '<div class="st-tabs" role="tablist"></div><div class="st-body"></div></div>';
       document.body.appendChild(ov);
       sheet = ov.querySelector('#nnSet');
@@ -484,6 +502,7 @@
       requestAnimationFrame(function(){ if (ov) ov.classList.add('show'); });
     }
     render();
+    paintVer(); checkVer();
     setTimeout(function(){ var t = sheet && sheet.querySelector('.st-tab.on'); if (t) try { t.focus({ preventScroll:true }); } catch(e) {} }, 60);
   }
   function close(){
@@ -507,6 +526,148 @@
     body.scrollTop = keepScroll;
     if (tab === 'data') fillData();
     if (editing){ var inp = body.querySelector('.st-edit input'); if (inp) try { inp.focus(); } catch(e) {} }
+  }
+
+  /* ══════════════════════════════════════════════════════════════════
+     ④ 지금 판 (2026-12-22)
+     "올린 뒤 휴대폰 · 노트북에 새 판이 들어왔는지"를 한 줄로 보여 준다.
+
+     무엇을 견주나 — 두 시각뿐이다.
+       이 화면이 올라간 때   지금 떠 있는 index.html 에 GitHub 이 붙여 준 날짜(document.lastModified).
+       사이트가 올라간 때    같은 파일의 날짜만 새로 물어본다(HEAD — 내용은 안 받는다).
+     GitHub Pages 는 올릴 때마다 모든 파일의 날짜를 새로 적으므로, 무엇을 고쳤든 저절로 맞는다.
+     사람이 판 번호를 적는 방식은 쓰지 않는다 — <meta name="nn-build"> 가 7월 값에 멈춰 있는 것처럼 잊힌다.
+
+     왜 HEAD 인가 — 서비스 워커(sw.js)는 GET 만 붙잡아 캐시에서 준다. HEAD 는 그대로 지나가서
+     늘 인터넷의 답을 듣고, 캐시(160개)를 한 칸도 쓰지 않는다.
+
+     [새로 받기] 는 기록을 하나도 지우지 않는다. 쓰던 칸을 저장시키고 → 클라우드에 올리고 → 새로고침만 한다.
+     저장 단추를 아직 안 누른 글이 있으면 먼저 묻는다.
+     ══════════════════════════════════════════════════════════════════ */
+  var VER_TRY = 'nn_ver_try';   /* sessionStorage — [새로 받기] 뒤 정말 바뀌었는지 볼 때만 */
+  var ver = { mine:0, latest:0, st:'', at:0, stuck:0 }, verSeq = 0;
+  function dateOf(doc){   /* 'MM/DD/YYYY hh:mm:ss' */
+    var m = /^(\d\d)\/(\d\d)\/(\d{4}) (\d\d):(\d\d):(\d\d)$/.exec(doc.lastModified || '');
+    return m ? new Date(+m[3], m[1] - 1, +m[2], +m[4], +m[5], +m[6]).getTime() : 0;
+  }
+  function docDate(){
+    var t = dateOf(document), now = Date.now(), off = 0;
+    if (!t) return 0;
+    /* 브라우저가 이 날짜를 이 기기 시간대가 아닌 시각으로 적을 때를 대비 — 방금 만든 빈 문서의 '지금'과 견줘 어긋난 만큼 뺀다 */
+    try { off = Math.round((dateOf(document.implementation.createHTMLDocument('')) - now) / 900000) * 900000; } catch(e) {}
+    if (Math.abs(off) <= 864e5) t -= off;
+    return Math.abs(now - t) < 3000 ? 0 : t;   /* 날짜가 안 붙어 온 문서면 브라우저가 '지금'을 준다 → 모르는 것으로 */
+  }
+  function headDate(r){ var t = r && r.headers ? Date.parse(r.headers.get('last-modified') || '') : 0; return t || 0; }
+  ver.mine = docDate();
+  if (!ver.mine && window.caches){   /* 못 읽는 브라우저 — 서비스 워커가 방금 담아 둔 같은 페이지의 날짜로 */
+    try { caches.match('./index.html').then(function(r){ if (!ver.mine){ ver.mine = headDate(r); paintVer(); } }).catch(function(){}); } catch(e) {}
+  }
+  function verDay(ms){
+    var d = new Date(ms), h = d.getHours(), y = d.getFullYear();
+    return (y !== new Date().getFullYear() ? y + '년 ' : '') + (d.getMonth() + 1) + '월 ' + d.getDate() + '일 (' + '일월화수목금토'.charAt(d.getDay()) + ') '
+      + (h < 12 ? '오전 ' : '오후 ') + (h % 12 || 12) + ':' + ('0' + d.getMinutes()).slice(-2);
+  }
+  function isNewer(a, b){ return a - b > 1500; }
+  function checkVer(force){
+    if (ver.st === 'busy') return;
+    if (navigator.onLine === false){ ver.st = 'off'; paintVer(); return; }
+    if (!force && ver.latest && Date.now() - ver.at < 15000) return;
+    var my = ++verSeq;
+    if (!ver.latest || force){ ver.st = 'wait'; paintVer(); }
+    function done(t){
+      if (my !== verSeq || ver.st === 'busy') return;
+      my = -1;
+      ver.at = Date.now(); ver.latest = t;
+      ver.st = !t || !ver.mine ? (navigator.onLine === false ? 'off' : 'unk') : isNewer(t, ver.mine) ? 'new' : 'ok';
+      paintVer();
+    }
+    setTimeout(function(){ done(0); }, 8000);
+    try {
+      fetch('index.html?nnv=' + Date.now(), { method:'HEAD', cache:'no-store' })
+        .then(function(r){ done(r.ok ? headDate(r) : 0); }, function(){ done(0); });
+    } catch(e) { done(0); }
+  }
+  function paintVer(){
+    var el = document.getElementById('nnSetVer'); if (!el) return;
+    var mine = ver.mine ? '<span class="vr-n">' + esc(verDay(ver.mine)) + '</span>' : '', t = '', b = '';
+    if (ver.st === 'ok') t = '<b>최신 판입니다</b> · ' + mine + '에 올림';
+    else if (ver.st === 'new'){
+      var wait = ver.stuck && !isNewer(ver.latest, ver.stuck);
+      t = '<b>' + (wait ? '새 판이 아직 이 기기에 오지 않았습니다' : '새 판이 있습니다') + '</b>'
+        + (wait ? '올린 직후에는 늦을 수 있습니다. 10분쯤 뒤에 다시 눌러 주세요.' : '<span class="vr-n">' + esc(verDay(ver.latest)) + '</span>에 올림')
+        + '<br>지금 화면은 ' + mine + ' 판';
+      b = '<button type="button" class="st-b pri" data-act="ver-get">새로 받기</button>';
+    }
+    else if (ver.st === 'busy') t = '<b>새 판을 받는 중…</b> 쓰던 글을 먼저 저장합니다';
+    else if (ver.st === 'off') t = '<b>오프라인</b> · 최신인지는 연결된 뒤에 알 수 있습니다' + (mine ? '<br>지금 화면은 ' + mine + ' 판' : '');
+    else if (ver.st === 'unk'){
+      t = '<b>최신인지 확인하지 못했습니다</b>' + (mine ? '<br>지금 화면은 ' + mine + ' 판' : '');
+      b = '<button type="button" class="st-b" data-act="ver-check">다시 확인</button>';
+    }
+    else t = '최신인지 확인하는 중…';
+    el.className = 'v-' + (ver.st || 'wait');
+    el.innerHTML = '<i class="vr-i" aria-hidden="true"></i><div class="vr-t">' + t + '</div>' + b;
+  }
+
+  /* 저장 단추를 아직 안 누른 글 찾기 — 노트 본문 · 메모처럼 쓰는 대로 저장되는 칸과 찾기 칸은 뺀다 */
+  var AUTO_SAVED = '#nnSet *, .note-title-input, #wdMemo, #wdTgHi, #wdTgLo, #fuMemo, .dg-q, #lkQ', typed = [];
+  function isField(t){ return !!(t && t.tagName && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !/^(checkbox|radio|range|color|file|button|submit|search|hidden)$/.test(t.type)))); }
+  document.addEventListener('focusin', function(e){ var t = e.target; if (isField(t) && t.__nnV0 === undefined) t.__nnV0 = t.value; }, true);
+  document.addEventListener('input', function(e){
+    var t = e.target;
+    if (isField(t) && typed.indexOf(t) < 0 && !t.matches(AUTO_SAVED) && !/찾|검색/.test((t.placeholder || '') + (t.getAttribute('aria-label') || ''))) typed.push(t);
+  }, true);
+  function unsaved(){
+    typed = typed.filter(function(t){ return t.isConnected; });
+    var L = typed.filter(function(t){ return t.value.trim() && t.value !== (t.__nnV0 || ''); });
+    if (!L.length) return L;
+    /* 저장한 뒤에도 글이 칸에 남는 화면이 많다(분기 복기 등) — 같은 글이 저장소에 이미 있으면 저장된 것. 너무 짧은 글은 우연히 같을 수 있어 그대로 묻는다 */
+    var all = [];
+    try { for (var i = 0; i < localStorage.length; i++) all.push(localStorage.getItem(localStorage.key(i)) || ''); } catch(e) {}
+    return L.filter(function(t){
+      var v = t.value.trim(), j = JSON.stringify(v).slice(1, -1);
+      return v.length < 4 || !all.some(function(x){ return x.indexOf(j) >= 0 || x.indexOf(v) >= 0; });
+    });
+  }
+  function askNewVer(){
+    if (ver.st === 'busy') return;
+    if (navigator.onLine === false){ ver.st = 'off'; paintVer(); return; }
+    var L = unsaved(), last = L[L.length - 1];
+    if (!L.length && !saveBad){ getNewVer(); return; }
+    var head = last && last.type !== 'password' ? last.value.trim().replace(/\s+/g, ' ') : '';
+    var msg = saveBad ? '방금 쓴 글이 이 기기에 저장되지 않았습니다. 글을 복사해 둔 뒤에 받으세요.'
+      : (head ? '‘' + (head.length > 24 ? head.slice(0, 24) + '…' : head) + '’' + (L.length > 1 ? ' 등 ' + L.length + '칸의' : '') : '입력하던 칸의') + ' 글이 저장 전인 것 같습니다. 새로 받으면 이 글은 사라집니다.';
+    if (window.__nnConfirm) window.__nnConfirm({ icon:'✎', title:'저장하지 않은 글이 있습니다', msg:msg, ok:'그래도 받기', onOk:getNewVer });
+  }
+  function getNewVer(){
+    var to = ver.latest;
+    ver.st = 'busy'; paintVer();
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch(e) {}
+    /* 메모 칸은 멈춘 지 0.5~0.6초 뒤 저장한다 — 그만큼 기다렸다가 클라우드에 올린다(길어도 6초). 못 올려도 이 기기에는 남아 다음에 올라간다 */
+    setTimeout(function(){
+      var gone = false, C = window.__nnCloud;
+      function go(){
+        if (gone) return; gone = true;
+        try {
+          sessionStorage.setItem(VER_TRY, String(to));
+          sessionStorage.setItem('nn_skip_intro', '1');
+          var a = document.querySelector('.page.active'), name = a && a.id ? a.id.replace(/^page-/, '') : '';
+          if (name && name !== 'home') sessionStorage.setItem('nn_return_page', name);   /* 보던 탭으로 — nn-polish 가 읽는다 */
+        } catch(e) {}
+        location.reload();
+      }
+      setTimeout(go, 6000);
+      Promise.resolve().then(function(){ return C && C.flush ? C.flush() : 0; }).catch(function(){}).then(go);
+    }, 750);
+  }
+  /* 새로 받고 돌아왔을 때 — 정말 바뀌었는지 알린다 */
+  function verBack(){
+    var to = 0;
+    try { to = +sessionStorage.getItem(VER_TRY) || 0; sessionStorage.removeItem(VER_TRY); } catch(e) {}
+    if (!to || !ver.mine) return;
+    if (isNewer(to, ver.mine)){ ver.stuck = to; toast('새 판이 아직 이 기기에 오지 않았습니다 — 10분쯤 뒤에 다시 받아 주세요', true); }
+    else toast('✓ 새 판을 받았습니다 · ' + verDay(ver.mine) + '에 올림');
   }
 
   /* ── 연결 ── */
@@ -765,6 +926,8 @@
     if ((a = t.getAttribute('data-restore'))){ askRestore(a); return; }
     if ((a = t.getAttribute('data-snap'))){ askSnap(a); return; }
     a = t.getAttribute('data-act');
+    if (a === 'ver-get'){ askNewVer(); return; }
+    if (a === 'ver-check'){ checkVer(true); return; }
     if (a === 'bgmenu'){ close(); setTimeout(function(){ var b = document.getElementById('bgSwitchBtn'); if (b) b.click(); }, 280); }
     else if (a === 'opacity'){ close(); setTimeout(function(){ if (window.__panelOpacityOpen) window.__panelOpacityOpen(); }, 280); }
     else if (a === 'login'){ close(); var w = document.querySelector('.nav-links .wbtn'); if (w) w.click(); }
@@ -854,6 +1017,9 @@
     /* 바뀐 것이 생겼는지(안 올라간 변경)는 이벤트가 없어서 가볍게 들여다본다 — 화면이 보일 때만 */
     setInterval(function(){ if (document.visibilityState !== 'hidden') { hookSave(); paint(); ensureGear(); } }, 2000);
     setTimeout(hookSave, 1500);
+    setTimeout(verBack, 1800);
+    window.addEventListener('online', function(){ if (isOpen()) checkVer(true); });
+    window.addEventListener('offline', function(){ if (isOpen()) checkVer(); });
   }
 
   injectCss();
