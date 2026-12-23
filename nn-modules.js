@@ -2638,6 +2638,12 @@
     if(r===0) return {t:'고점 근처',cls:'wl-dd-near'};
     return {t:'\u2212'+Math.abs(r).toFixed(1)+'%',cls:''};
   }
+  /* '고점에서 많이 빠진순' 정렬 값 (2026-12-23) — 카드의 '52주 고점 대비' 칸과 같은 기준.
+     신고가는 모두 0(내려온 게 없음), 칸이 없는 종목(1년 고점을 모르는 코인 · 시세를 못 받은 종목)은 null → 늘 맨 뒤 */
+  function ddVal(it,o){
+    if(!dd52(it,o)) return null;
+    return Math.min(0, o.price/rng52(it,o).hi-1);
+  }
   /* 52주 고점 대비 칸 색 — 시가총액(금빛)과 나란히 서도 '돈'처럼 안 보이게 흰 글자, 신고가만 금빛 */
   (function(){
     if(document.getElementById('nnWlDdCss')) return;
@@ -2670,7 +2676,7 @@
 
   /* 필터·정렬 컨트롤 */
   var MKTS=[['all','\uc804\uccb4'],['us','\ubbf8\uad6d'],['kr','\ud55c\uad6d'],['crypto','\ucf54\uc778']];
-  var SORTS=[['added','\ub4f1\ub85d\uc21c'],['chgdesc','\ub4f1\ub77d\ub960 \ub192\uc740\uc21c'],['chgasc','\ub4f1\ub77d\ub960 \ub0ae\uc740\uc21c'],['mcap','\uc2dc\uac00\ucd1d\uc561\uc21c'],['p52','52\uc8fc \uc704\uce58\uc21c'],['name','\uc774\ub984\uc21c']];
+  var SORTS=[['added','\ub4f1\ub85d\uc21c'],['chgdesc','\ub4f1\ub77d\ub960 \ub192\uc740\uc21c'],['chgasc','\ub4f1\ub77d\ub960 \ub0ae\uc740\uc21c'],['mcap','\uc2dc\uac00\ucd1d\uc561\uc21c'],['p52','52\uc8fc \uc704\uce58\uc21c'],['dd52','고점에서 많이 빠진순'],['name','\uc774\ub984\uc21c']];
   function renderCtl(V, data, shown){
     var host=document.getElementById('wlCtl'); if(!host) return;
     var cnt={all:data.length,us:0,kr:0,crypto:0};
@@ -2755,11 +2761,12 @@
         var oa=qo(a), ob=qo(b), va, vb;
         if(V.sort==='mcap'){ va=mcapUsd(oa); vb=mcapUsd(ob); }
         else if(V.sort==='p52'){ var ga=rng52(data[a],oa), gb=rng52(data[b],ob); va=oa?pct52(oa.price,ga.lo,ga.hi):null; vb=ob?pct52(ob.price,gb.lo,gb.hi):null; }
+        else if(V.sort==='dd52'){ va=ddVal(data[a],oa); vb=ddVal(data[b],ob); }
         else { va=gv(oa,'chg'); vb=gv(ob,'chg'); }
         if(va==null && vb==null) return 0;
         if(va==null) return 1;
         if(vb==null) return -1;
-        return (V.sort==='chgasc') ? (va-vb) : (vb-va);
+        return (V.sort==='chgasc'||V.sort==='dd52') ? (va-vb) : (vb-va);
       });
     }
     renderCtl(V, data, order.length);
