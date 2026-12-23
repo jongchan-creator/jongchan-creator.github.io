@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v21
+   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v22
    - /kr      : 코스피·코스닥 실시간 지수 (네이버)
    - /news    : 경제 뉴스 헤드라인 (매경·한경·연합 RSS)
    - /rates   : 미국 국채 수익률 (재무부 공식 API)
@@ -31,6 +31,19 @@
        SEC_UA        (꼭 필요) SEC 가 요구하는 '보내는 사람' 표시. 예) Hong Gildong hong@example.com
                      SEC 는 이름과 연락처가 없는 요청을 막는다(403). /sec13f 만 쓴다.
        OPENFIGI_KEY  (선택) OpenFIGI 무료 키. 없어도 되지만 넣으면 한 번에 100개씩 티커를 찾는다(없으면 10개).
+
+   v22 변경 (2026-12-23) — 관심종목 코인 카드가 비던 것 고침: 코인 값도 야후에서 먼저 받는다
+              v21 까지는 가격을 CryptoCompare → CoinGecko 에서만 받고, 야후는 가격이 있을 때 1년 값만 덧붙였다. 그런데 이 Worker 의
+              바깥 요청 기록(Cloudflare 통계 11/23~12/23)을 보니 CryptoCompare 는 전부 401(열쇠 필요), CoinGecko 는 열에 아홉이 429
+              (요청 많음)라 가격이 비었고, 야후는 전부 200 이었다.
+              · 아는 코인(COIN_ID 표 · 번호 붙은 야후 기호)은 야후 1년 일봉 한 번으로 가격 · 전일 대비 · 30일 흐름 · 1년 최고 · 최저를 만든다.
+                전일 대비는 홈 비트코인 칸과 같은 셈(마지막 두 종가, UTC 하루)이라 두 곳 숫자가 같다.
+              · 시가총액은 야후 v7 시세(쿠키 · crumb, /yq 와 같은 길)로 따로 — 2.5초 안에 안 오면 비워 둔다.
+              · 그 밖의 코인 · 야후가 안 될 때는 예전처럼 CoinGecko. CryptoCompare 는 뺐다.
+              · 표에 없는 코인을 '심볼-USD' 로 짐작해 값까지 쓰지 않는 까닭: ASSETS 가 미국에서 못 찾은 티커를 코인으로 다시 묻기 때문에,
+                이름만 같은 다른 코인의 값이 보유 종목에 들어갈 수 있다. (1년 값은 가격을 견준 뒤에만 덧붙인다 — v21 그대로)
+              · 야후 1년 일봉은 한 요청 안에서 같은 기호를 두 번 받지 않는다(홈은 us=BTC-USD 와 crypto=btc 를 함께 묻는다).
+              새로 넣을 설정값은 없다
 
    v21 변경 (2026-12-22) — 코인도 최근 1년 종가의 최고 · 최저
               /quote 의 암호화폐 칸에 hi1y · lo1y 를 더한다(미국 종목과 같은 야후 1년 일봉 종가). 기존 hi52 · lo52 는 그대로 24시간
@@ -356,13 +369,14 @@ export default {
         const kr = (url.searchParams.get('kr') || '').split(',').filter(Boolean);
         const cr = (url.searchParams.get('crypto') || '').split(',').filter(Boolean);
         const out = { us: {}, kr: {}, crypto: {} };
+        const y1 = {};   /* 야후 1년 일봉 — 같은 기호는 한 요청 안에서 한 번만 (v22) */
+        const year = s => y1[s] || (y1[s] = fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=1y&interval=1d', UA).then(r => r.json()));
 
         const tasks = [];
         // 미국: Yahoo v8 chart (키·쿠키 불필요, 시세·52주 제공)
         if (us.length) tasks.push(...us.map(async sym => {
           try {
-            const u = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(sym) + '?range=1y&interval=1d';
-            const d = await fetch(u, UA).then(r => r.json());
+            const d = await year(sym);
             const res = d && d.chart && d.chart.result && d.chart.result[0];
             if (!res) return;
             const m = res.meta || {};
@@ -412,33 +426,44 @@ export default {
             };
           } catch (e) {}
         }));
-        // 암호화폐: CoinGecko (시총 포함)
+        // 암호화폐 (v22): 아는 코인은 야후 1년 일봉 하나로 → 나머지 · 야후가 안 된 것은 CoinGecko
         if (cr.length) tasks.push((async () => {
-          const ID2SYM = { bitcoin:'BTC', ethereum:'ETH', solana:'SOL', ripple:'XRP', cardano:'ADA', dogecoin:'DOGE', binancecoin:'BNB', tron:'TRX', polkadot:'DOT', chainlink:'LINK', litecoin:'LTC', avalanche:'AVAX', 'avalanche-2':'AVAX', 'shiba-inu':'SHIB', sui:'SUI', aptos:'APT', near:'NEAR', stellar:'XLM', monero:'XMR', uniswap:'UNI', pepe:'PEPE', hyperliquid:'HYPE', toncoin:'TON', 'the-open-network':'TON' };
-          const SYM2ID = { BTC:'bitcoin', ETH:'ethereum', SOL:'solana', XRP:'ripple', ADA:'cardano', DOGE:'dogecoin', BNB:'binancecoin', TRX:'tron', DOT:'polkadot', LINK:'chainlink', LTC:'litecoin', AVAX:'avalanche-2', SHIB:'shiba-inu', SUI:'sui', APT:'aptos', NEAR:'near', XLM:'stellar', XMR:'monero', UNI:'uniswap', PEPE:'pepe', HYPE:'hyperliquid', TON:'the-open-network' };
-          const toks = cr.map(t => { const lc = t.toLowerCase(); return { tok: t, sym: ID2SYM[lc] || t.toUpperCase() }; });
-          // 1차: CryptoCompare (심볼 기반, 키 불필요, 서버 친화적)
-          try {
-            const fs = [...new Set(toks.map(x => x.sym))].join(',');
-            const d = await fetch('https://min-api.cryptocompare.com/data/pricemultifull?fsyms=' + encodeURIComponent(fs) + '&tsyms=USD', { headers: { 'Accept': 'application/json' } }).then(r => r.json());
-            const raw = d && d.RAW;
-            if (raw) toks.forEach(x => {
-              const o = raw[x.sym] && raw[x.sym].USD;
-              if (o && o.PRICE != null) out.crypto[x.tok] = { name: x.sym, price: o.PRICE, chg: o.CHANGEPCT24HOUR, mcap: o.MKTCAP || null, cur: 'USD', hi52: o.HIGH24HOUR || null, lo52: o.LOW24HOUR || null };
-            });
-          } catch (e) {}
-          // 2차 폴백: CoinGecko (id 기반)
+          const toks = cr.map(t => { const sym = COIN_SYM[t.toLowerCase()] || t.toUpperCase(); return { tok: t, sym, y: yahooCoin(sym) }; });
+          const known = toks.filter(x => x.y);
+          /* 시가총액은 덤 — 늦거나 막혀도 값은 그대로 나간다 */
+          const caps = known.length ? Promise.race([
+            yahooAuthed('https://query2.finance.yahoo.com/v7/finance/quote?symbols=' + encodeURIComponent([...new Set(known.map(x => x.y))].join(','))).catch(() => null),
+            new Promise(r => setTimeout(() => r(null), 2500))
+          ]) : null;
+          await Promise.all(known.map(async x => {
+            try {
+              const d = await year(x.y);
+              const o = coinQuote(d && d.chart && d.chart.result && d.chart.result[0], Date.now());
+              if (o) out.crypto[x.tok] = { name: x.sym.replace(/\d{4,}$/, ''), price: o.price, chg: o.chg, mcap: null, cur: 'USD', hi52: null, lo52: null, ...o.year };
+            } catch (e) {}
+          }));
           const missing = toks.filter(x => !out.crypto[x.tok]);
           if (missing.length) {
             try {
-              const ids = missing.map(x => SYM2ID[x.sym] || x.tok.toLowerCase()).join(',');
+              const ids = missing.map(x => COIN_ID[x.sym] || x.tok.toLowerCase()).join(',');
               const d2 = await fetch('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=' + encodeURIComponent(ids), { headers: { 'User-Agent': 'Mozilla/5.0', 'Accept': 'application/json' } }).then(r => r.json());
-              (Array.isArray(d2) ? d2 : []).forEach(o => {
-                const hit = missing.find(x => (SYM2ID[x.sym] || x.tok.toLowerCase()) === o.id);
-                if (hit) out.crypto[hit.tok] = { name: (o.symbol || o.id).toUpperCase(), price: o.current_price, chg: o.price_change_percentage_24h, mcap: o.market_cap || null, cur: 'USD', hi52: o.high_24h || null, lo52: o.low_24h || null };
-              });
+              await Promise.all((Array.isArray(d2) ? d2 : []).map(async o => {
+                for (const hit of missing.filter(x => (COIN_ID[x.sym] || x.tok.toLowerCase()) === o.id)) {
+                  const c = out.crypto[hit.tok] = { name: (o.symbol || o.id).toUpperCase(), price: o.current_price, chg: o.price_change_percentage_24h, mcap: o.market_cap || null, cur: 'USD', hi52: o.high_24h || null, lo52: o.low_24h || null };
+                  if (hit.y) continue;                    /* 야후는 방금 물어봤다 */
+                  try {                                    /* 표에 없는 코인 — 값을 견줘 같은 코인일 때만 1년 값 · 흐름 선 */
+                    const d = await year(c.name + '-USD');
+                    const y = coinYear(d && d.chart && d.chart.result && d.chart.result[0], c.price, Date.now());
+                    if (y) Object.assign(c, yearFields(y));
+                  } catch (e) {}
+                }
+              }));
             } catch (e) {}
           }
+          const got = await caps;
+          (((got && got.ok && got.data && got.data.quoteResponse) || {}).result || []).forEach(q => {
+            if (q && q.marketCap > 0) known.forEach(x => { const c = out.crypto[x.tok]; if (c && !c.mcap && x.y === q.symbol) c.mcap = q.marketCap; });
+          });
         })());
 
         await Promise.all(tasks);
@@ -459,34 +484,6 @@ export default {
               const rows = [...t.matchAll(/\["(\d{8})",\s*([\d.]+),\s*([\d.]+),\s*([\d.]+),\s*([\d.]+)/g)];
               const closes = rows.map(m => parseFloat(m[5])).filter(v => !isNaN(v));
               if (closes.length >= 3) out.kr[code].spark = closes.slice(-30);
-            } catch (e) {}
-          }));
-        }
-
-        /* 암호화폐 1년 최고 · 최저 + 스파크라인 (v21) — 야후 1년 일봉 종가, 안 되면 스파크라인만 CryptoCompare 30일
-           out.crypto 의 키는 요청한 그대로(bitcoin·btc 등)라 심볼로 바꿔서 조회한다 */
-        if (cr.length) {
-          await Promise.all(cr.map(async tok => {
-            const o = out.crypto[tok];
-            if (!o) return;
-            const sym = String(o.name || tok).toUpperCase();
-            try {
-              const d = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(YAHOO_COIN[sym] || sym + '-USD') + '?range=1y&interval=1d', UA)
-                .then(r => r.json());
-              const y = coinYear(d && d.chart && d.chart.result && d.chart.result[0], o.price, Date.now());
-              if (y) {
-                if (y.spark.length >= 3) o.spark = y.spark;
-                if (y.hi != null) { o.hi1y = y.hi; o.lo1y = y.lo; }
-              }
-            } catch (e) {}
-            if (o.spark) return;
-            try {
-              const d = await fetch('https://min-api.cryptocompare.com/data/v2/histoday?fsym=' + encodeURIComponent(sym) + '&tsym=USD&limit=29')
-                .then(r => r.json());
-              const arr = d && d.Data && d.Data.Data;
-              if (Array.isArray(arr) && arr.length) {
-                o.spark = arr.map(x => x.close).filter(v => v != null);
-              }
             } catch (e) {}
           }));
         }
@@ -822,7 +819,7 @@ export default {
       if (url.pathname !== '/' && url.pathname !== '') {
         return new Response(JSON.stringify({ error: 'unknown path', path: url.pathname }), { status: 404, headers: cors });
       }
-      return json({ ok: true, v: 21, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
+      return json({ ok: true, v: 22, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
     } catch (e) {
       return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: cors });
     }
@@ -987,11 +984,29 @@ function compactChart(d) {
   };
 }
 
-/* ── v17 Yahoo 쿠키 · crumb — 이 Worker(아이솔레이트)가 살아 있는 동안 1시간 기억. 401 · 403 이면 한 번 새로 받는다 ── */
-/* ── v21 코인 1년 최고 · 최저 ──
-   야후 기호가 '심볼-USD' 가 아닌 코인(같은 이름의 다른 코인이 먼저 있어 번호가 붙음). 표에 없으면 '심볼-USD' 로 묻고,
-   틀린 코인이면 아래 값 비교에서 걸러진다. */
+/* ── v21 · v22 코인 ──
+   COIN_ID  = 심볼 → CoinGecko 이름. 이 표에 있는 코인만 '아는 코인'으로 보고 야후 값을 그대로 쓴다.
+   COIN_SYM = 이름(bitcoin …) → 심볼.
+   YAHOO_COIN = 야후 기호가 '심볼-USD' 가 아닌 코인(같은 이름의 다른 코인이 먼저 있어 번호가 붙음) */
+const COIN_ID = { BTC:'bitcoin', ETH:'ethereum', SOL:'solana', XRP:'ripple', ADA:'cardano', DOGE:'dogecoin', BNB:'binancecoin', TRX:'tron', DOT:'polkadot', LINK:'chainlink', LTC:'litecoin', AVAX:'avalanche-2', SHIB:'shiba-inu', SUI:'sui', APT:'aptos', NEAR:'near', XLM:'stellar', XMR:'monero', UNI:'uniswap', PEPE:'pepe', HYPE:'hyperliquid', TON:'the-open-network' };
+const COIN_SYM = Object.assign({ avalanche:'AVAX', toncoin:'TON' }, Object.fromEntries(Object.entries(COIN_ID).map(([s, id]) => [id, s])));
 const YAHOO_COIN = { SUI: 'SUI20947-USD', TON: 'TON11419-USD', PEPE: 'PEPE24478-USD', APT: 'APT21794-USD', HYPE: 'HYPE32196-USD', UNI: 'UNI7083-USD' };
+/* 종목 검색에서 고르면 심볼이 SUI20947 처럼 번호째 저장된다 — 그것은 야후 기호 그대로다. 모르는 코인은 '' */
+function yahooCoin(sym) {
+  if (YAHOO_COIN[sym]) return YAHOO_COIN[sym];
+  return (COIN_ID[sym] || /^[A-Z][A-Z0-9]*?\d{4,}$/.test(sym)) ? sym + '-USD' : '';
+}
+const yearFields = y => Object.assign(y.spark.length >= 3 ? { spark: y.spark } : {}, y.hi != null ? { hi1y: y.hi, lo1y: y.lo } : {});
+/* 야후 1년 일봉 하나로 코인 카드 값 만들기 — 값 · 전일 대비(미국 종목과 같은 셈) · 1년 값 · 흐름 선. 값이 낡았으면(3일 넘게 멈춤) null */
+function coinQuote(res, now) {
+  const m = (res && res.meta) || {}, price = m.regularMarketPrice;
+  if (!(price > 0) || (m.regularMarketTime && now / 1000 - m.regularMarketTime > 3 * 86400)) return null;
+  const q = res.indicators && res.indicators.quote && res.indicators.quote[0];
+  const c = ((q && q.close) || []).filter(v => v > 0);
+  const prev = c.length >= 2 ? c[c.length - 2] : null;
+  const y = coinYear(res, price, now);
+  return { price, chg: prev ? (price - prev) / prev * 100 : null, year: y ? yearFields(y) : {} };
+}
 /* 야후 1년 일봉 → { hi, lo, spark } · 다른 코인이면 null · 기록이 1년이 안 되면 hi · lo 는 null */
 function coinYear(res, price, now) {
   const ts = (res && res.timestamp) || [];
@@ -1004,6 +1019,8 @@ function coinYear(res, price, now) {
   const full = now / 1000 - t[0] >= 358 * 86400 && c.length >= 330;   /* 1년을 다 채운 기록일 때만 '1년 최고' */
   return { hi: full ? Math.max(...c) : null, lo: full ? Math.min(...c) : null, spark: c.slice(-30) };
 }
+
+/* ── v17 Yahoo 쿠키 · crumb — 이 Worker(아이솔레이트)가 살아 있는 동안 1시간 기억. 401 · 403 이면 한 번 새로 받는다 ── */
 const BUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 let YC = null;
 async function yahooCrumb(force) {
