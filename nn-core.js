@@ -2766,7 +2766,8 @@ var MEDIA_SEED_CONTENT = '<div class="np-note" contenteditable="false" style="bo
 window.__nnLocalOnlyKeys = {
   nn_local_touch_v1:1, nn_last_push_v1:1, nn_push_size_v1:1, nn_cloud_snap_idx_v1:1, nn_cloud_seen_v1:1,
   nn_last_sync:1, nn_auto_snap_v1:1, nn_export_hide_v1:1, nn_last_export_v1:1, nn_vault_rescue_v1:1,
-  nn_restore_mark_v1:1, nn_sync_uid_v1:1, nn_sync_nomerge_v1:1, nn_gone_floor_v1:1
+  nn_restore_mark_v1:1, nn_sync_uid_v1:1, nn_sync_nomerge_v1:1, nn_gone_floor_v1:1,
+  nn_item_base_v1:1, nn_item_time_v1:1
 };
 
 /* ── 되돌렸다는 표시 ──
@@ -3172,6 +3173,356 @@ window.__nnGone = (function(){
   return { VK:VK, GK:GK, toMap:toMap, toArr:toArr, dead:dead, revive:revive, shouldDrop:shouldDrop, hash:hash, touch:touch,
            newer:newer, takeNewer:takeNewer,
            settle:settle, mergeInto:mergeInto, reviveStored:reviveStored, look:look, record:record };
+})();
+
+/* ══════════════════════════════════════════════════════════════════════
+   노트 밖의 기록 합치기 (2026-12-23 · §0-BW) — 관심종목 · 투자 논거 · 매매 일지 · 자산 · D-DAY · 설정 …
+
+   왜 덮였나
+     노트(vault)가 아닌 묶음은 두 기기가 어긋나면 합치지 않고 '이 기기 것'을 통째로 올렸다. 그래서 휴대폰에서 담은
+     종목 · 고친 수량이, 그 사실을 모르는 노트북이 무언가 저장하는 순간(시세 자동 저장만으로도) 사라졌다.
+
+   어떻게 막나 — 바탕을 두고 셋을 견준다
+     기기마다 '마지막으로 클라우드와 맞춘 내용'의 지문을 항목마다 적어 둔다(바탕 · nn_item_base_v1).
+       · 바탕과 같은 쪽은 안 고친 것 → 고친 쪽을 둔다.   · 둘 다 고쳤으면 나중에 고친 쪽(nn_item_time_v1).
+       · 한쪽에만 있으면: 바탕에 없던 것 = 새로 더한 것 → 남긴다. 바탕 그대로이고 다른 쪽에 지운 때가 적혀 있으면 = 지운 것 → 뺀다.
+         지웠어도 다른 쪽에서 고쳤으면 남긴다. 지운 때가 안 적혀 있으면 지운 것이 아니라 잃은 것으로 보고 남긴다.
+       · 두 기기가 거의 동시에 올려 클라우드가 뒤로 갔으면(고친 때가 이 기기보다 이르다) 이 기기의 새것을 지키고 다시 올린다.
+     고친 때는 클라우드 문서에도 칸 하나(nn_item_ed_v1)로 같이 올린다 — 옛 화면은 이 칸을 모르므로 없으면 '옛 화면이 올린 것'이다.
+       옛 화면이 올린 값이 이 기기가 예전에 본 옛 값이면 받지 않는다(옛 내용을 든 채 올린 것이다).
+
+   ⚠ 숫자는 섞지 않는다. 자산 · 주식 · 매매 기록은 한 줄(수량 · 평단 · 통화 …)을 통째로 한쪽 것으로 둔다. 더하지도 평균 내지도 않는다.
+     저절로 바뀌는 칸(지금 시세 · 배당 · 환율)만 따로 본다 — 안 그러면 시세 자동 저장이 '나중에 고친 것'이 되어 수량을 덮는다.
+   ⚠ 애매하면 남긴다. 목록이 한꺼번에 비어 버린 저장(10개 이상 · 절반 넘게)은 사고로 보고 지운 것으로 치지 않는다.
+
+   모양(칸마다 어떻게 견줄지)은 SHAPE 표 한 곳. 표에 없는 새 칸은 통째로 하나로 본다(나중에 고친 쪽).
+     { list, id }  목록 — 항목마다        { map }  이름표 묶음 — 이름표마다
+     { rec, free } 한 항목 — free 면 칸마다 따로, 아니면 통째로 한 덩어리. f: 칸마다 다른 모양 · tie: 함께 다닐 칸들
+     { rows } 복습 기록 — 양쪽을 모은다    max  늦은 쪽    quiet  저절로 바뀌는 칸(밀려도 알리지 않는다)
+   ══════════════════════════════════════════════════════════════════════ */
+window.__nnKeep = (function(){
+  var ED = 'nn_item_ed_v1', KEEP_MS = 180 * 86400000, MAX_T = 2500, MAX_P = 1500;
+  function isObj(v){ return !!v && typeof v === 'object' && !Array.isArray(v); }
+  function has(o, k){ return Object.prototype.hasOwnProperty.call(o, k); }
+
+  /* ── 모양 표 ── */
+  var ATOM = {}, Q = { quiet:1 }, MAXV = { max:1, quiet:1 };
+  var WHOLE = { rec:1 };
+  function list(id, item, o){ var n = { list:1, id:id, item:item || ATOM }; if (o) Object.keys(o).forEach(function(k){ n[k] = o[k]; }); return n; }
+  function map(item, f){ return { map:1, item:item || ATOM, f:f || {} }; }
+  function key(){ var a = arguments; return function(x){ for (var i = 0; i < a.length; i++) if (isObj(x) && x[a[i]] !== undefined && x[a[i]] !== null && x[a[i]] !== '') return a[i] + ':' + x[a[i]]; return null; }; }
+  var byId = key('id'), SAME = function(){ return null; };      /* SAME: 이름표가 없는 것 — 내용이 같으면 같은 것 */
+  var WORDS = list(SAME, ATOM);
+  var SHAPE = {
+    nn_watchlist_v1: list(function(x){ return isObj(x) && x.sym ? x.market + ':' + String(x.sym).toLowerCase() : null; }, WHOLE),
+    nn_wl_memo_v1: map(), nn_wl_alert_v1: map(), nn_wl_names_v1: map(Q), nn_wl_view_v1: { rec:1, free:1, quiet:1 },
+    nn_rx_follow_v1: map({ rec:1, free:1 }, { _t:MAXV, _tbMig:WORDS }),
+    nn_rx_pins_v1: map({ rec:1, free:1, f:{ pin:WORDS, hide:WORDS } }, { _t:MAXV }), nn_rx_crit_v1: map(map(), { _t:MAXV }), nn_rx_univ_v1: WORDS,
+    nn_conviction_v1: list(byId, { rec:1, free:1, f:{ history:list(SAME, ATOM), updatedAt:MAXV } }),
+    nn_journal_v1: list(byId, { rec:1, free:1, tie:['date', 'action', 'asset', 'price', 'qty'] }),
+    nn_review_v1: map({ rec:1, free:1 }), nn_diary_v1: map(), nn_week_note_v1: map(), nn_book_goal_v1: map(),
+    nn_dday_v1: list(byId, WHOLE), nn_dday_hide_v1: WORDS, nn_relations_v1: list(byId, WHOLE), nn_thread_meta_v1: map(),
+    nn_custom_tabs_v1: list(byId, WHOLE), nn_hidden_tabs_v1: WORDS, nn_thesis_tags_v1: WORDS, nn_book_categories_v1: list(key('name'), WHOLE),
+    nn_bg_list_v1: list(byId, WHOLE), nn_macrowatch_v1: list(key('url', 'name'), WHOLE), nn_recent_v1: list(key('t'), WHOLE, { quiet:1 }),
+    nn_apt_fav_v1: list(function(x){ return isObj(x) && x.apt ? x.lawd + ':' + x.apt : null; }, WHOLE), nn_ticker_v1: map(),
+    nn_share_map_v1: map(), nn_share_bulk_v1: map(), nn_policy_v1: { rec:1, free:1, quiet:1 },
+    nn_bq_state_v1: { rec:1, free:1, tie:['day', 'set', 'i'], quiet:1, f:{ seen:map(Q), hide:map(), keep:map() } },
+    nn_srs_log_v1: { rows:3000 },
+    nn_tb_watch: list(key('sym'), { rec:1, free:1, f:{ m:Q } }),
+    nn_hold_v2: list(key('sym', 'tk'), WHOLE), nn_hold_order: list(SAME, ATOM, { quiet:1 }),
+    nn_hub_v1: list(key('url', 'name'), WHOLE), nn_refdesk_v1: list(key('label'), { rec:1, free:1, f:{ chips:list(key('url', 'name'), WHOLE) } }),
+    nn_masters_v2: { rec:1, free:1, f:{ list:list(byId, WHOLE) } },
+    nn_assets_v1: { rec:1, free:1, f:{
+      fx:Q, blur:Q, assets:list(byId, WHOLE), debts:list(byId, WHOLE), incomes:list(byId, WHOLE), realty:list(byId, WHOLE), divGoals:list(byId, WHOLE),
+      stocks:list(byId, { rec:1, f:{ curPrice:Q, divPerShare:Q, name:ATOM } }), sectors:WORDS, snapshots:list(key('d'), WHOLE), goal:map(), rebal:map() } }
+      /* scenario · paper(모의 투자: 현금 · 보유 · 거래가 서로 맞아야 한다)는 통째로 */
+  };
+
+  /* ── 지문 — 빈 값('' · null · [] · {})은 모두 '없음'으로 같게 본다 ── */
+  function empty(v){ return v === undefined || v === null || v === '' || (typeof v === 'object' && !Object.keys(v).length); }
+  function canon(v){
+    if (Array.isArray(v)) return '[' + v.map(function(x){ return empty(x) ? 'null' : canon(x); }).join(',') + ']';
+    if (isObj(v)) return '{' + Object.keys(v).filter(function(k){ return !empty(v[k]); }).sort().map(function(k){ return JSON.stringify(k) + ':' + canon(v[k]); }).join(',') + '}';
+    return JSON.stringify(v);
+  }
+  function hash(s){
+    var a = 0xdeadbeef, b = 0x41c6ce57, i, c;
+    for (i = 0; i < s.length; i++){ c = s.charCodeAt(i); a = Math.imul(a ^ c, 2654435761); b = Math.imul(b ^ c, 1597334677); }
+    a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
+    b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
+    return (4294967296 * (2097151 & b) + (a >>> 0)).toString(36);
+  }
+  function hv(v){ return empty(v) ? '' : hash(canon(v)); }
+
+  /* 저장본(글자) → 값. 표에 있는 칸만 풀어 보고, 모양이 다르면 통째로 하나 */
+  function fits(n, v){ return n.list || n.rows ? Array.isArray(v) : (n.map || n.rec ? isObj(v) : true); }
+  function parse(k, raw){
+    if (raw === null || raw === undefined) return { n:ATOM, v:undefined, raw:raw };
+    var n = SHAPE[k];
+    if (n) try{ var v = JSON.parse(raw); if (fits(n, v)) return { n:n, v:v, raw:raw }; }catch(e){}
+    return { n:ATOM, v:raw, raw:raw, odd:!!n };
+  }
+  /* 목록의 항목마다 이름표 — 같은 이름표가 또 나오면 뒤에 번호 */
+  function ids(n, a){
+    var seen = {};
+    return a.map(function(x){
+      var id = n.id(x); if (id === null) id = '=' + (typeof x === 'string' && x.length < 40 ? x : hash(canon(x)));
+      id = id.replace(/\//g, '\u2215');
+      seen[id] = (seen[id] || 0) + 1;
+      return seen[id] > 1 ? id + '~' + seen[id] : id;
+    });
+  }
+  function names(n, L, C){ var o = {}, r = []; [L, C].forEach(function(x){ Object.keys(x || {}).forEach(function(k){ if (!has(o, k)){ o[k] = 1; r.push(k); } }); }); return r; }
+  function pick(o, ks){ var r = {}; ks.forEach(function(k){ if (o && has(o, k)) r[k] = o[k]; }); return r; }
+  /* 한 항목을 견줄 덩어리로 나눈다 → [{p: 자리 이름, ks: 칸들, n: 모양}] */
+  function split(n, L, C){
+    var f = n.f || {}, tie = n.tie || [], rest = [], out = [];
+    names(n, L, C).forEach(function(k){
+      if (has(f, k)) out.push({ p:k, ks:[k], n:f[k] });
+      else if (tie.indexOf(k) >= 0) return;
+      else if (n.free) out.push({ p:k, ks:[k], n:ATOM });
+      else rest.push(k);
+    });
+    if (tie.length) out.push({ p:'*', ks:tie, n:ATOM, many:1 });
+    if (rest.length) out.push({ p:'*', ks:rest, n:ATOM, many:1 });
+    return out;
+  }
+  /* 항목 하나의 지문 — 지웠는지 · 그 뒤로 고쳤는지 볼 때. 저절로 바뀌는 칸은 빼고 */
+  function solid(n, v){
+    if (n.quiet && !n.rec && !n.list && !n.map) return undefined;
+    if ((n.rec || n.map) && isObj(v)){
+      var o = {};
+      Object.keys(v).forEach(function(k){ var c = n.f && has(n.f, k) ? n.f[k] : (n.map ? n.item : ATOM), s = c.list || c.map || c.rec || !c.quiet ? v[k] : undefined; if (s !== undefined) o[k] = s; });
+      return o;
+    }
+    return v;
+  }
+  function itemHash(n, v){ return hv(solid(n, v)) || '0'; }
+
+  /* 값 하나의 모든 자리 → { 자리: 지문 }. quiet: 저절로 바뀌는 자리 · item: 항목(더하고 지우는 단위) 자리 */
+  function atoms(n, v, p, out, q, it){
+    if (n.rows) return;
+    if (n.list && Array.isArray(v)){
+      var a = ids(n, v);
+      a.forEach(function(id, i){ var s = p + id; out[s] = itemHash(n.item, v[i]); it[s] = 1; if (n.quiet) q[s] = 1; if (n.item.f || n.item.free) atoms(n.item, v[i], s + '/', out, q, it); });
+      out[p + '#'] = hash(a.join('|')); q[p + '#'] = 1;
+      return;
+    }
+    if (n.map && isObj(v)){
+      Object.keys(v).forEach(function(k){
+        var c = has(n.f, k) ? n.f[k] : n.item, s = p + k.replace(/\//g, '\u2215');
+        if (c === ATOM || c.quiet || !fits(c, v[k])){ out[s] = hv(v[k]) || '0'; if (c.quiet) q[s] = 1; else it[s] = 1; }
+        else { if (!has(n.f, k)){ out[s] = itemHash(c, v[k]); it[s] = 1; } atoms(c, v[k], s + '/', out, q, it); }
+      });
+      return;
+    }
+    if (n.rec && isObj(v)){
+      split(n, v, null).forEach(function(x){
+        var s = p + x.p, w = x.many ? pick(v, x.ks) : v[x.p];
+        if ((x.n.list || x.n.map || x.n.rec || x.n.rows) && fits(x.n, w)) atoms(x.n, w, s + '/', out, q, it);
+        else { var h = hv(w); if (h) out[s] = h; if (x.n.quiet || n.quiet) q[s] = 1; }
+      });
+      return;
+    }
+    var h1 = hv(v); if (h1) out[p] = h1; if (n.quiet) q[p] = 1;
+  }
+  function look(k, raw){ var o = { h:{}, q:{}, it:{} }, x = parse(k, raw); if (raw !== null && raw !== undefined) atoms(x.n, x.v, x.n === ATOM ? '.' : '', o.h, o.q, o.it); return o; }
+
+  /* ── 견주기 ── x: { b 바탕 | null, p 예전에 본 옛 지문들, n 이 판 뒤에 생긴 항목, tl · tc 고친 때, old 옛 화면이 올린 것 } */
+  function stale(x, s, h){ var a = x.p && x.p[s]; return !!(x.old && a && a.indexOf(h) >= 0); }
+  function decide(x, s, hl, hc, quiet){
+    var tl = +x.tl[s] || 0, tc = +x.tc[s] || 0;
+    if (hl === hc){ if (tl || tc) x.t[s] = Math.max(tl, tc); return '='; }
+    var w = '', clash = false;
+    if (x.b){
+      var b = x.b[s] || ''; if (b === '0') b = '';
+      if (hc === b) w = 'L';
+      else if (hl === b) w = (x.old ? stale(x, s, hc) : tl > tc) ? 'L' : 'C';
+      else if (stale(x, s, hc)) w = 'L';
+    } else if (!hl || !hc) w = hl ? 'L' : 'C';
+    if (!w){ clash = true; w = tc > tl ? 'C' : 'L'; }
+    var t = w === 'C' ? tc : tl; if (t) x.t[s] = t;
+    if (!quiet){
+      if (clash){ if (w === 'C') x.r.lostL++; else x.r.lostC++; }
+      if (w === 'C') x.r.got++;
+    }
+    return w;
+  }
+  function later(a, b){ return (typeof a === typeof b ? a >= b : String(a) >= String(b)) ? a : b; }
+
+  /* 한쪽에만 있는 항목을 남길 것인가. side: 있는 쪽. 없는 쪽에 적힌 때 = 지운 때 */
+  function keepOne(x, s, h, side, quiet){
+    var known = !!(x.b && has(x.b, s)), same = known && x.b[s] === h, tl = +x.tl[s] || 0, tc = +x.tc[s] || 0, drop;
+    if (side === 'L') drop = same && (x.old ? !(x.n && x.n[s]) : tc > tl);      /* 옛 화면은 지운 때를 못 적는다 — 이 판 뒤에 생긴 항목이면 몰라서 빠진 것으로 본다 */
+    else drop = (known && !same) ? stale(x, s, h) : (!x.mass && !!x.b && (x.old ? (known ? tl > 0 : tl > 0 && stale(x, s, h)) : tl > tc));
+    var own = side === 'L' ? tl : tc, other = side === 'L' ? tc : tl;
+    if (!drop){
+      if (own || other) x.t[s] = other >= own && other ? other + 1 : own;      /* 지운 때보다 늦게 적어 둔다 — 안 그러면 다음 기기가 다시 지운다 */
+      if (side === 'C' && !quiet) x.r.got++;
+    } else { x.t[s] = side === 'L' && tc <= tl ? Math.max(Date.now(), tl + 1) : Math.max(tl, tc); if (!quiet){ if (side === 'L') x.r.dropped++; else x.r.gone++; } }
+    return !drop;
+  }
+  /* 남긴 항목 속의 고친 때도 챙긴다 */
+  function carry(x, s, side){ var t = side === 'L' ? x.tl : x.tc; Object.keys(t).forEach(function(k){ if (k.indexOf(s + '/') === 0) x.t[k] = t[k]; }); }
+
+  function merge(n, L, C, p, x, quiet){
+    var i;
+    quiet = quiet || !!n.quiet;
+    if (n.rows){
+      var seen = {}, all = [];
+      [L, C].forEach(function(a){ (Array.isArray(a) ? a : []).forEach(function(e){ var k = Array.isArray(e) ? e[0] + '|' + e[1] : canon(e); if (!seen[k]){ seen[k] = 1; all.push(e); } }); });
+      all.sort(function(a, b){ return (a && a[1] || 0) - (b && b[1] || 0); });
+      return all.length > n.rows ? all.slice(-n.rows) : all;
+    }
+    if (n.list && Array.isArray(L) && Array.isArray(C)){
+      var li = ids(n, L), ci = ids(n, C), lm = {}, cm = {}, res = {}, mass0 = x.mass;
+      li.forEach(function(id, j){ lm[id] = L[j]; }); ci.forEach(function(id, j){ cm[id] = C[j]; });
+      if (x.b){
+        var had = ci.filter(function(id){ return has(x.b, p + id); }), lost = had.filter(function(id){ return !has(lm, id); });
+        if (lost.length >= 10 && lost.length > had.length * 0.5) x.mass = true;
+      }
+      names(n, lm, cm).forEach(function(id){
+        var s = p + id, inL = has(lm, id), inC = has(cm, id);
+        if (inL && inC){ res[id] = part(n.item, lm[id], cm[id], s, x, quiet); return; }
+        if (keepOne(x, s, itemHash(n.item, inL ? lm[id] : cm[id]), inL ? 'L' : 'C', quiet)){ res[id] = inL ? lm[id] : cm[id]; carry(x, s, inL ? 'L' : 'C'); }
+      });
+      x.mass = mass0;
+      /* 순서 — 바꾼 쪽의 순서를 바탕으로, 다른 쪽에만 있는 것은 제 앞의 항목 뒤에 끼운다 */
+      var w = decide(x, p + '#', hash(li.join('|')), hash(ci.join('|')), true), a = w === 'C' ? ci : li, o = w === 'C' ? li : ci;
+      var out = a.filter(function(id){ return has(res, id); });
+      o.forEach(function(id, j){
+        if (!has(res, id) || out.indexOf(id) >= 0) return;
+        var at = -1; for (var z = j - 1; z >= 0 && at < 0; z--) at = out.indexOf(o[z]);
+        out.splice(at + 1, 0, id);
+      });
+      return out.map(function(id){ return res[id]; });
+    }
+    if (n.map && isObj(L) && isObj(C)){
+      var m = {};
+      names(n, L, C).forEach(function(k){
+        var own = has(n.f, k), c = own ? n.f[k] : n.item, s = p + k.replace(/\//g, '\u2215'), inL = has(L, k), inC = has(C, k), v;
+        if (inL && inC){ v = part(c, L[k], C[k], s, x, quiet); if (v !== undefined) m[k] = v; return; }
+        if (own || c.quiet){ m[k] = inL ? L[k] : C[k]; return; }
+        var it = inL ? L[k] : C[k], h = c === ATOM || !fits(c, it) ? (hv(it) || '0') : itemHash(c, it);
+        if (keepOne(x, s, h, inL ? 'L' : 'C', quiet)){ m[k] = it; carry(x, s, inL ? 'L' : 'C'); }
+      });
+      return m;
+    }
+    if (n.rec && isObj(L) && isObj(C)){
+      var r = {}, take = {};
+      split(n, L, C).forEach(function(g){
+        var s = p + g.p, a1 = g.many ? pick(L, g.ks) : L[g.p], b1 = g.many ? pick(C, g.ks) : C[g.p];
+        if (g.many){ var from = decide(x, s, hv(a1), hv(b1), quiet) === 'C' ? C : L; g.ks.forEach(function(k){ if (has(from, k)) take[k] = from[k]; }); }
+        else { var v = part(g.n, a1, b1, s, x, quiet); if (v !== undefined) take[g.p] = v; }
+      });
+      names(n, L, C).forEach(function(k){ if (has(take, k)) r[k] = take[k]; });
+      return r;
+    }
+    return one(n, L, C, p, x, quiet);
+  }
+  function one(n, L, C, s, x, quiet){
+    if (n.max && !empty(L) && !empty(C)){ if (L !== C) x.t[s] = Math.max(+x.tl[s] || 0, +x.tc[s] || 0); return later(L, C); }
+    var w = decide(x, s, hv(L), hv(C), quiet || !!n.quiet);
+    return w === 'C' ? C : (w === '=' && L === undefined ? C : L);
+  }
+  /* 자리 하나 — 속을 나눠 볼 수 있는 모양이면 안으로, 아니면 통째로 */
+  function part(n, L, C, s, x, quiet){
+    if ((n.list || n.map || n.rec || n.rows) && (fits(n, L) || L === undefined) && (fits(n, C) || C === undefined) && !(L === undefined && C === undefined)){
+      var e = n.list || n.rows ? [] : {};
+      if (n.rec && !n.free && !n.f) return one(ATOM, L, C, s, x, quiet);        /* 통째로 한 덩어리 */
+      if (n.item !== ATOM || n.list || n.map || n.rec || n.rows) return merge(n, L === undefined ? e : L, C === undefined ? e : C, s + '/', x, quiet);
+    }
+    return one(n, L, C, s, x, quiet);
+  }
+
+  /* 칸 하나 합치기 — x.b 가 null 이면 바탕을 모르는 것(이 판을 처음 쓰는 기기) */
+  function mergeKey(k, lraw, craw, x){
+    if (typeof craw !== 'string') return lraw;
+    if (lraw === null || lraw === undefined) return craw;      /* 이 기기에 칸이 없다 — 지운 것인지 알 수 없으니 받는다 */
+    if (lraw === craw) return craw;
+    var l = parse(k, lraw), c = parse(k, craw);
+    if (l.odd && !c.odd){ x.r.lostL++; return craw; }           /* 이 기기 것이 깨졌다 */
+    if (c.odd && !l.odd){ x.r.lostC++; return lraw; }
+    if (l.n === ATOM || c.n === ATOM) return one(ATOM, lraw, craw, '.', x, false);
+    var m = merge(l.n, l.v, c.v, '', x, false), cm = canon(m);
+    return cm === canon(c.v) ? craw : (cm === canon(l.v) ? lraw : JSON.stringify(m));
+  }
+
+  /* ── 묶음 하나 ──
+     keys: 묶음의 칸들 · local(k): 이 기기의 저장본 · cd: 클라우드 문서 · led: 장부 { base:{칸:{b, p, n}}, time:{칸:{자리:ms}} }
+     → { out:{칸: 저장본}, t:{칸:{자리:ms}}, changed:[이 기기와 달라진 칸], behind: 클라우드와 다른가, r:{ 셈 } } */
+  function mergeGroup(keys, local, cd, led){
+    var ct = readTimes(cd), res = { out:{}, t:{}, changed:[], behind:false, r:{ lostL:0, lostC:0, got:0, dropped:0, gone:0 } };
+    keys.forEach(function(k){
+      var l = local(k), c = typeof cd[k] === 'string' ? cd[k] : null, B = led.base[k];
+      var x = { b:B ? B.b : null, p:B && B.p, n:B && B.n, tl:led.time[k] || {}, tc:(ct && ct[k]) || {}, old:!ct, t:{}, r:res.r };
+      var m = mergeKey(k, l, c, x);
+      if (l === null && c === null) return;
+      res.out[k] = m;
+      if (c === null || l === null || l === c) x.t = union(x.tl, x.tc);
+      else [x.tl, x.tc].forEach(function(t){ Object.keys(t).forEach(function(s){ if (!has(x.t, s)) x.t[s] = Math.max(+x.tl[s] || 0, +x.tc[s] || 0); }); });      /* 지운 때도 같이 나른다 */
+      if (Object.keys(x.t).length) res.t[k] = x.t;
+      if (m !== l && !(l !== null && c !== null && sameKey(k, m, l))) res.changed.push(k);
+      if (m !== c) res.behind = true;
+    });
+    return res;
+  }
+  function sameKey(k, a, b){ if (a === b) return true; if (!SHAPE[k]) return false; try{ return canon(JSON.parse(a)) === canon(JSON.parse(b)); }catch(e){ return false; } }
+  function union(a, b){ var o = {}; [a, b].forEach(function(m){ Object.keys(m || {}).forEach(function(s){ o[s] = Math.max(+o[s] || 0, +m[s] || 0); }); }); return o; }
+
+  /* 고친 때 — 클라우드 문서에 넣고 빼기 */
+  function readTimes(cd){ try{ var o = JSON.parse(cd[ED]); return o && isObj(o.t) ? o.t : null; }catch(e){ return null; } }
+  function prune(t){
+    var a = [], cut = Date.now() - KEEP_MS, o = {};
+    Object.keys(t || {}).forEach(function(k){ Object.keys(t[k]).forEach(function(s){ if (+t[k][s] > cut) a.push([k, s, +t[k][s]]); }); });
+    if (a.length > MAX_T){ a.sort(function(x, y){ return y[2] - x[2]; }); a.length = MAX_T; }
+    a.forEach(function(e){ (o[e[0]] = o[e[0]] || {})[e[1]] = e[2]; });
+    return o;
+  }
+  function writeTimes(t){ return JSON.stringify({ v:1, t:prune(t) }); }
+
+  /* 저장할 때 — 무엇이 바뀌었는지 찾아 고친 때를 적는다(없어진 항목에는 지운 때). 앞의 때보다 늘 크게(시계가 느린 기기라도 '보고 이어 고친 것'은 안 진다) */
+  function under(s, gone){ for (var i = s.indexOf('/'); i > 0; i = s.indexOf('/', i + 1)) if (gone(s.slice(0, i))) return true; return false; }
+  function mark(time, k, a, b, now){
+    var t = time[k] || {}, n = 0;
+    function put(s){ t[s] = Math.max(now, (+t[s] || 0) + 1); n++; }
+    Object.keys(b).forEach(function(s){ if (a[s] !== b[s]) put(s); });
+    Object.keys(a).forEach(function(s){ if (!has(b, s) && s.slice(-1) !== '#' && !under(s, function(p){ return has(a, p) && !has(b, p); })) put(s); });
+    if (n) time[k] = t;
+    return n > 0;
+  }
+  function stamp(time, k, oldRaw, newRaw, now){
+    if (oldRaw === newRaw || (SHAPE[k] && SHAPE[k].rows)) return false;
+    return mark(time, k, look(k, oldRaw).h, look(k, newRaw).h, now);
+  }
+  /* 백업으로 되돌린 칸 — 바탕과 달라진 것은 모두 지금 고친(지운) 것 */
+  function restored(led, k, raw, now){ if (raw === null || (SHAPE[k] && SHAPE[k].rows)) return; mark(led.time, k, led.base[k] ? led.base[k].b : {}, look(k, raw).h, now); }
+
+  /* 맞춘 뒤 장부 고치기 — local: 이 기기에 지금 있는 것 · cloud: 방금 클라우드와 맞춘 것 · t: 그 고친 때
+     둘이 같은 자리만 바탕을 옮긴다. 다른 자리(다른 기기 것이라 아직 이 기기에 안 넣은 것)는 옛 바탕 그대로 → 다음에 받는다 */
+  function settle(led, k, local, cloud, t){
+    if (cloud === null || cloud === undefined) return;
+    if (SHAPE[k] && SHAPE[k].rows) return;
+    var first = !led.base[k], B = led.base[k] || { b:{} }, l = look(k, local), c = local === cloud ? l : look(k, cloud), b = {}, P = B.p || {}, N = B.n || {}, T = led.time[k] || {}, s;
+    for (s in l.h) if (l.h[s] === c.h[s]){
+      b[s] = l.h[s];
+      if (!l.q[s] && has(B.b, s) && B.b[s] !== l.h[s]){ var a = (P[s] || []).filter(function(h){ return h !== B.b[s] && h !== l.h[s]; }); a.push(B.b[s]); delete P[s]; P[s] = a.slice(-4); }
+      if (l.it[s] && !first && !has(B.b, s)) N[s] = 1;
+      if (t && +t[s]) T[s] = +t[s];
+    }
+    for (s in B.b) if (!has(b, s) && (has(l.h, s) || has(c.h, s))) b[s] = B.b[s];
+    Object.keys(N).forEach(function(z){ if (!has(b, z)) delete N[z]; });
+    /* 양쪽에서 없어진 항목 — 지운 때와 마지막 지문은 남겨 둔다(그 사실을 모르는 기기가 되살리지 못하게) */
+    for (s in B.b) if (!has(b, s) && B.b[s] && !l.q[s] && s.slice(-1) !== '#' && !under(s, function(p){ return !has(l.h, p) && has(B.b, p); })) P[s] = (P[s] || []).filter(function(h){ return h !== B.b[s]; }).concat(B.b[s]).slice(-4);
+    if (t) Object.keys(t).forEach(function(z){ if (!has(l.h, z) && !has(c.h, z)) T[z] = +t[z]; });
+    Object.keys(T).forEach(function(z){ if (!has(l.h, z) && !has(c.h, z) && under(z, function(p){ return has(T, p) && !has(l.h, p) && !has(c.h, p); })) delete T[z]; });
+    var pk = Object.keys(P); if (pk.length > MAX_P) pk.slice(0, pk.length - MAX_P).forEach(function(z){ delete P[z]; });
+    var nb = { b:b }; if (Object.keys(P).length) nb.p = P; if (Object.keys(N).length) nb.n = N;
+    led.base[k] = nb;
+    if (Object.keys(T).length) led.time[k] = T; else delete led.time[k];
+  }
+
+  return { ED:ED, SHAPE:SHAPE, look:look, mergeGroup:mergeGroup, mergeKey:mergeKey, readTimes:readTimes, writeTimes:writeTimes, prune:prune, stamp:stamp, restored:restored, settle:settle, sameKey:sameKey };
 })();
 
 window.KnowledgeNotes = {
@@ -7002,6 +7353,8 @@ window.addEventListener('storage', function(e){
 
   /* 청약 일정 — ASSETS 청약 모듈이 채워 넣음 */
   var subCache=[];
+  /* 다른 기기에서 바뀐 일정이 그 자리에서 들어왔을 때 다시 그린다 (index.html 동기화 · §0-BW) */
+  window.__ddRender=function(){ try{ renderDday(); }catch(e){} };
   window.__ddSetSub=function(list){
     subCache=Array.isArray(list)?list:[];
     try{ renderDday(); }catch(e){}

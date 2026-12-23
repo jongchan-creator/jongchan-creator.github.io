@@ -849,7 +849,7 @@
     var host = document.getElementById('nnSetSnap'); if (!host) return;
     snapRows = rows;
     if (!rows.length){ host.innerHTML = '<div class="st-empty">아직 없습니다. 동기화가 무언가를 덮어쓰기 직전에만 생깁니다 — 없으면 그런 일이 없었다는 뜻입니다.</div>'; return; }
-    host.innerHTML = rows.slice(0, 12).map(function(r){
+    host.innerHTML = rows.slice(0, 30).map(function(r){      /* 12 → 30: '밀린 쪽' 사본이 보통 사본에 가려지지 않게 (§0-BW) */
       return '<div class="st-bk"><div class="st-l"><div class="st-n">' + esc(GROUPK[r.group] || r.group) + ' <span class="st-tag">' + (r.source === 'cloud' ? '클라우드 쪽' : '이 기기 쪽') + '</span></div>'
         + '<div class="st-d">' + esc(dayLabel(r.at)) + ' ' + hm(r.at) + (r.why ? ' · ' + esc(r.why) : '') + '</div></div>'
         + '<button type="button" class="st-b" data-snap="' + esc(r.key) + '">되돌리기</button></div>';
