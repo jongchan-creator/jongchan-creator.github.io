@@ -291,7 +291,10 @@
        · 지운 예시 글 표시(_seedGone)   → 합집합 — 지운 예시가 되살아나지 않게
      '통째로 덮어쓰기'도 고를 수 있다(예전 방식 — 예전 상태로 돌아가고 싶을 때).
      어느 쪽이든 먼저 지금 상태를 '되돌리기 직전' 스냅샷으로 떠 둔다.
-     ⚠ 이 기기에서 지운 글이 파일에는 남아 있으면 합치기로 다시 나타난다(지운 기록을 따로 두지 않으므로).
+     ⚠ 이 기기에서 지운 글이 파일에는 남아 있으면 합치기로 다시 나타난다 — 파일을 일부러 불러온 것이므로 '되살린 것'으로 본다.
+       2026-12-22 (§0-BQ): 그렇게 돌아온 글은 다른 기기의 지운 표시(_gone)가 다시 없애지 못한다(__nnMarkRestored 가 적는다).
+     2026-12-23 (§0-BT): 기기끼리의 동기화는 같은 글이면 '나중에 고친 쪽'을 남기지만, 파일 합치기는 그대로 '이 기기 것'이다.
+       '통째로 덮어쓰기'로 바뀐 글은 지금 고친 것으로 적어, 다른 기기의 글이 되돌린 것을 다시 덮지 못하게 한다.
      ══════════════════════════════════════════════════════ */
   function isObj(v){ return !!v && typeof v === 'object' && !Array.isArray(v); }
   function idOf(el){
@@ -326,7 +329,7 @@
     if(isObj(L) && isObj(B)){
       if(depth >= lim) return L;                /* 이름표 하나의 속(하루치 일기 · 종목 한 칸)은 섞지 않는다 */
       Object.keys(B).forEach(function(k){
-        if(k === '_seedGone') return;
+        if(k === '_seedGone' || k === '_gone') return;
         if(!(k in L)){ L[k] = B[k]; st.items++; }
         else L[k] = mergeVal(L[k], B[k], depth + 1, st, gone, lim);
       });
@@ -351,6 +354,10 @@
       /* 이 기기에 남아 있는 지운 예시도 그대로 둔다(이 기기 것을 건드리지 않음) — 파일 쪽만 거른다 */
     }
     var out = mergeVal(L, B, 0, st, gone, k === 'nn_knowledge_vault_v2' ? 2 : 1);
+    /* 지운 표시는 양쪽을 모은다 — 개수에는 넣지 않는다 (§0-BQ) */
+    if(window.__nnGone && isObj(L) && isObj(B) && (Array.isArray(L._gone) || Array.isArray(B._gone))){
+      out._gone = window.__nnGone.toArr(window.__nnGone.toMap(L._gone, B._gone));
+    }
     var v = JSON.stringify(out);
     return { v:v, how:(st.items ? 'merged' : 'keep'), items:st.items };
   }
@@ -399,7 +406,7 @@
       Object.keys(plan.write).forEach(function(k){
         try{ localStorage.setItem(k, plan.write[k]); ok++; done.push(k); }catch(e){ fail++; }
       });
-      if(window.__nnMarkRestored) window.__nnMarkRestored(done);
+      if(window.__nnMarkRestored) window.__nnMarkRestored(done, mode !== 'replace');
       if(window.__nnFreeze) window.__nnFreeze(done);
       plan.report.ok = ok; plan.report.fail = fail;
       return plan.report;
