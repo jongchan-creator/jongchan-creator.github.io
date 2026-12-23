@@ -2774,13 +2774,13 @@ window.__nnLocalOnlyKeys = {
    동기화 블록이 다음에 클라우드와 맞출 때 이 표시를 읽어 "되돌린 내용이 기준"으로 처리한다.
    이 표시가 없으면, 로그인하지 않은 채 되돌린 뒤 로그인했을 때 클라우드의 옛 내용이
    방금 되돌린 것을 다시 덮어쓸 수 있다. */
-window.__nnMarkRestored = function(keys){
+window.__nnMarkRestored = function(keys, merged){      /* merged: 파일 '합치기' — 같은 글은 이 기기 것이 남은 경우 */
   /* 되돌린 노트 · 칸은 '되살린 것'으로 적는다 — 다른 기기가 들고 있는 지운 표시가 다시 없애지 못하게 (§0-BQ).
      되돌리기 전에 알던 지운 표시는 이 창의 메모리에 남아 있다 */
   try{
     var E = window.__nnGone, K = window.KnowledgeNotes;
     if (E && (keys || []).some(function(k){ return k === E.VK || k === E.GK; })
-        && E.reviveStored(function(k, v){ localStorage.setItem(k, v); }, K && K.data && K.data._gone)
+        && E.reviveStored(function(k, v){ localStorage.setItem(k, v); }, K && K.data && K.data._gone, { data:K && K.data, all:!merged })
         && keys.indexOf(E.VK) < 0) keys = keys.concat([E.VK]);
     if (E && keys && keys.indexOf(E.VK) >= 0 && window.__nnFreeze) window.__nnFreeze([E.VK]);
   }catch(e){}
@@ -2829,6 +2829,15 @@ window.__nnFreeze = function(keys){
      · 칸(그룹)이 없어져도 안의 글은 칸 밖으로 나올 뿐 지워지지 않는다.
    예시 글 · 예시 칸은 예전 표시(_seedGone · §0-BN)가 맡는다 — 여기서는 다루지 않는다.
    배열 + id 모양인 까닭: 새로고침하지 않은 옛 화면의 합치기도 '없는 id 는 더한다'라서, 이 표시를 잃지 않고 날라 준다.
+
+   같은 글을 두 기기에서 고쳤을 때 (2026-12-23 · §0-BT) — 나중에 고친 쪽을 남긴다
+     예전 합치기는 같은 글이면 늘 '이 기기 것'을 남겼다. 그래서 휴대폰에서 고친 글이, 고친 줄 모르는 노트북이
+     무언가 저장하는 순간 노트북의 옛 글로 덮였다. 이제 글마다 찍힌 고친 때(ed)를 견준다.
+     · ed 는 save() 만 찍는다(글의 내용이 바뀌었을 때만). 열어만 본 시각(mtime)은 견주는 데 쓰지 않는다.
+     · 이미 있던 ed 보다 늘 크게 찍는다 — 시계가 느린 기기라도 '보고 이어 고친 글'이 앞의 글에 지지 않는다.
+     · 어느 쪽이 늦은지 모르면(표시가 없거나 같음) 예전처럼 이 기기 것을 남긴다.
+     · 밀린 쪽은 부르는 곳(index.html)이 스냅샷으로 떠 둔다.
+     · 백업 되돌리기로 바뀐 글은 '지금 고친 것'으로 적는다 — 안 그러면 다른 기기의 새 글이 되돌린 것을 다시 덮는다.
    ══════════════════════════════════════════════════════════════════════ */
 window.__nnGone = (function(){
   var VK = 'nn_knowledge_vault_v2', GK = 'nn_knowledge_groups_v1';
@@ -2873,6 +2882,44 @@ window.__nnGone = (function(){
     var d = whenOf(n.date), t = Math.max(+n.ed || 0, d);
     if (!n.ed) t = Math.max(t, +n.mtime || 0, +n.ctime || 0);
     return t;
+  }
+
+  /* 두 기기의 같은 글을 견줄 때 쓰는 '고친 때'. touch 와 달리 mtime 은 보지 않는다(열기만 해도 바뀐다).
+     ed 가 있는데 수정한 날짜(date)가 그보다 늦으면 옛 화면(ed 를 안 찍는 코드)에서 고친 것이다.
+     다만 시차만큼(30분 단위) 벌어진 것은 다른 나라에서 쓴 날짜일 뿐이니 ed 를 믿는다 */
+  function editedAt(n){
+    var e = +n.ed || 0, d = whenOf(n.date);
+    if (!e) return d || +n.ctime || 0;
+    if (d - e < 60000) return e;
+    var off = (d - e) % 1800000;
+    return (off < 60000 || off > 1740000) ? e : d;
+  }
+  function newer(a, b){ return editedAt(a) > editedAt(b); }      /* a 가 b 보다 나중에 고친 것인가 — 모르면 false */
+  function revAt(n){ var r = n.srs; return r ? (Date.parse(r.last_review || r.last || '') || 0) : 0; }
+  /* 글 to 를 from 의 내용으로 통째로 바꾼다. 복습 기록은 더 나중에 복습한 쪽, 열어 본 시각은 늦은 쪽 */
+  function takeOver(to, from){
+    var keep = revAt(to) > revAt(from) ? { srs:to.srs, mem:to.mem } : null, mt = Math.max(+to.mtime || 0, +from.mtime || 0);
+    Object.keys(to).forEach(function(k){ if (!(k in from)) delete to[k]; });
+    Object.keys(from).forEach(function(k){ to[k] = from[k]; });
+    if (keep){ to.srs = keep.srs; if (keep.mem === undefined) delete to.mem; else to.mem = keep.mem; }
+    if (mt) to.mtime = mt;
+  }
+  /* base 저장본의 글 가운데 other 쪽이 나중에 고친 것을 바꿔 넣는다. 돌려주는 것: 바꾼 글의 수
+     sure = true 면 other 에 고친 때(ed)가 분명히 찍힌 글만 · 예시 글은 뺀다 */
+  function takeNewer(base, other, sure){
+    var n = 0;
+    eachArr(base, function(a, t){
+      if (!Array.isArray(other[t])) return;
+      var by = {};
+      other[t].forEach(function(x){ if (isObj(x) && x.id) by[x.id] = x; });
+      a.forEach(function(x){
+        var o = isObj(x) && x.id ? by[x.id] : null;
+        if (!o || (sure && (!o.ed || isEx(x.id)))) return;
+        if (!newer(o, x) || sameParts(parts(o), parts(x))) return;
+        takeOver(x, o); n++;
+      });
+    });
+    return n;
   }
 
   /* 표시 목록 → { id: 표시 }. 같은 id 는 늦은 쪽을 살린다 */
@@ -2972,7 +3019,7 @@ window.__nnGone = (function(){
   function mergeInto(L, LG, C, CG, o){
     o = o || {};
     var before = JSON.stringify(L._gone || []);
-    var m = toMap(L._gone, C._gone), seed = {}, r = { added:0, dropped:0, adopted:0, groups:0 };
+    var m = toMap(L._gone, C._gone), seed = {}, r = { added:0, dropped:0, adopted:0, newer:0, groups:0 };
     [L._seedGone, C._seedGone].forEach(function(a){ if (Array.isArray(a)) a.forEach(function(id){ seed[id] = 1; }); });
     if (Object.keys(seed).length) L._seedGone = Object.keys(seed);
     var here = {}, hereG = {};
@@ -2987,23 +3034,23 @@ window.__nnGone = (function(){
         if (!isObj(x) || !x.id || !dead(m, x.id) || isEx(x.id)) continue;
         var ok = shouldDrop(m, x, o.base || 0);
         /* 겹친 단어 합치기처럼 '지우면서 다른 글에 내용을 옮긴' 경우 — 옮겨 받은 글도 함께 가져와야 내용이 남는다.
-           그 글을 이 기기에서 따로 고쳤으면 가져올 수 없으니 지우지 않는다 */
+           그 글을 이 기기에서 더 나중에 고쳤으면(누가 늦은지 모르면 아직 안 올린 것이면) 가져올 수 없으니 지우지 않는다 */
         var take = [];
         if (ok) (m[x.id].w || []).forEach(function(id){
           var lw = here[id], cw = find(C, id);
           if (!lw || !cw || hash(lw) === hash(cw)) return;
           var lt = touch(lw);
-          if ((o.base > 0 && lt > o.base) || lt > touch(cw)) ok = false; else take.push([lw, cw]);
+          if (newer(cw, lw)) take.push([lw, cw]);
+          else if (newer(lw, cw) || (o.base > 0 && lt > o.base) || lt > touch(cw)) ok = false; else take.push([lw, cw]);
         });
         if (!ok){ revive(m, x.id); continue; }
-        take.forEach(function(p){
-          Object.keys(p[0]).forEach(function(k){ if (!(k in p[1])) delete p[0][k]; });
-          Object.keys(p[1]).forEach(function(k){ p[0][k] = p[1][k]; });
-          r.adopted++;
-        });
+        take.forEach(function(p){ takeOver(p[0], p[1]); r.adopted++; });
         a.splice(i, 1); delete here[x.id]; r.dropped++;
       }
     });
+
+    /* ①-2 두 기기에 다 있는 글 — 다른 기기에서 나중에 고쳤으면 그쪽 내용으로 (§0-BT) */
+    r.newer = takeNewer(L, C, false);
 
     /* ② 다른 기기에서 새로 쓴 글을 더한다 — 이 기기에서 지운 글은 빼고 */
     Object.keys(C).forEach(function(t){
@@ -3042,21 +3089,32 @@ window.__nnGone = (function(){
 
     var out = toArr(m);
     if (out.length || Array.isArray(L._gone)) L._gone = out;
-    r.changed = !!(r.added || r.dropped || r.adopted || r.groups || JSON.stringify(L._gone || []) !== before);
+    r.changed = !!(r.added || r.dropped || r.adopted || r.newer || r.groups || JSON.stringify(L._gone || []) !== before);
     return r;
   }
 
   /* 저장소에 방금 되돌려 넣은 저장본 — 거기 든 글 · 칸은 모두 '되살린 것'으로 적는다.
-     carry: 되돌리기 전에 알던 지운 표시(되돌린 저장본에는 없다) */
-  function reviveStored(write, carry){
+     carry: 되돌리기 전에 알던 지운 표시(되돌린 저장본에는 없다)
+     was: 되돌리기 전 이 창의 기록 — 그것과 내용이 달라진 글은 '지금 고친 것'으로 적는다(§0-BT).
+          { data, all } · all 이면 전에 없던 글도(통째로 되돌렸을 때). 파일 합치기에서는 없던 글은 본래의 고친 때를 둔다 */
+  function reviveStored(write, carry, was){
     try{
       var raw = localStorage.getItem(VK); if (!raw) return false;
       var V = JSON.parse(raw); if (!isObj(V)) return false;
-      var m = toMap(V._gone, carry), ids = Object.keys(m); if (!ids.length) return false;
+      var m = toMap(V._gone, carry), ids = Object.keys(m); if (!ids.length && !was) return false;
+      if (was && isObj(was.data)){
+        var now = Date.now(), old = {};
+        eachArr(was.data, function(a){ a.forEach(function(x){ if (isObj(x) && x.id) old[x.id] = x; }); });
+        eachArr(V, function(a){ a.forEach(function(x){
+          if (!isObj(x) || !x.id || isEx(x.id)) return;
+          var o = old[x.id];
+          if (o ? !sameParts(parts(o), parts(x)) : was.all) x.ed = Math.max(now, (+x.ed || 0) + 1, ((o && +o.ed) || 0) + 1);
+        }); });
+      }
       var G = null; try{ G = JSON.parse(localStorage.getItem(GK) || 'null'); }catch(e){}
       eachArr(V, function(a){ a.forEach(function(x){ if (x && x.id) revive(m, x.id); }); });
       Object.keys(G || {}).forEach(function(t){ if (Array.isArray(G[t])) G[t].forEach(function(x){ if (x && x.id) revive(m, x.id); }); });
-      V._gone = toArr(m);
+      if (ids.length) V._gone = toArr(m);
       var next = JSON.stringify(V); if (next === raw) return false;
       write(VK, next);
       return true;
@@ -3077,7 +3135,7 @@ window.__nnGone = (function(){
     Object.keys(cur.items).forEach(function(id){
       var c = cur.items[id], p = prev.items[id];
       if (!p){ if (known) revive(map(), id); return; }
-      if (!sameParts(p.f, c.f)){ c.o.ed = now; (edited[c.t] = edited[c.t] || []).push(id); }
+      if (!sameParts(p.f, c.f)){ c.o.ed = Math.max(now, (+c.o.ed || 0) + 1); (edited[c.t] = edited[c.t] || []).push(id); }
     });
     Object.keys(prev.items).forEach(function(id){
       var p = prev.items[id];
@@ -3112,6 +3170,7 @@ window.__nnGone = (function(){
   }
 
   return { VK:VK, GK:GK, toMap:toMap, toArr:toArr, dead:dead, revive:revive, shouldDrop:shouldDrop, hash:hash, touch:touch,
+           newer:newer, takeNewer:takeNewer,
            settle:settle, mergeInto:mergeInto, reviveStored:reviveStored, look:look, record:record };
 })();
 
@@ -3435,6 +3494,19 @@ window.KnowledgeNotes = {
       this._lastRaw = raw; this._lastGroupsRaw = graw;
       return false;
     }
+    /* 열려 있는 글의 지금 내용 — 다시 읽은 뒤 달라졌으면 편집기도 새 내용으로 그린다 (§0-BT) */
+    var openWas = {};
+    Object.keys(this.activeIds || {}).forEach(function(t){
+      var n = self.activeIds[t] && (self.data[t] || []).filter(function(x){ return x && x.id === self.activeIds[t]; })[0];
+      if (n) openWas[t] = { id:n.id, title:n.title, content:n.content };
+    });
+    var card = null;      /* 커서가 놓인 단어 · 영상 카드 */
+    try{ card = document.activeElement && document.activeElement.closest && document.activeElement.closest('.lex-card, .media-card'); }catch(e){}
+    var cardNote = function(){
+      var id = card && String(card.id || '').replace(/^item-/, '');
+      return id ? (self.data.lexicon || []).concat(self.data.media || []).filter(function(x){ return x && x.id === id; })[0] : null;
+    };
+    var cw = cardNote(); if (cw) cw = { title:cw.title, content:cw.content };
     this._adoptStore(d);
     try { g = graw ? JSON.parse(graw) : null; } catch(e) { g = null; }
     if (g && typeof g === 'object' && !Array.isArray(g)) {
@@ -3456,6 +3528,13 @@ window.KnowledgeNotes = {
       var id = self.activeIds[t];
       if (id && !(self.data[t] || []).some(function(n){ return n && n.id === id; })) { self.activeIds[t] = null; gone.push(t); }
     });
+    /* 'save' 는 뺀다 — 이 창에서 방금 친 글자가 화면에만 있을 때라, 다시 그리면 그 글자가 사라진다 */
+    if (why !== 'save') {
+      this._repaintOpen(openWas, why);
+      /* 커서가 놓인 카드의 내용이 바뀌었으면 커서를 놓아 아래에서 바로 다시 그리게 한다 */
+      var cn = cw && cardNote();
+      if (cn && (cn.title !== cw.title || cn.content !== cw.content)) try{ document.activeElement.blur(); }catch(e6){}
+    }
     var paint = function(){
       var types = ['books','lexicon','economics','media','daily','stock'];
       try{ (window.__nnCustomTabs ? window.__nnCustomTabs() : []).forEach(function(t){ if (t && t.id) types.push(t.id); }); }catch(e){}
@@ -3487,6 +3566,32 @@ window.KnowledgeNotes = {
       window.__nnToast('다른 창에서 바뀐 기록을 먼저 불러왔습니다 — 방금 한 작업은 한 번 더 해 주세요');
     }
     return true;
+  },
+
+  /* 열어 둔 글이 다른 기기에서 고친 내용으로 바뀌었으면 편집기를 바로 다시 그린다 (2026-12-23 · §0-BT).
+     편집기는 화면에 있는 글을 통째로 저장하므로, 옛 내용을 띄운 채 두면 한 글자만 이어 써도 새 내용을 덮는다.
+     커서가 놓여 있어도 미루지 않는다 — 방금 이 기기에서 쓴 글이었다면 그쪽이 더 늦어 애초에 바뀌지 않는다. */
+  _repaintOpen: function(was, why) {
+    var self = this, n = 0;
+    Object.keys(was || {}).forEach(function(t){
+      var w = was[t];
+      if (self.activeIds[t] !== w.id) return;
+      var now = (self.data[t] || []).filter(function(x){ return x && x.id === w.id; })[0];
+      if (!now || (now.title === w.title && now.content === w.content)) return;
+      var main = document.getElementById(t + '-editor-main');
+      if (!main || !main.querySelector('.note-editable-body')) return;
+      var area = main.querySelector('.editor-scroll-area'), top = area ? area.scrollTop : 0, y = window.scrollY || 0;
+      try{
+        if (t === 'thesis') { if (window.ThesisApp && window.ThesisApp.repaint) window.ThesisApp.repaint(w.id); }
+        else self.renderEditor(t);
+        n++;
+      }catch(e){ try{ console.warn('[notes] 열린 글 다시 그리기 실패', e); }catch(_){} }
+      area = main.querySelector('.editor-scroll-area');
+      if (area) area.scrollTop = top;
+      try{ window.scrollTo(0, y); }catch(e2){}
+    });
+    if (n && why === 'cloud' && window.__nnToast) window.__nnToast('다른 기기에서 고친 내용이 있어, 열어 둔 글을 새 내용으로 바꿔 보여 드립니다');
+    return n;
   },
 
   save: function() {
@@ -7514,11 +7619,14 @@ window.ThesisApp = (function(){
     if(nb) nb.onclick=function(){ create(); };
   }
 
-  function open(id){
+  /* quiet: 열려 있는 글을 새 내용으로 다시 그리기만 한다 — 열어 본 때를 안 찍고, 저장도 안 하고, 자리도 그대로 (§0-BT) */
+  function open(id, quiet){
     var k=KN(); if(!k) return;
     var n=byId(id); if(!n) return;
-    n.mtime=Date.now();
-    k.activeIds.thesis=id; k.save();
+    if(quiet!==true){
+      n.mtime=Date.now();
+      k.activeIds.thesis=id; k.save();
+    }
     k.renderEditor('thesis');
     var wrap=document.getElementById('thWrap');
     var layout=document.getElementById('thesis-editor-layout');
@@ -7554,7 +7662,7 @@ window.ThesisApp = (function(){
         else { sa.appendChild(mb); sa.appendChild(sb); }
       }
     }
-    try{ window.scrollTo(0,0); }catch(e){}
+    if(quiet!==true) try{ window.scrollTo(0,0); }catch(e){}
   }
   function close(){
     var k=KN(); if(k){ k.activeIds.thesis=null; k.save(); }
@@ -7596,7 +7704,7 @@ window.ThesisApp = (function(){
     renderTags(); renderCards();
   }
 
-  return { render:render, create:create, open:open, close:close, renderList:function(){ renderTags(); renderCards(); } };
+  return { render:render, create:create, open:open, repaint:function(id){ open(id, true); }, close:close, renderList:function(){ renderTags(); renderCards(); } };
 })();
 
 /* ══════════ 배경 표시 방식 — 첫 화면만(홈) / 계속 보임 ══════════ */
