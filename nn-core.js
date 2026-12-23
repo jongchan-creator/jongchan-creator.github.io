@@ -6907,6 +6907,15 @@ window.addEventListener('storage', function(e){
     }
     return null;
   }
+  /* ══ 한국 증시 연말 휴장일 (2026-12-23) ══
+     한국거래소는 공휴일이 아닌 12월 31일에도 장을 열지 않는다. 그날이 공휴일이나 주말이면 바로 앞 거래일에 쉰다
+     (2022년은 12/30 금, 2023년은 12/29 금에 쉬었다). 해마다 되풀이되는 규칙이라 표 없이 계산한다.
+     달력의 빨간 날(__isKrHoliday)에는 넣지 않는다 — 관공서 · 학교가 쉬는 날이 아니라 증시만 쉬는 날이라서. */
+  function krxYearEnd(y){
+    var d=new Date(y,11,31);
+    while(d.getDay()===0 || d.getDay()===6 || krHol(ymd(d))) d.setDate(d.getDate()-1);
+    return ymd(d);
+  }
   /* 규칙으로 계산되는 일정 — 향후 100일 */
   function computedEvents(){
     var out=[], now=new Date();
@@ -6925,9 +6934,18 @@ window.addEventListener('storage', function(e){
       /* 분기 마감 */
       if(mm===2||mm===5||mm===8||mm===11){
         var last=new Date(yy,mm+1,0);
-        out.push({d:ymd(last), t:'분기 마감 (Q'+(Math.floor(mm/3)+1)+')', tag:'QTR'});
+        var qt='분기 마감 (Q'+(Math.floor(mm/3)+1)+')';
+        /* 12/31 이 연말 휴장과 같은 날이면 한 줄로 (D-DAY 8칸을 아끼려고 · 휴대폰 폭에 들어가게 '연말'은 뺌) */
+        if(mm===11 && krxYearEnd(yy)===ymd(last)) out.push({d:ymd(last), t:'한국 증시 휴장 · '+qt, tag:'KRX'});
+        else out.push({d:ymd(last), t:qt, tag:'QTR'});
       }
     }
+    /* 연말 휴장이 12/31 보다 앞당겨지는 해(12/31 이 주말)는 분기 마감과 날이 달라 따로 한 줄 */
+    [start.getFullYear(), end.getFullYear()].forEach(function(y,k,a){
+      if(k && y===a[0]) return;
+      var ye=krxYearEnd(y);
+      if(ye!==y+'-12-31') out.push({d:ye, t:'한국 증시 연말 휴장', tag:'KRX'});
+    });
     /* 한국 증시 휴장 (공휴일) */
     if(typeof window.__isKrHoliday==='function'){
       var cur=new Date(start.getTime());
