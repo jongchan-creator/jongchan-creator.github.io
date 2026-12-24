@@ -227,7 +227,7 @@
       else if(d){
         s = hhmm(d.at) + ' 기준';
         if(st.fail) s += ' · 새로 받지 못함';
-        else { var wu = whenTxt('spx'), wk = whenTxt('kospi'); if(wu) s += ' · 미국 ' + wu; if(wk) s += ' · 한국 ' + wk; }
+        else { var wu = whenTxt('spx'), wk = whenTxt('kospi'); if(wu && wu === wk) s += ' · ' + wu; else { if(wu) s += ' · 미국 ' + wu; if(wk) s += ' · 한국 ' + wk; } }
       }
       else s = st.fail ? '시세를 받지 못했습니다' : (worker() ? '시세 준비 중' : 'Worker 연결 전');
       at.textContent = s;
@@ -481,7 +481,7 @@
     '  ' + C + '.ddm-go{display:none}',
     '  ' + C + '.ddm-txt b{font-size:11px}',
     '  ' + L + C + '.ddm-txt b{font-size:11px!important}',
-    '  #ddMacroCard .qg-meta{gap:5px}',
+    '  #ddMacroCard .qg-meta{gap:5px;min-width:0;white-space:normal;text-align:right;word-break:keep-all}',
     '}',
     '@media (max-width:380px){ .qg-v{font-size:15.5px} .qg-n{font-size:11.5px} .qg-sp{max-width:50px} }',
     '@media (prefers-reduced-motion:reduce){ .qg-fl-up,.qg-fl-dn,.qg-bar,#ddMacroCard .qg-rf.spin,#ddMacroCard .qg-live.on{animation:none} }'
