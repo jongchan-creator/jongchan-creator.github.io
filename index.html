@@ -456,10 +456,10 @@
 
     <div class="macro-note">
       <div class="note-txt">
-        실시간: <span class="api-tag">FMP</span> (지수·원자재·주가) <span class="api-tag">CoinGecko</span> (암호화폐) <span class="api-tag">ExchangeRate-API</span> (환율) &nbsp;|&nbsp;
-        FMP 키가 없으면 지수·원자재·주가는 참고값으로 표시됩니다. 금리는 참고 수치입니다.
+        <span class="api-tag">Yahoo Finance</span> (세계 지수·원자재·주가·시총·환율·암호화폐) <span class="api-tag">네이버</span> (한국 지수·주가) &nbsp;|&nbsp;
+        지수·선물은 10~20분 늦게 들어옵니다. 새로 받지 못하면 마지막으로 받은 값과 그 시각을 보여 줍니다.
       </div>
-      <div class="note-txt" id="macroAutoNote">FMP 키 입력 시 5분마다 자동 갱신 · 무료 250회/일</div>
+      <div class="note-txt" id="macroAutoNote">이 화면이 열려 있는 동안 2분마다 새로 받습니다 · 시총 TOP 30 은 5분마다</div>
     </div>
   </div>
   
@@ -1624,7 +1624,7 @@
 
     </div>
     </div></div> </div>
-<script src="nn-core.js?v=64"></script>
+<script src="nn-core.js?v=65"></script>
 
 <script src="nn-bill.js?v=3"></script>
 <div id="intelDrawer" class="intel-drawer" contenteditable="false">
@@ -3025,7 +3025,7 @@
 
 
 
-<script src="nn-assets.js?v=6"></script>
+<script src="nn-assets.js?v=7"></script>
 
 <script>
 
@@ -3417,7 +3417,7 @@
     fetchJ([['s',S+'earnings?symbol='+enc(tk)+'&limit=8&apikey='+K],['l',L3+'historical/earning_calendar/'+enc(tk)+'?limit=8&apikey='+K]]).then(function(a){
       var el=document.getElementById('fmpEarn'); if(!el) return;
       if(!Array.isArray(a)||!a.length){ el.innerHTML='<div class="fmp-empty">데이터 없음</div>'; return; }
-      var today=new Date().toISOString().slice(0,10);
+      var tn=new Date(), today=tn.getFullYear()+'-'+('0'+(tn.getMonth()+1)).slice(-2)+'-'+('0'+tn.getDate()).slice(-2);   /* 이 기기의 날짜 */
       var h='<table class="fmp-tb"><tr><th>발표일</th><th>EPS 실제</th><th>EPS 예상</th><th>매출 실제</th></tr>';
       a.slice(0,8).forEach(function(x){
         var d=fd(x.date), up=d>=today;
@@ -3490,6 +3490,8 @@
 /* ── 실시간 환율 유틸 + 시가총액 원화 보조표시 (HOLDINGS·RESEARCH) ── */
 (function(){
   var fxVal=null, fxAt=0, pend=[];
+  /* 다른 화면이 환율을 새로 받으면 여기도 같은 값으로 (2026-12-24 — 10분 따로 기억해 원화가 조금씩 달랐다) */
+  window.addEventListener('nn:fx',function(e){ var u=e&&e.detail&&e.detail.pairs&&e.detail.pairs.usdkrw; if(u&&u.p>0){ fxVal=u.p; fxAt=Date.now(); window.__nnFxLive=true; } });
   window.__nnGetFx=function(cb){
     var now=Date.now();
     if(fxVal && now-fxAt<600000){ cb(fxVal); return; }
@@ -3779,6 +3781,6 @@
   else start();
 })();
 </script>
-<script src="nn-relations.js?v=32"></script><script src="nn-conviction.js?v=8"></script><script src="nn-journal.js?v=6"></script><script src="nn-flow.js?v=5"></script><script src="nn-modules.js?v=18"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=4"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=5"></script><script src="nn-stocks.js?v=4"></script><script src="nn-daily.js?v=9"></script><script src="nn-glance.js?v=3"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=15"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=7"></script><script src="nn-route.js?v=4"></script><script src="nn-settings.js?v=8"></script><script src="nn-srs.js?v=16"></script><script src="nn-wordlink.js?v=2"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=4"></script><script src="nn-ticker.js?v=4"></script><script src="nn-masters.js?v=7"></script><script src="nn-rx-data.js?v=2"></script><script src="nn-research.js?v=2"></script><script src="nn-follow.js?v=3"></script><script src="nn-calm.js?v=1"></script><script src="nn-notes.js?v=9"></script>
+<script src="nn-relations.js?v=33"></script><script src="nn-conviction.js?v=9"></script><script src="nn-journal.js?v=7"></script><script src="nn-flow.js?v=5"></script><script src="nn-modules.js?v=19"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=5"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=6"></script><script src="nn-stocks.js?v=4"></script><script src="nn-daily.js?v=10"></script><script src="nn-glance.js?v=4"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=15"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=7"></script><script src="nn-route.js?v=4"></script><script src="nn-settings.js?v=8"></script><script src="nn-srs.js?v=16"></script><script src="nn-wordlink.js?v=2"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=4"></script><script src="nn-ticker.js?v=5"></script><script src="nn-masters.js?v=8"></script><script src="nn-rx-data.js?v=2"></script><script src="nn-research.js?v=2"></script><script src="nn-follow.js?v=4"></script><script src="nn-calm.js?v=1"></script><script src="nn-notes.js?v=9"></script>
 </body>
 </html>

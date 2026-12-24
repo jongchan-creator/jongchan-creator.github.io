@@ -153,11 +153,19 @@
     return {t: '52주 고점 ' + t, cls: '', tip: '52주 고점 ' + hs + ' 대비 ' + t.replace(MINUS, '-') + ' (최근 1년 종가 기준)'};
   }
 
+  /* ── 언제 값인가 (2026-12-24) ── 장이 닫혀 있으면 '12/23 종가'. Worker v23 부터 — 모르면 빈 글 */
+  function whenTxt(k){
+    var M = window.__nnMk, v = st.data && st.data.items && st.data.items[k];
+    if(!M || !v || !v.w) return '';
+    var w = M.when(v.w); return w.txt || '';
+  }
+
   /* ── 한 칸 ── */
   function tile(x, v, at){
     var c = fmtC(x, v), has = !!(v && v.p != null), hd = has ? fmtH(x, v) : null;
     var old = has && v.t && at && (at - v.t > OLD);
     var tip = x.full + (has ? ' · ' + plainV(x, v) + (c.t ? ' (' + c.t.replace(MINUS, '-') + ')' : '') : ' · 아직 값이 없습니다')
+      + (has && x.k !== 'btc' && whenTxt(x.k) ? ' · ' + whenTxt(x.k) : '')
       + (v && v.via ? ' · ' + v.via + ' 시세로 대신 표시' : '')
       + (old ? ' · ' + hhmm(v.t) + ' 에 받은 값' : '')
       + (hd ? ' · ' + hd.tip : '')
@@ -214,11 +222,16 @@
     var at = $('ddGlanceAt'), dot = $('ddGlanceLive'), rf = $('ddGlanceRf');
     var d = st.data, age = d ? Date.now() - d.at : Infinity;
     if(at){
-      var s;
+      var s, W = window.__nnMk && window.__nnMk.why;
       if(st.busy) s = d ? hhmm(d.at) + ' 기준 · 받는 중…' : '시세 받는 중…';
-      else if(d) s = hhmm(d.at) + ' 기준' + (st.fail ? ' · 새로 받지 못함' : '');
+      else if(d){
+        s = hhmm(d.at) + ' 기준';
+        if(st.fail) s += ' · 새로 받지 못함';
+        else { var wu = whenTxt('spx'), wk = whenTxt('kospi'); if(wu) s += ' · 미국 ' + wu; if(wk) s += ' · 한국 ' + wk; }
+      }
       else s = st.fail ? '시세를 받지 못했습니다' : (worker() ? '시세 준비 중' : 'Worker 연결 전');
       at.textContent = s;
+      at.title = st.fail && W ? (navigator.onLine === false ? W.off : W.net) : '';
     }
     if(dot) dot.classList.toggle('on', !!d && age < 10 * 60 * 1000 && !st.fail);
     if(rf){ rf.classList.toggle('spin', st.busy); rf.disabled = st.busy; }
@@ -244,6 +257,7 @@
         if(n && num(n.p) != null){
           next[x.k] = {p: num(n.p), c: num(n.c), t: now};
           if(n.via) next[x.k].via = n.via;
+          if(n.w) next[x.k].w = n.w;                                 /* 언제 값인가 (2026-12-24) */
           if(Array.isArray(n.s) && n.s.length >= 3) next[x.k].s = n.s;
           else if(o && o.s && !n.via) next[x.k].s = o.s;           /* 흐름만 못 받았으면 직전 흐름을 쓴다 */
           if(num(n.h) != null) next[x.k].h = num(n.h);              /* 52주 고점 · 저점 — 이번에 못 받았으면 직전 값 */

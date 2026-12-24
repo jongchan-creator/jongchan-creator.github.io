@@ -305,7 +305,8 @@
     var A = rd('nn_assets_v1', {}) || {};
     d.stocks = (A.stocks || []).filter(function(s){ return s && up(s.ticker) === tk; });
     d.paper = ((A.paper && A.paper.positions) || []).filter(function(s){ return s && up(s.ticker) === tk; });
-    d.fx = num(A.fx) || 1380;
+    var fxo = window.__nnFx && window.__nnFx.peek(), fxu = fxo && fxo.pairs && fxo.pairs.usdkrw;   /* 홈 · MACRO · ASSETS 와 같은 환율 (2026-12-24) */
+    d.fx = (fxu && num(fxu.p) > 0) ? num(fxu.p) : (num(A.fx) || 1380);
     /* 논거 · 매매 기록 */
     d.conv = window.__nnConv ? window.__nnConv.forAsset(tk) : [];
     d.jn = (window.__nnJournal ? window.__nnJournal.forAsset(tk) : []).slice().sort(function(a, b){ return String(b.date || '').localeCompare(String(a.date || '')); });

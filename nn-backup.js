@@ -31,7 +31,8 @@
   var KEEP       = 30;                   /* 자동 스냅샷 보관 일수 */
   var REMIND_DAYS = 30;
 
-  function today(){ return new Date().toISOString().slice(0,10); }
+  function ymdLocal(d){ d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth()+1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }   /* 이 기기의 날짜 — toISOString 은 UTC 라 한국 0~9시에 어제가 됐다 (2026-12-24 · §0-BX) */
+  function today(){ return ymdLocal(); }
   function readMap(k){
     try{ var o = JSON.parse(localStorage.getItem(k) || '{}');
          return (o && typeof o === 'object') ? o : {}; }catch(e){ return {}; }

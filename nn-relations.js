@@ -995,7 +995,7 @@
       return spec.id;
     }
 
-    var now = (k._nowStr ? k._nowStr() : new Date().toISOString().slice(0,10));
+    var now = (k._nowStr ? k._nowStr() : (function(d){ return d.getFullYear() + '-' + ('0' + (d.getMonth()+1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); })(new Date()));
     var rec = { id:spec.id, title:spec.title, content:spec.content, date:now, mtime:Date.now() };
     if(spec.cover) rec.cover = spec.cover;
     if(spec.extra) Object.keys(spec.extra).forEach(function(kk){ rec[kk] = spec.extra[kk]; });

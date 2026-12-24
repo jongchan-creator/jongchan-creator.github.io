@@ -117,7 +117,7 @@
       if (!a.some(function(it){ return keyOf(it) === k; })){ a.push({ market: 'us', sym: sym }); n++; }
       var m = M[k] || {};
       if (!m.st) m.st = 'watch';
-      if (!m.added && x.addedAt){ var d = new Date(x.addedAt); if (!isNaN(d)) m.added = d.toISOString().slice(0, 10); }
+      if (!m.added && x.addedAt){ var d = new Date(x.addedAt); if (!isNaN(d)) m.added = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
       if (!m.addPx && isNum(x.addedPrice)) m.addPx = x.addedPrice;
       if (!m.src) m.src = 'tb';
       if (x.name && !m.nm) m.nm = String(x.name).slice(0, 80);

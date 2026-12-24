@@ -155,7 +155,9 @@
     return '$' + Math.round(v / 1e3) + 'K';
   }
   function pctTxt(p){ return (+p || 0).toFixed(1) + '%'; }
-  function fxRate(){ var A = jget('nn_assets_v1', {}) || {}, f = parseFloat(A.fx); return f > 500 && f < 3000 ? f : 1380; }
+  /* 홈 · MACRO · ASSETS 와 같은 환율(__nnFx) 먼저 — 예전엔 ASSETS 에 적힌 값만 봐서 화면마다 원화가 달랐다 (2026-12-24) */
+  function fxRate(){ var o = window.__nnFx && window.__nnFx.peek(), u = o && o.pairs && o.pairs.usdkrw; if (u && u.p > 500 && u.p < 3000) return u.p;
+    var A = jget('nn_assets_v1', {}) || {}, f = parseFloat(A.fx); return f > 500 && f < 3000 ? f : 1380; }
   function krw(usd){
     var w = (+usd || 0) * fxRate();
     if (w >= 1e12) return '약 ' + (w / 1e12).toFixed(w >= 1e13 ? 0 : 1) + '조 원';
@@ -255,7 +257,16 @@
 
   /* ── 받아 둔 13F (이 기기) ── */
   function cacheAll(){ var c = jget(CACHE_KEY, {}); return c && typeof c === 'object' ? c : {}; }
-  function cacheGet(cik){ var c = cacheAll()[cik]; return c && c.d && c.d.ok ? c : null; }
+  function cacheGet(cik){ var c = cacheAll()[cik]; if (!(c && c.d && c.d.ok)) return null; fixUnit(c.d); return c; }
+  /* 2026-12-24 (§0-BX) — 금액 단위 바로잡기. 13F 를 지금도 '천 달러'로 적어 내는 곳(드러켄밀러 · 세스 클라먼)이 1,000배 작게 나왔다.
+     Worker v23 은 바르게 준다. 그 전 판이 준 값(이 기기에 12시간 남은 것 포함)은 '한 주 값'의 가운데 값이 1달러 미만이면 1,000배 한다 */
+  function fixUnit(d){
+    if (!d || d.v >= 23 || d._unit) return; d._unit = 1;
+    var px = (d.holdings || []).filter(function(h){ return h.shares > 0 && h.value > 0; }).map(function(h){ return h.value / h.shares; }).sort(function(a, b){ return a - b; });
+    if (!px.length || px[px.length >> 1] >= 1) return;
+    d.total *= 1000; if (d.prev) d.prev.total *= 1000;
+    (d.holdings || []).concat(d.sold || []).forEach(function(h){ h.value *= 1000; });
+  }
   function cachePut(cik, d){
     var c = cacheAll(); c[cik] = { at: Date.now(), d: d };
     var keys = Object.keys(c);
@@ -351,7 +362,7 @@
         var j = x.j;
         if (x.s === 404 && j && j.error === 'unknown path') return { ok: false, error: 'old' };
         if (!j) return { ok: false, error: 'net' };
-        if (j.ok && Array.isArray(j.holdings)) return { ok: true, d: j };
+        if (j.ok && Array.isArray(j.holdings)){ fixUnit(j); return { ok: true, d: j }; }
         return { ok: false, error: j.error || 'error', name: j.name, uaSet: !!j.uaSet };
       }, function(){ return { ok: false, error: 'net' }; });
   }
@@ -476,7 +487,7 @@
         + tile('기준일', md(d.period) + (old ? ' <em class="si-old">지난 분기</em>' : ''), esc(qLabel(d.period)) + ' · ' + md(d.filed) + ' 신고' + (lag > 0 ? '(' + lag + '일 뒤)' : ''),
                '분기 마지막 날 들고 있던 주식입니다. 신고는 분기가 끝나고 45일 안에 합니다.' + (old ? ' 이 투자자는 아직 최신 분기 신고가 없습니다.' : ''))
         + tile('보유 종목', d.count + '개', '미국 상장 주식 · 옵션', '13F 에 적힌 종목 수입니다(같은 종목은 하나로 셌습니다).')
-        + tile('신고한 총액', money(d.total), krw(d.total) + '<span class="fx"> · 1달러 ' + Math.round(fxRate()).toLocaleString('ko-KR') + '원</span>', '13F 에 적힌 평가액의 합계입니다. 원화는 ASSETS 에 적힌 환율로 셈했습니다.')
+        + tile('신고한 총액', money(d.total), krw(d.total) + '<span class="fx"> · 1달러 ' + Math.round(fxRate()).toLocaleString('ko-KR') + '원</span>', '13F 에 적힌 평가액의 합계입니다. 원화는 홈 · MACRO 와 같은 환율로 셈했습니다.')
         + tile('쏠림 정도', c[0] + ' <em>상위 10개 ' + pctTxt(t10) + '</em>', c[1], '상위 10종목이 신고 총액에서 차지하는 몫입니다.')
         + (d.prev ? tile('지난 분기와 비교', '새로 ' + d.newCount + ' · 모두 매도 ' + d.soldCount, esc(qLabel(d.prev.period)) + '(' + md(d.prev.period) + ') 대비', '새로 산 종목 수와, 지난 분기에 있다가 이번에 하나도 남기지 않은 종목 수입니다.')
                   : tile('지난 분기와 비교', '—', '비교할 이전 신고가 없습니다'))

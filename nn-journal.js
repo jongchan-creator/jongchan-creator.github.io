@@ -47,7 +47,8 @@
     try{ localStorage.setItem(KEY, JSON.stringify(a)); return true; }catch(e){ return false; }
   }
   function uid(){ return 'jn_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
-  function today(){ return new Date().toISOString().slice(0,10); }
+  function ymdLocal(d){ d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth()+1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }   /* 이 기기의 날짜 — toISOString 은 UTC 라 한국 0~9시에 어제가 됐다 (2026-12-24 · §0-BX) */
+  function today(){ return ymdLocal(); }
 
   function byId(id){
     var a = load();
@@ -233,7 +234,7 @@
     restore:restore, indexOf:indexOf,
     forAsset:forAsset, forThesis:forThesis, dueList:dueList,
     quarters:quarters, quarterOf:quarterOf, summary:summary,
-    reviewOf:reviewOf, setReview:setReview
+    reviewOf:reviewOf, setReview:setReview, ymd:ymdLocal
   };
 })();
 
@@ -304,7 +305,7 @@
     } else {
       h += '<div class="jn-list">' + list.map(function(x){
         var a = J.actionOf(x.action);
-        var overdue = x.reviewDate && x.reviewDate <= new Date().toISOString().slice(0,10) && !x.outcome;
+        var overdue = x.reviewDate && x.reviewDate <= J.ymd() && !x.outcome;
         var th = thesisTitle(x.thesisId);
         return '<button type="button" class="jn-card" data-id="' + x.id + '">'
           + '<span class="jn-c-side" style="background:' + a.c + '"></span>'
@@ -435,7 +436,7 @@
   /* ── 분기 복기 ── */
   function reviewHTML(){
     var qs = J.quarters();
-    if(!curQ) curQ = qs[0] || J.quarterOf(new Date().toISOString().slice(0,10));
+    if(!curQ) curQ = qs[0] || J.quarterOf(J.ymd());
     var s = J.summary(curQ);
     var r = J.reviewOf(curQ);
     var top = Object.keys(s.assets).sort(function(a,b){ return s.assets[b]-s.assets[a]; }).slice(0,5);
@@ -545,7 +546,7 @@
       +   '<b>그때의 생각</b>을 남기세요. 1년 뒤 가장 값진 부분이 됩니다.</div>'
       + '<div class="jn-form">'
       +   '<div class="jn-row3">'
-      +     '<div><label class="hm-lb">날짜</label><input class="hm-in" id="jnD" type="date" value="' + esc(x ? x.date : (seed.date || new Date().toISOString().slice(0,10))) + '"></div>'
+      +     '<div><label class="hm-lb">날짜</label><input class="hm-in" id="jnD" type="date" value="' + esc(x ? x.date : (seed.date || J.ymd())) + '"></div>'
       +     '<div><label class="hm-lb">종목</label><input class="hm-in" id="jnA" maxlength="12" placeholder="VOO" value="' + esc(x ? x.asset : '') + '"></div>'
       +     '<div><label class="hm-lb">복기 예정</label><input class="hm-in" id="jnR" type="date" value="' + esc(x ? x.reviewDate : '') + '"></div>'
       +   '</div>'
@@ -620,7 +621,7 @@
 
     ov.querySelector('#jnOk').onclick = function(){
       var payload = {
-        date: ov.querySelector('#jnD').value || new Date().toISOString().slice(0,10),
+        date: ov.querySelector('#jnD').value || J.ymd(),
         action: act,
         asset: (ov.querySelector('#jnA').value || '').trim().toUpperCase(),
         price: (ov.querySelector('#jnP').value || '').trim(),
@@ -726,7 +727,7 @@
       var tid = thesisId();
       var d = new Date();
       var iso = function(off){
-        return new Date(d.getTime() + off*86400000).toISOString().slice(0,10);
+        return J.ymd(new Date(d.getTime() + off*86400000));
       };
 
       /* ① 복기까지 끝난 기록 — 이 기능이 무엇을 남기는지 보여 준다 */

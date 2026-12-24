@@ -568,6 +568,8 @@
        비트코인은 /quote 암호화폐 쪽 hi52 가 '24시간 고가'라 쓰지 않고, 야후 BTC-USD 1년 일봉 값을 같이 묻는다.
        코스피 값은 네이버, 고점은 야후 ^KS11 · 원/달러 값은 환율 한 곳(__nnFx), 고점은 야후 KRW=X 로 서로 출처가 다르다
        → 지금 값이 고점보다 크면 고점을 지금 값으로 맞춘다(신고가로 읽힌다). 일기 박제(note.market)에는 넣지 않는다 */
+    /* 언제 값인가 (2026-12-24 · Worker v23) — 홈 보드가 '장중 · 12/23 종가'를 적는 데만 쓴다. 일기에는 넣지 않는다(opts.spark 일 때만) */
+    function when(k, q){ if(SP && out[k] && q && q.t > 0) out[k].w = {t: q.t, ss: q.ss || null, gz: q.gz, op: q.op == null ? null : q.op}; }
     function range(k, q){
       if(!out[k] || !q) return;
       var h = num(q.hi52), l = num(q.lo52);
@@ -582,20 +584,20 @@
       jobs.push(get(W + '/quote?us=' + encodeURIComponent(syms.join(',')) + '&crypto=btc').then(function(d){
         if(!d) return;
         var us = d.us || {}, cr = d.crypto || {};
-        ITEMS.forEach(function(x){ if(x.sym && us[x.sym]){ put(x.k, us[x.sym].price, us[x.sym].chg, us[x.sym].spark); if(SP) range(x.k, us[x.sym]); } });
+        ITEMS.forEach(function(x){ if(x.sym && us[x.sym]){ put(x.k, us[x.sym].price, us[x.sym].chg, us[x.sym].spark); if(SP) range(x.k, us[x.sym]); when(x.k, us[x.sym]); } });
         if(cr.btc) put('btc', cr.btc.price, cr.btc.chg, cr.btc.spark);
         else if(SP && us['BTC-USD']) put('btc', us['BTC-USD'].price, us['BTC-USD'].chg, us['BTC-USD'].spark);   /* 암호화폐 쪽이 막히면 야후 값으로 */
         if(SP && us['BTC-USD']) range('btc', us['BTC-USD']);
         if(SP && us['^KS11']) ks = us['^KS11'];
       }));
       jobs.push(get(W + '/kr').then(function(d){
-        if(d && d.kospi) put('kospi', d.kospi.price, d.kospi.chg);
+        if(d && d.kospi){ put('kospi', d.kospi.price, d.kospi.chg); when('kospi', d.kospi); }
       }));
     }
 
     return Promise.all(jobs).then(function(){
       if(ks){
-        if(!out.kospi) put('kospi', ks.price, ks.chg, ks.spark);   /* 네이버가 안 되면 야후 값으로 */
+        if(!out.kospi){ put('kospi', ks.price, ks.chg, ks.spark); when('kospi', ks); }   /* 네이버가 안 되면 야후 값으로 */
         else spark('kospi', ks.spark);
         range('kospi', ks);
       }

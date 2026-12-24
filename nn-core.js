@@ -252,8 +252,78 @@ function chgHtml(c){
 /* 가짜 난수 제거: 변동을 만들지 않고 0 반환 (실데이터 없을 땐 종가 고정) */
 function rndChg(base,spread){ return 0; }
 
-/* 미국 증시 세션 판단 (한국시간 기준). 서머타임 단순화: 연중 EDT(UTC-4) 가정 */
-
+/* ══════════ 2026-12-24 (§0-BX) — '언제 값인가'와 '왜 못 받았나'를 솔직하게 ══════════
+   장이 닫혀 있는데도 모든 줄에 '실시간'이 붙어 있었고, 중계 서버가 막히면 오래전에 손으로 적어 둔 숫자(S&P 660 · 금 4,320 …)가
+   진짜 시세처럼 보였다. 이제
+     · Worker v23 이 값마다 주는 시각(t) · 정규장(ss) · 한국 장중 여부(op)로 '장중' 또는 '12/23 종가'라고 적는다.
+       옛 Worker 라 시각을 모르면 아무 말도 붙이지 않는다('실시간'이라고 하지 않는다).
+     · 새로 못 받으면 마지막으로 받은 값과 그 시각, 까닭 한 줄을 보여 준다. 받아 둔 값도 없으면 '—'. 숫자를 지어내지 않는다.
+   받아 둔 값은 nn_mk_cache_v1 — 시세 임시 값이라 이 기기에만(__nnLocalOnlyKeys). */
+/* o = Worker 가 준 한 종목. always = 24시간 거래(코인). → {k:'open'|'close'|'', txt, day} */
+function mkWhen(o, always){
+  if(always) return {k:'open', txt:'실시간', day:''};
+  if(!o || !(o.t>0)) return {k:'', txt:'', day:''};
+  var now=Date.now()/1000, open=false;
+  if(o.op!=null){
+    /* 한국 — 네이버가 알려 준 장중 여부. 남겨 둔 값을 저녁에 다시 볼 때 '장중'이라고 하지 않게 오늘 9:00~15:45 인지도 본다 */
+    var k=new Date(now*1000+32400000), hm=k.getUTCHours()*60+k.getUTCMinutes();
+    open=!!o.op && hm>=540 && hm<945 && Math.floor((o.t+32400)/86400)===Math.floor((now+32400)/86400);
+  }
+  /* 휴장일에도 정규장 시각은 오므로 '값의 시각이 오늘 장 안 + 45분 안'까지 본다(지수 · 선물은 10~20분 늦게 온다) */
+  else if(o.ss) open=now>=o.ss[0] && now<o.ss[1] && o.t>=o.ss[0] && now-o.t<2700;
+  else open=now-o.t<1200;
+  var d=new Date((o.t+(o.gz==null?-18000:o.gz))*1000), day=(d.getUTCMonth()+1)+'/'+d.getUTCDate();
+  return open ? {k:'open', txt:'장중', day:day} : {k:'close', txt:day+' 종가', day:day};
+}
+/* 여러 값의 상태를 카드 꼬리표 하나로 */
+function mkTag(list){
+  /* 코인(늘 열림)은 다른 것이 하나도 없을 때만 — 주식이 다 닫혔는데 코인 하나 때문에 '장중'이 되지 않게 */
+  var st=list.filter(function(w){ return w.txt!=='실시간'; }); if(st.length) list=st;
+  var op=0, cl=0, days={}, one='';
+  list.forEach(function(w){ if(w.k==='open') op++; else if(w.k==='close'){ cl++; days[w.day]=1; one=w.day; } });
+  if(op && cl) return {t:'장중 · 일부 종가', c:'live-tag'};
+  if(op) return {t:list.some(function(w){ return w.txt==='실시간'; })?'실시간':'장중', c:'live-tag'};
+  if(cl) return {t:Object.keys(days).length===1 ? one+' 종가' : '종가', c:'end-tag'};
+  return {t:'최근 시세', c:'end-tag'};
+}
+var MK_KEY='nn_mk_cache_v1';
+function mkLoad(k){ try{ var o=JSON.parse(localStorage.getItem(MK_KEY)||'{}'); return (o && o[k] && o[k].at) ? o[k] : null; }catch(e){ return null; } }
+function mkSave(k, d){ try{ var o={}; try{ o=JSON.parse(localStorage.getItem(MK_KEY)||'{}')||{}; }catch(e){} o[k]={at:Date.now(), d:d}; localStorage.setItem(MK_KEY, JSON.stringify(o)); }catch(e){} }
+function mkClock(ms){
+  var d=new Date(ms), n=new Date(), p=function(x){ return (x<10?'0':'')+x; };
+  return (d.toDateString()===n.toDateString()?'':(d.getMonth()+1)+'/'+d.getDate()+' ')+p(d.getHours())+':'+p(d.getMinutes());
+}
+/* Worker 에 한 번 묻기 → {d} 또는 {why}. why 는 화면에 그대로 적을 한 줄 */
+var MK_WHY={
+  none:'중계 서버 주소가 없어 시세를 받지 못합니다 · 위 연결 칸에 주소를 넣으면 채워집니다',
+  off:'인터넷에 연결되어 있지 않습니다',
+  net:'중계 서버가 답하지 않습니다 · 주소가 다르거나 하루 무료 한도를 넘었을 수 있습니다(한도는 오전 9시에 풀립니다)',
+  slow:'중계 서버의 답이 늦습니다 · 잠시 뒤 다시 받습니다',
+  deny:'중계 서버가 이 주소의 사이트를 받아 주지 않습니다',
+  empty:'시세를 주는 곳(야후 · 네이버)이 지금 답하지 않습니다 · 잠시 뒤 다시 받습니다'
+};
+function mkGet(path, ms){
+  var W=(typeof workerUrl==='function')?workerUrl():'';
+  if(!W) return Promise.resolve({why:MK_WHY.none, code:'none'});
+  return polGet(W+path, ms||15000).then(function(t){
+    try{ return {d:JSON.parse(t)}; }catch(e){ return {why:MK_WHY.net, code:'net'}; }
+  }, function(e){
+    var c=(navigator.onLine===false)?'off':(e && e.name==='TimeoutError')?'slow':(e && e.status===403)?'deny':(e && e.status>=500)?'empty':'net';
+    return {why:MK_WHY[c], code:c};
+  });
+}
+function mkNote(why, at){ return '<div class="mk-note">'+why+(at?'<br>아래는 '+mkClock(at)+'에 받은 값입니다':'')+'</div>'; }
+window.__nnMk={ when:mkWhen, tag:mkTag, clock:mkClock, get:mkGet, why:MK_WHY, note:mkNote, load:mkLoad, save:mkSave };
+(function(){
+  var st=document.createElement('style'); st.id='nnMkCss';
+  st.textContent='.end-tag{font-size:8.5px;color:rgba(255,255,255,.66);letter-spacing:.04em;padding:.15rem .5rem;border:.5px solid rgba(255,255,255,.24);border-radius:4px;flex-shrink:0;background:rgba(255,255,255,.04)}'
+    +'.mk-note{grid-column:1/-1;margin:2px 0 8px;padding:8px 12px;border-radius:10px;border:1px solid rgba(232,196,126,.32);background:rgba(232,196,126,.07);font-family:Pretendard,sans-serif;font-size:12px;line-height:1.6;color:rgba(240,237,230,.84);text-align:left;letter-spacing:0}'
+    +'.ddi-kst{margin-left:7px;font-size:11px;font-weight:400;opacity:.62;white-space:nowrap}'
+    +'.dd-tbl-note{margin-top:9px;padding:8px 11px;border-radius:9px;border:1px dashed rgba(190,150,80,.5);font-size:11.5px;line-height:1.6}'
+    +'.wl-when{font-family:Pretendard,sans-serif;font-size:10.5px;font-weight:500;color:rgba(255,255,255,.5);margin-left:auto;white-space:nowrap}'
+    +'.wl-card:hover .wl-when{visibility:hidden}@media(hover:none),(pointer:coarse){.wl-when,.wl-card:hover .wl-when{visibility:visible;margin-right:24px}}';   /* ✕ 단추 자리 */
+  (document.head||document.documentElement).appendChild(st);
+})();
 
 function tRow(label,sub,usdVal,chg,opts){
   opts=opts||{};
@@ -278,6 +348,9 @@ function rankChgHtml(rk,pr){
   return '<span class="rk-dn">▼'+(-diff)+'</span>';
 }
 
+/* 시가총액(달러) → '₩6,646조' */
+function capKrw(usd){ var v=usd*krwRate/1e12; return '₩'+fmt(v, v>=100?0:1)+'조'; }
+
 /* 💡 문법 오류가 일어났던 작은따옴표 영역을 깔끔하게 세척 완료 */
 function stockRow(m,usdVal,chg){
   /* 기업 로고: 도메인 기반 무료 로고 서비스. 실패 시 티커 이니셜 배지로 폴백 */
@@ -292,9 +365,9 @@ function stockRow(m,usdVal,chg){
     '<div class="stk-info"><div class="stk-head"><span class="stk-ticker">'+m.s+'</span>'+
     '<span class="stk-name">'+m.n+'</span>'+
     (m.ctry?'<span class="stk-ctry">'+m.ctry+'</span>':'')+'</div>'+
-    '<div class="t-sub">시총 '+m.rk+'위 '+rankChgHtml(m.rk,m.pr)+'</div></div>'+
-    '</div><div class="t-right"><div class="t-val">$'+fmt(usdVal,2)+'</div>'+
-    '<div class="t-krw">'+fmtKrw(usdVal)+'</div>'+chgHtml(chg)+'</div></div>';
+    '<div class="t-sub">시총 '+(m.mc>0?capKrw(m.mc):m.rk+'위')+' '+rankChgHtml(m.rk,m.pr)+'</div></div>'+
+    '</div><div class="t-right"><div class="t-val">'+(m.lp||'$'+fmt(usdVal,2))+'</div>'+
+    '<div class="t-krw">'+(m.ctry==='KR'?'&nbsp;':fmtKrw(usdVal))+'</div>'+chgHtml(chg)+'</div></div>';
 }
 
 // 변동률 → 히트맵 색상 (상승=초록, 하락=빨강, 보합=회색)
@@ -883,64 +956,68 @@ try{
   Object.defineProperty(window, '__holdCur', { configurable:true, get:function(){ return __holdCur; } });
 }catch(e){}
 
-var MEGACAPS=[
-  {s:'NVDA',n:'엔비디아',p:222.82,rk:1,pr:1,mc:5230,dom:'nvidia.com',ctry:'US'},
-  {s:'MSFT',n:'마이크로소프트',p:441.31,rk:2,pr:4,mc:3110,dom:'microsoft.com',ctry:'US'},
-  {s:'GOOGL',n:'알파벳',p:361.85,rk:3,pr:3,mc:4630,dom:'abc.xyz',ctry:'US'},
-  {s:'AAPL',n:'애플',p:315.03,rk:4,pr:2,mc:4540,dom:'apple.com',ctry:'US'},
-  {s:'SPCX',n:'스페이스X',p:145.30,rk:5,pr:5,mc:2100,dom:'spacex.com',ctry:'US'},
-  {s:'AMZN',n:'아마존',p:256.60,rk:6,pr:5,mc:2870,dom:'amazon.com',ctry:'US'},
-  {s:'TSM',n:'TSMC',p:446.69,rk:7,pr:6,mc:2100,dom:'tsmc.com',ctry:'TW'},
-  {s:'AVGO',n:'브로드컴',p:481.65,rk:8,pr:7,mc:1600,dom:'broadcom.com',ctry:'US'},
-  {s:'TSLA',n:'테슬라',p:423.74,rk:9,pr:8,mc:1400,dom:'tesla.com',ctry:'US'},
-  {s:'META',n:'메타',p:597.63,rk:10,pr:9,mc:1700,dom:'meta.com',ctry:'US'},
-  {s:'MU',n:'마이크론',p:1064.10,rk:11,pr:10,mc:1180,dom:'micron.com',ctry:'US'},
-  {s:'BRK.B',n:'버크셔',p:471.69,rk:12,pr:11,mc:1050,dom:'berkshirehathaway.com',ctry:'US'},
-  {s:'LLY',n:'일라이릴리',p:1064.15,rk:13,pr:12,mc:1020,dom:'lilly.com',ctry:'US'},
-  {s:'WMT',n:'월마트',p:113.06,rk:14,pr:13,mc:1000,dom:'walmart.com',ctry:'US'},
-  {s:'AMD',n:'AMD',p:520.87,rk:15,pr:14,mc:870,dom:'amd.com',ctry:'US'},
-  {s:'JPM',n:'JP모건',p:300.96,rk:16,pr:15,mc:840,dom:'jpmorganchase.com',ctry:'US'},
-  {s:'ORCL',n:'오라클',p:244.58,rk:17,pr:16,mc:800,dom:'oracle.com',ctry:'US'},
-  {s:'ASML',n:'ASML',p:1705.37,rk:18,pr:17,mc:760,dom:'asml.com',ctry:'NL'},
-  {s:'XOM',n:'엑손모빌',p:149.56,rk:19,pr:18,mc:620,dom:'exxonmobil.com',ctry:'US'},
-  {s:'V',n:'비자',p:317.32,rk:20,pr:19,mc:600,dom:'visa.com',ctry:'US'},
-  {s:'INTC',n:'인텔',p:107.93,rk:21,pr:20,mc:560,dom:'intel.com',ctry:'US'},
-  {s:'JNJ',n:'존슨앤존슨',p:222.89,rk:22,pr:21,mc:540,dom:'jnj.com',ctry:'US'},
-  {s:'CSCO',n:'시스코',p:128.00,rk:23,pr:22,mc:520,dom:'cisco.com',ctry:'US'},
-  {s:'MA',n:'마스터카드',p:477.68,rk:24,pr:23,mc:500,dom:'mastercard.com',ctry:'US'},
-  {s:'ARM',n:'ARM',p:402.71,rk:25,pr:24,mc:480,dom:'arm.com',ctry:'GB'},
-  {s:'COST',n:'코스트코',p:954.27,rk:26,pr:25,mc:460,dom:'costco.com',ctry:'US'},
-  {s:'CAT',n:'캐터필러',p:909.81,rk:27,pr:26,mc:440,dom:'caterpillar.com',ctry:'US'},
-  {s:'LRCX',n:'램리서치',p:334.41,rk:28,pr:27,mc:420,dom:'lamresearch.com',ctry:'US'},
-  {s:'PLTR',n:'팔란티어',p:152.17,rk:29,pr:28,mc:400,dom:'palantir.com',ctry:'US'},
-  {s:'ABBV',n:'애브비',p:215.43,rk:30,pr:29,mc:380,dom:'abbvie.com',ctry:'US'}
+/* ══ 세계 시총 TOP 30 — 후보 목록 (2026-12-24 · §0-BX) ══
+   예전에는 가격 · 순위 · 시총을 여기 손으로 적어 두고 FMP 키가 있을 때만 가격을 바꿨다 — 키가 없으면 몇 달 전 주가와 순위가 그대로였다
+   (엔비디아 $222.82 · 실제 $140.81). 이제 여기에는 '누가 후보인가'만 있고 가격 · 시총 · 순위는 Worker /yq(야후)로 받아 매번 다시 매긴다.
+     s 화면에 보일 이름표 · y 야후 기호(다르면) · n 한글 이름 · dom 로고 · ctry 본국 · h 같은 회사의 홍콩 주식(중국 본토와 값이 달라 따로 곱해 더한다)
+   30위 밖 회사까지 넉넉히 두어 순위가 바뀌면 저절로 들고 난다. ⚠ 목록에 없는 회사(새로 상장한 큰 회사)는 나타나지 않는다 → 여기 한 줄 더할 것.
+   회사마다 본국 주식으로 센다 — SK하이닉스는 미국 주식(SKHY)이 한국 주식보다 훨씬 비싸게 거래돼 어느 쪽으로 세느냐에 따라 순위가 다르다. */
+var MEGA_POOL=[
+  {s:'AAPL',n:'애플',dom:'apple.com',ctry:'US'},{s:'GOOGL',n:'알파벳',dom:'abc.xyz',ctry:'US'},{s:'MSFT',n:'마이크로소프트',dom:'microsoft.com',ctry:'US'},
+  {s:'NVDA',n:'엔비디아',dom:'nvidia.com',ctry:'US'},{s:'AMZN',n:'아마존',dom:'amazon.com',ctry:'US'},{s:'SPCX',n:'스페이스X',dom:'spacex.com',ctry:'US'},
+  {s:'ANT',n:'앤트로픽',dom:'anthropic.com',ctry:'US'},{s:'AVGO',n:'브로드컴',dom:'broadcom.com',ctry:'US'},{s:'META',n:'메타',dom:'meta.com',ctry:'US'},
+  {s:'TSM',n:'TSMC',dom:'tsmc.com',ctry:'TW'},{s:'2222',y:'2222.SR',n:'사우디 아람코',dom:'aramco.com',ctry:'SA'},{s:'TSLA',n:'테슬라',dom:'tesla.com',ctry:'US'},
+  {s:'BRK.B',y:'BRK-B',n:'버크셔',dom:'berkshirehathaway.com',ctry:'US'},{s:'LLY',n:'일라이릴리',dom:'lilly.com',ctry:'US'},{s:'WMT',n:'월마트',dom:'walmart.com',ctry:'US'},
+  {s:'005930',y:'005930.KS',n:'삼성전자',dom:'samsung.com',ctry:'KR'},{s:'000660',y:'000660.KS',n:'SK하이닉스',dom:'skhynix.com',ctry:'KR'},
+  {s:'MU',n:'마이크론',dom:'micron.com',ctry:'US'},{s:'V',n:'비자',dom:'visa.com',ctry:'US'},{s:'JPM',n:'JP모건',dom:'jpmorganchase.com',ctry:'US'},
+  {s:'AMD',n:'AMD',dom:'amd.com',ctry:'US'},{s:'XOM',n:'엑손모빌',dom:'exxonmobil.com',ctry:'US'},{s:'JNJ',n:'존슨앤존슨',dom:'jnj.com',ctry:'US'},
+  {s:'MA',n:'마스터카드',dom:'mastercard.com',ctry:'US'},{s:'ASML',n:'ASML',dom:'asml.com',ctry:'NL'},{s:'CSCO',n:'시스코',dom:'cisco.com',ctry:'US'},
+  {s:'ABBV',n:'애브비',dom:'abbvie.com',ctry:'US'},{s:'PLTR',n:'팔란티어',dom:'palantir.com',ctry:'US'},{s:'COST',n:'코스트코',dom:'costco.com',ctry:'US'},
+  {s:'601398',y:'601398.SS',h:'1398.HK',n:'중국공상은행',dom:'icbc.com.cn',ctry:'CN'},{s:'0700',y:'0700.HK',n:'텐센트',dom:'tencent.com',ctry:'CN'},
+  {s:'PANW',n:'팔로알토',dom:'paloaltonetworks.com',ctry:'US'},{s:'CVX',n:'셰브론',dom:'chevron.com',ctry:'US'},{s:'PG',n:'P&G',dom:'pg.com',ctry:'US'},
+  {s:'KO',n:'코카콜라',dom:'coca-cola.com',ctry:'US'},{s:'GE',n:'GE에어로스페이스',dom:'geaerospace.com',ctry:'US'},{s:'ORCL',n:'오라클',dom:'oracle.com',ctry:'US'},
+  {s:'MRK',n:'머크',dom:'merck.com',ctry:'US'},{s:'HD',n:'홈디포',dom:'homedepot.com',ctry:'US'},{s:'BAC',n:'뱅크오브아메리카',dom:'bankofamerica.com',ctry:'US'},
+  {s:'UNH',n:'유나이티드헬스',dom:'unitedhealthgroup.com',ctry:'US'},{s:'INTC',n:'인텔',dom:'intel.com',ctry:'US'},{s:'ANET',n:'아리스타',dom:'arista.com',ctry:'US'},
+  {s:'0939',y:'0939.HK',n:'중국건설은행',dom:'ccb.com',ctry:'CN'},{s:'1288',y:'1288.HK',n:'중국농업은행',dom:'abchina.com',ctry:'CN'},
+  {s:'601857',y:'601857.SS',h:'0857.HK',n:'페트로차이나',dom:'petrochina.com.cn',ctry:'CN'},{s:'3988',y:'3988.HK',n:'중국은행',dom:'boc.cn',ctry:'CN'},
+  {s:'PM',n:'필립모리스',dom:'pmi.com',ctry:'US'},{s:'NVS',n:'노바티스',dom:'novartis.com',ctry:'CH'},{s:'RTX',n:'RTX',dom:'rtx.com',ctry:'US'},
+  {s:'AZN',n:'아스트라제네카',dom:'astrazeneca.com',ctry:'GB'},{s:'SHEL',n:'셸',dom:'shell.com',ctry:'GB'},{s:'CAT',n:'캐터필러',dom:'caterpillar.com',ctry:'US'},
+  {s:'TXN',n:'텍사스인스트루먼트',dom:'ti.com',ctry:'US'},{s:'HSBC',n:'HSBC',dom:'hsbc.com',ctry:'GB'},{s:'NFLX',n:'넷플릭스',dom:'netflix.com',ctry:'US'},
+  {s:'CRWD',n:'크라우드스트라이크',dom:'crowdstrike.com',ctry:'US'},{s:'IBM',n:'IBM',dom:'ibm.com',ctry:'US'},{s:'AMAT',n:'어플라이드머티어리얼즈',dom:'appliedmaterials.com',ctry:'US'},
+  {s:'LRCX',n:'램리서치',dom:'lamresearch.com',ctry:'US'},{s:'ARM',n:'ARM',dom:'arm.com',ctry:'GB'},{s:'GEV',n:'GE버노바',dom:'gevernova.com',ctry:'US'}
 ];
-
-var INDICES=[
-  {k:'S&P 500',sub:'SPY ETF',v:660},{k:'나스닥 100',sub:'QQQ ETF',v:585},
-  {k:'다우존스',sub:'DIA ETF',v:475},{k:'러셀2000',sub:'IWM ETF',v:250},
-  {k:'반도체',sub:'SOXX ETF',v:265},{k:'한국 MSCI',sub:'EWY ETF',v:78},
-  {k:'일본 MSCI',sub:'EWJ ETF',v:82},{k:'중국 MSCI',sub:'MCHI ETF',v:62},
-  {k:'독일 MSCI',sub:'EWG ETF',v:42},{k:'영국 MSCI',sub:'EWU ETF',v:41}
-];
-
-function renderIndices(){
-  var html='';
-  for(var i=0;i<INDICES.length;i++){
-    var ix=INDICES[i];
-    var v=ix.v*(1+rndChg(0,.004));
-    html+=tRow(ix.k,ix.sub,0,rndChg(0,.9),{raw:fmt(v,2)});
-  }
-  document.getElementById('indexRows').innerHTML=html;
+var MEGA_FX={KRW:'KRW=X',HKD:'HKD=X',SAR:'SAR=X',CNY:'CNY=X'};   /* 달러가 아닌 회사의 시총을 달러로 */
+/* 지금 순위에 든 30곳 — 받은 뒤에 채워진다. p 달러 주가 · lp 본국 통화 주가 글 · mc 시총(달러) · rk 순위 · pr 어제 순위 */
+var MEGACAPS=[];
+/* q = /yq 의 data. 순위를 매길 만큼 못 받았으면 null */
+function megaRank(q){
+  var fx={USD:1}, k, out=[];
+  for(k in MEGA_FX){ var f=q[MEGA_FX[k]]; if(f && f.px>0) fx[k]=f.px; }
+  function usd(o){ return (o && o.px>0 && fx[o.cur]>0) ? o.px/fx[o.cur] : 0; }
+  MEGA_POOL.forEach(function(m){
+    var o=q[m.y||m.s], p=usd(o), cap=0;
+    if(!p) return;
+    var h=m.h?q[m.h]:null, hp=usd(h);
+    if(hp && o.sh>0 && h.sh>0) cap=o.sh*p+h.sh*hp;            /* 본토 주식 수 × 본토 값 + 홍콩 주식 수 × 홍콩 값 */
+    else if(o.mcap>0) cap=o.mcap/fx[o.cur];
+    if(!(cap>0)) return;
+    var c=(typeof o.chg==='number' && isFinite(o.chg) && o.chg>-100)?o.chg:null;
+    out.push({ s:m.s, n:m.n, dom:m.dom, ctry:m.ctry, p:p, mc:cap, t:o.t||0, lastChg:c, pc:c==null?null:cap/(1+c/100),
+               lp:o.cur==='USD'?'':({KRW:'₩',HKD:'HK$',CNY:'¥',SAR:'SR '}[o.cur]||'')+fmt(o.px, o.cur==='KRW'?0:2) });
+  });
+  if(out.length<MEGA_POOL.length*0.8) return null;            /* 절반만 온 자료로 순위를 매기면 틀린 순위가 된다 */
+  if(out.every(function(m){ return m.pc!=null; }))
+    out.slice().sort(function(a,b){ return b.pc-a.pc; }).forEach(function(m,i){ m.pr=i+1; });
+  out.sort(function(a,b){ return b.mc-a.mc; });
+  out.forEach(function(m,i){ m.rk=i+1; });
+  return out.slice(0,30);
 }
 
-function renderCommodities(){
-  document.getElementById('commRows').innerHTML=
-    tRow('금 Gold','XAU/USD',4320*(1+rndChg(0,.004)),rndChg(0.05,.6),{dec:1})+
-    tRow('은 Silver','XAG/USD',53.8*(1+rndChg(0,.006)),rndChg(0,.9),{dec:2})+
-    tRow('WTI 원유','배럴',75.5*(1+rndChg(-.02,.008)),rndChg(-.02,1),{dec:2})+
-    tRow('천연가스','MMBtu',3.95*(1+rndChg(0,.01)),rndChg(0,1.4),{dec:3})+
-    tRow('구리 Copper','파운드',5.15*(1+rndChg(0,.006)),rndChg(0,.9),{dec:3});
+/* 한 번도 못 받았을 때 — 예전에는 손으로 적은 옛 숫자를 시세처럼 보여 줬다. 이제 까닭과 '—' */
+function mkBlank(hostId, tagId, rows, why){
+  var host=document.getElementById(hostId), tag=document.getElementById(tagId);
+  if(host) host.innerHTML=mkNote(why)+rows.map(function(r){ return tRow(r[0], r[1], 0, null, {raw:'—'}); }).join('');
+  if(tag){ tag.textContent='받지 못함'; tag.className='sim-tag'; }
 }
 
 /* ══════════ 기준금리 자동 조회 (미국 FRED · 한국 ECOS) ══════════ */
@@ -1887,48 +1964,55 @@ function setSmYield(y){
 
 function renderSummary(vix,fng,dxy){
   function setSm(id,val){ var e=$id(id); if(e) e.innerHTML=val; }
-  setSm('sm-vix', (vix||(18.4+rndChg(0,.05)*18)).toFixed(2));
-  setSm('sm-fng', (fng||Math.round(50+rndChg(0,.3)*30))+' <span class="sm-chg t-neu">/100</span>');
-  setSm('sm-dxy', (dxy||(105.2+rndChg(0,.004)*105)).toFixed(2));
+  setSm('sm-vix', vix?vix.toFixed(2):'—');
+  setSm('sm-fng', (fng||'—')+' <span class="sm-chg t-neu">/100</span>');
+  setSm('sm-dxy', dxy?dxy.toFixed(2):'—');
   /* 예전엔 4.44·4.18 에 난수를 섞은 가짜 값이었다 — 받은 금리를 쓰고, 없으면 '—' */
   setSmYield(yldLoad());
   setSm('sm-krw', '₩'+fmt(krwRate,1));
 }
 
-async function fetchStocks(){
-  var tag=$id('stockTag');
-  var host=document.getElementById('stockRows');
-  var K=''; try{ K=(localStorage.getItem('nn_fmp_key')||'').trim(); }catch(e){}
-
-  /* 항상 먼저 종가로 전체 목록을 그린다 (절대 빈 화면 없음) */
-  function paintClose(){
-    var h='';
-    for(var i=0;i<MEGACAPS.length;i++){ var m=MEGACAPS[i]; h+=stockRow(m,m.p,(m.lastChg!=null?m.lastChg:null)); }
-    if(host) host.innerHTML=h;
-    try{ renderHeatmap(); }catch(e){}
-  }
-  paintClose();
-
-  // FMP 키 없으면: 종가 고정 표시로 끝
-  if(!K){ if(tag){tag.textContent='참고값';tag.className='sim-tag';} return; }
-
+/* ══ 세계 시총 TOP 30 — 받기 · 그리기 (2026-12-24 다시 짬 · §0-BX) ══
+   ① Worker /yq (야후 — 가격 · 시총 · 환율, 한 번에 50개까지라 두 번) ② FMP 키 (Worker 가 없을 때 · 미국 상장사만)
+   ③ 마지막으로 받아 둔 값 + 까닭 한 줄. 5분 안에 받은 것이 있으면 다시 받지 않는다([새로고침]은 바로). */
+var megaAt=0;
+function paintStocks(why, at){
+  var host=document.getElementById('stockRows'), tag=$id('stockTag'); if(!host) return;
+  var h=why?mkNote(why, at):'';
+  for(var i=0;i<MEGACAPS.length;i++){ var m=MEGACAPS[i]; h+=stockRow(m, m.p, m.lastChg); }
+  host.innerHTML=h;
+  if(!tag) return;
+  if(!MEGACAPS.length){ tag.textContent='받지 못함'; tag.className='sim-tag'; return; }
+  /* 꼬리표는 30곳 대부분이 있는 미국 장 기준 */
+  var us=MEGACAPS.filter(function(m){ return !m.lp; })[0];
+  var w=(why||!us||!us.t)?null:mkWhen({t:us.t});
+  tag.textContent=w?(w.k==='open'?'미국 장중':'미국 '+w.txt):(why?'받아 둔 값':'최근 시세'); tag.className=(w&&w.k==='open')?'live-tag':'end-tag';
+}
+async function fetchStocks(force){
   if(window.__stockFetching) return;
+  var c=mkLoad('mega');
+  if(!MEGACAPS.length && c && Array.isArray(c.d) && c.d.length){ MEGACAPS=c.d; megaAt=c.at; paintStocks(); }
+  if(!force && MEGACAPS.length && Date.now()-megaAt<300000){ paintStocks(); return; }
   window.__stockFetching=true;
   try{
-    var qm=await fmpQuote(MEGACAPS.map(function(m){ return m.s; }));
-    if(qm){
-      var rows='', liveN=0;
-      for(var k=0;k<MEGACAPS.length;k++){
-        var mm=MEGACAPS[k], o=qm[mm.s];
-        var valid = o && o.price>0;
-        if(valid){ mm.lastChg=(typeof o.chg==='number')?o.chg:0; mm.p=o.price; rows+=stockRow(mm,o.price,mm.lastChg); liveN++; }
-        else { rows+=stockRow(mm,mm.p,(mm.lastChg!=null?mm.lastChg:null)); }
+    var syms=[], fx=[], k; MEGA_POOL.forEach(function(m){ syms.push(m.y||m.s); if(m.h) syms.push(m.h); });
+    for(k in MEGA_FX) fx.push(MEGA_FX[k]);
+    syms=fx.concat(syms);
+    var rs=await Promise.all([mkGet('/yq?s='+encodeURIComponent(syms.slice(0,50).join(','))), mkGet('/yq?s='+encodeURIComponent(syms.slice(50).join(',')))]);
+    var why='', q={}, bad=rs.filter(function(r){ return !(r.d && r.d.ok && r.d.data); })[0];
+    if(bad) why=bad.why||MK_WHY.empty;
+    else { rs.forEach(function(r){ for(var y in r.d.data) q[y]=r.d.data[y]; }); var L=megaRank(q); if(L){ MEGACAPS=L; } else why=MK_WHY.empty; }
+    if(why && fmpKey() && !MEGACAPS.length){
+      var qm=await fmpQuote(MEGA_POOL.filter(function(m){ return !m.y || m.y==='BRK-B'; }).slice(0,45).map(function(m){ return m.y||m.s; }));
+      if(qm){
+        var F=MEGA_POOL.map(function(m){ var o=qm[m.y||m.s]; return (o && o.price>0 && o.mcap>0) ? {s:m.s,n:m.n,dom:m.dom,ctry:m.ctry,p:o.price,mc:o.mcap,lastChg:o.chg,t:o.t||0,lp:''} : null; })
+          .filter(Boolean).sort(function(a,b){ return b.mc-a.mc; }).slice(0,30);
+        if(F.length>=20){ F.forEach(function(m,i){ m.rk=i+1; }); MEGACAPS=F; megaAt=Date.now(); paintStocks('중계 서버 없이 FMP 로 받아 미국에 상장한 회사만 순위에 있습니다'); return; }
       }
-      if(host) host.innerHTML=rows;
-      try{ renderHeatmap(); }catch(e){}
-      if(tag){ tag.textContent = liveN>0 ? 'FMP 실시간' : '참고값'; tag.className = liveN>0 ? 'live-tag' : 'sim-tag'; }
-    } else { if(tag){tag.textContent='참고값';tag.className='sim-tag';} }
-  }catch(e){ if(tag){tag.textContent='참고값';tag.className='sim-tag';} }
+    }
+    if(!why){ megaAt=Date.now(); mkSave('mega', MEGACAPS); }
+    paintStocks(why, MEGACAPS.length?megaAt:0);
+  }catch(e){ paintStocks(MK_WHY.empty, MEGACAPS.length?megaAt:0); }
   finally{ window.__stockFetching=false; }
 }
 
@@ -1956,23 +2040,34 @@ var WK_INDICES=[
   {s:'^GDAXI',k:'DAX 40',sub:'독일'},
   {s:'^FTSE',k:'FTSE 100',sub:'영국'}
 ];
+/* 지수 — 한국(네이버)과 세계(야후)를 한 번에 받아 한 번에 그린다 (2026-12-24: 줄마다 '장중' 또는 '12/23 종가') */
+function paintIndices(d, why, at){
+  var host=$id('indexRows'), tag=$id('idxTag'); if(!host) return false;
+  var us=(d&&d.us)||{}, kr=(d&&d.kr)||{}, h='', L=[];
+  function sub(s,w){ return s+(w.txt?' · '+w.txt:''); }
+  [['kospi','KOSPI','한국'],['kosdaq','KOSDAQ','한국 성장주']].forEach(function(r){
+    var o=kr[r[0]]; if(!o || !(o.price>0)) return;
+    var w=mkWhen(o); L.push(w); h+=tRow(r[1], sub(r[2],w), 0, (o.chg==null?null:o.chg), {raw:fmt(o.price,2)});
+  });
+  WK_INDICES.forEach(function(ix){
+    var o=us[ix.s]; if(!o || !(o.price>0)) return;
+    var w=mkWhen(o); L.push(w); h+=tRow(ix.k, sub(ix.sub,w), 0, (o.chg==null?null:o.chg), {raw:fmt(o.price,2)});
+  });
+  if(!h) return false;
+  host.innerHTML=(why?mkNote(why, at):'')+h;
+  if(tag){ var g=why?{t:'받아 둔 값',c:'end-tag'}:mkTag(L); tag.textContent=g.t; tag.className=g.c; }
+  return true;
+}
+var idxWhy='';
 async function renderIndicesWorker(){
-  var W=(typeof workerUrl==='function')?workerUrl():''; if(!W) return false;
+  idxWhy='';
   try{
-    var r=await fetch(W+'/quote?us='+encodeURIComponent(WK_INDICES.map(function(x){return x.s;}).join(',')));
-    if(!r.ok) return false;
-    var d=await r.json(); var us=(d&&d.us)||{};
-    var h='', n=0;
-    for(var i=0;i<WK_INDICES.length;i++){
-      var ix=WK_INDICES[i], o=us[ix.s];
-      if(o && o.price>0){ h+=tRow(ix.k, ix.sub+' · 실시간', 0, (o.chg==null?null:o.chg), {raw:fmt(o.price,2)}); n++; }
-    }
-    if(!n) return false;
-    $id('indexRows').innerHTML=h;
-    var tag=$id('idxTag'); if(tag){ tag.textContent='실시간 · 실제 지수'; tag.className='live-tag'; }
-    prependKR();
-    return true;
-  }catch(e){ return false; }
+    var rs=await Promise.all([mkGet('/quote?us='+encodeURIComponent(WK_INDICES.map(function(x){return x.s;}).join(','))), mkGet('/kr')]);
+    var d={us:(rs[0].d&&rs[0].d.us)||{}, kr:rs[1].d||{}};
+    if(paintIndices(d)){ mkSave('idx', d); return true; }
+    idxWhy=rs[0].why||rs[1].why||MK_WHY.empty;
+  }catch(e){ idxWhy=MK_WHY.empty; }
+  return false;
 }
 /* FMP 원자재 심볼 */
 /* 원자재 ETF (FMP 무료로 실제 값 조회 가능 — 원자재 직접 시세는 유료) */
@@ -1987,7 +2082,7 @@ function fmpNorm(o){
   if(!o) return null;
   var price=(o.price!=null)?o.price:(o.close!=null?o.close:null);
   var chg=(o.changePercentage!=null)?o.changePercentage:((o.changesPercentage!=null)?o.changesPercentage:0);
-  return { symbol:o.symbol, price:price, chg:(typeof chg==='number'?chg:parseFloat(chg)||0) };
+  return { symbol:o.symbol, price:price, chg:(typeof chg==='number'?chg:parseFloat(chg)||0), mcap:+o.marketCap||0, t:+o.timestamp||0 };
 }
 /* FMP quote 조회 — Stable API 개별 병렬 호출 (무료 플랜 확실 동작) */
 async function fmpQuote(symbols){
@@ -2007,17 +2102,6 @@ async function fmpQuote(symbols){
 
 /* ── KR 실시간·뉴스 프록시 (Cloudflare Worker) ── */
 function workerUrl(){ try{ return (localStorage.getItem('nn_worker_url')||'').trim().replace(/\/+$/,''); }catch(e){ return ''; } }
-async function prependKR(){
-  var W=workerUrl(); if(!W) return;
-  try{
-    var r=await fetch(W+'/kr'); if(!r.ok) return;
-    var d=await r.json();
-    var rows='';
-    if(d.kospi && d.kospi.price) rows+=tRow('KOSPI','한국 · 실시간',0,(d.kospi.chg||0),{raw:fmt(d.kospi.price,2)});
-    if(d.kosdaq && d.kosdaq.price) rows+=tRow('KOSDAQ','한국 성장주 · 실시간',0,(d.kosdaq.chg||0),{raw:fmt(d.kosdaq.price,2)});
-    if(rows){ var host=$id('indexRows'); if(host) host.innerHTML=rows+host.innerHTML; }
-  }catch(e){}
-}
 async function renderNews(){
   var host=$id('newsRows'), tag=$id('newsTag'); if(!host) return;
   var W=workerUrl();
@@ -2035,67 +2119,55 @@ async function renderNews(){
         +'<span class="news-time">'+t+'</span></a>';
     }).join('');
     if(tag){ tag.textContent='실시간'; tag.className='live-tag'; }
-  }catch(e){ host.innerHTML='<div class="news-empty">뉴스를 불러오지 못했습니다. 프록시 주소를 확인해 주세요.</div>'; if(tag){tag.textContent='연결 실패';tag.className='sim-tag';} }
+  }catch(e){ host.innerHTML='<div class="news-empty">뉴스를 불러오지 못했습니다 · '+(navigator.onLine===false?MK_WHY.off:'중계 서버나 언론사가 지금 답하지 않습니다. 잠시 뒤 다시 받습니다')+'</div>'; if(tag){tag.textContent='연결 실패';tag.className='sim-tag';} }
 }
 /* 지수 전용 조회 (stable/index-quote — 일반 quote와 엔드포인트 다름) */
 
 /* 지수: FMP 실제 값 (항목별 유효성 검증 — 못 믿을 값은 참고값 표시) */
 async function renderIndicesFMP(){
   if(await renderIndicesWorker()) return; /* Worker 실제 지수 우선 (FMP 한도 절약) */
-  var tag=$id('idxTag');
+  var tag=$id('idxTag'), c=mkLoad('idx');
+  if(c && paintIndices(c.d, idxWhy, c.at)) return;   /* 받아 둔 값 + 까닭 */
   var map=await fmpQuote(FMP_INDICES.map(function(x){return x.s;}));
-  if(!map){ renderIndices(); if(tag){tag.textContent='참고용';tag.style.display='';} prependKR(); return; }
+  if(!map){ mkBlank('indexRows','idxTag',[['KOSPI','한국'],['KOSDAQ','한국 성장주']].concat(WK_INDICES.map(function(x){ return [x.k,x.sub]; })), idxWhy||MK_WHY.empty); return; }
   var html='', liveCount=0;
   for(var i=0;i<FMP_INDICES.length;i++){
-    var ix=FMP_INDICES[i], o=map[ix.s], fb=INDICES[i];
-    /* 유효성: FMP가 값을 주면(0 초과) 신뢰 */
-    var valid = o && o.price>0;
-    if(valid){
-      html+=tRow(ix.k,ix.sub,0,(o.chg||0),{raw:fmt(o.price,2)});
-      liveCount++;
-    } else {
-      html+=tRow(ix.k,ix.sub+' · 참고값',0,null,{raw:fb?fmt(fb.v,2):'—'});
-    }
+    var ix=FMP_INDICES[i], o=map[ix.s], valid=o && o.price>0;
+    html+=tRow(ix.k,ix.sub,0,valid?(o.chg||0):null,{raw:valid?fmt(o.price,2):'—'});
+    if(valid) liveCount++;
   }
   $id('indexRows').innerHTML=html;
-  if(tag){ tag.textContent = liveCount>0 ? ('FMP 실시간 · ETF 기준') : '참고용'; }
-  prependKR();
+  if(tag){ tag.textContent='ETF 값으로 대신'; tag.className='end-tag'; }
 }
 
 /* 원자재: FMP 실제 값 (항목별 유효성 검증) */
+var COMM_ROWS=[['gold','금 Gold','선물 · $/온스',2],['silver','은 Silver','선물 · $/온스',2],['wti','WTI 원유','선물 · $/배럴',2],['natgas','천연가스','선물 · $/MMBtu',3],['copper','구리 Copper','선물 · $/파운드',3]];
+function paintComm(d, why, at){
+  var host=$id('commRows'), tag=$id('commTag'), h='', L=[]; if(!host || !d) return false;
+  COMM_ROWS.forEach(function(r){
+    var o=d[r[0]]; if(!o || !(o.price>0)) return;
+    var w=mkWhen(o); L.push(w);
+    h+=tRow(r[1], r[2]+(w.txt?' · '+w.txt:''), o.price, (o.chg==null?null:o.chg), {dec:r[3]});
+  });
+  if(!h) return false;
+  host.innerHTML=(why?mkNote(why, at):'')+h;
+  if(tag){ var g=why?{t:'받아 둔 값',c:'end-tag'}:mkTag(L); tag.textContent='선물 · '+g.t; tag.className=g.c; }
+  return true;
+}
 async function renderCommoditiesFMP(){
-  /* 1순위: Worker 실제 선물가격 (금·은·WTI·천연가스·구리) */
-  var W=(typeof workerUrl==='function')?workerUrl():'';
-  if(W){
-    try{
-      var r=await fetch(W+'/comm');
-      if(r.ok){
-        var d=await r.json();
-        if(d && (d.gold||d.wti)){
-          var defs=[['gold','금 Gold','현물 $/oz',2],['silver','은 Silver','현물 $/oz',2],
-                    ['wti','WTI 원유','$/배럴',2],['natgas','천연가스','$/MMBtu',3],['copper','구리 Copper','$/lb',3]];
-          var h='';
-          for(var i=0;i<defs.length;i++){
-            var key=defs[i][0], o=d[key];
-            if(o && o.price>0){ h+=tRow(defs[i][1],defs[i][2]+' · 실시간',o.price,(o.chg||0),{dec:defs[i][3]}); }
-          }
-          if(h){ $id('commRows').innerHTML=h; var ct=$id('commTag'); if(ct){ct.textContent='실시간 · 선물';ct.className='live-tag';} return; }
-        }
-      }
-    }catch(e){}
-  }
-  /* 2순위: FMP ETF 프록시 */
+  /* 1순위: Worker 선물가격 (금·은·WTI·천연가스·구리) — 예전에는 금 · 은에 '현물'이라고 적혀 있었다 */
+  var r=await mkGet('/comm');
+  if(r.d && paintComm(r.d)){ mkSave('comm', r.d); return; }
+  var why=r.why||MK_WHY.empty, c=mkLoad('comm');
+  if(c && paintComm(c.d, why, c.at)) return;
+  /* 2순위: FMP ETF 값 */
   var map=await fmpQuote(FMP_COMM.map(function(x){return x.s;}));
-  if(!map){ renderCommodities(); return; }
-  var html='', fallback={GLD:395,SLV:49,USO:72,UNG:15,CPER:38};
-  for(var i=0;i<FMP_COMM.length;i++){
-    var c=FMP_COMM[i], o=map[c.s], fb=fallback[c.s];
-    var valid = o && o.price>0 && (o.price > fb*0.4 && o.price < fb*1.6);
-    if(valid){ html+=tRow(c.k,c.sub,o.price,(o.chg||0),{dec:c.dec}); }
-    else { html+=tRow(c.k,c.sub+' · 참고값',fb,null,{dec:c.dec}); }
-  }
-  $id('commRows').innerHTML=html;
-  var ct=$id('commTag'); if(ct){ct.textContent='ETF 기준';ct.className='sim-tag';}
+  if(!map){ mkBlank('commRows','commTag',COMM_ROWS.map(function(x){ return [x[1],x[2]]; }), why); return; }
+  $id('commRows').innerHTML=FMP_COMM.map(function(x){
+    var o=map[x.s], ok=o && o.price>0;
+    return ok ? tRow(x.k,x.sub,o.price,(o.chg||0),{dec:x.dec}) : tRow(x.k,x.sub,0,null,{raw:'—'});
+  }).join('');
+  var ct=$id('commTag'); if(ct){ct.textContent='ETF 값으로 대신';ct.className='end-tag';}
 }
 
 /* ══ MACRO 환율 칸 그리기 — 값과 전일 대비는 '환율 한 곳(__nnFx)'의 것 그대로 (2026-12-20) ══
@@ -2121,7 +2193,7 @@ function paintFx(fx){
   return true;
 }
 /* 홈 · ASSETS 쪽에서 새로 받아도 MACRO 칸이 같은 값을 보이게 */
-window.addEventListener('nn:fx',function(e){ try{ if(document.getElementById('fxRows')) paintFx(e&&e.detail); }catch(err){} });
+window.addEventListener('nn:fx',function(e){ try{ if(document.getElementById('fxRows')) paintFx(e&&e.detail); if(MEGACAPS.length && document.querySelector('#stockRows .stock-row')) paintStocks(); }catch(err){} });   /* 원화 환산도 같은 환율로 (§0-BX) */
 
 async function macroFetch(){
   var dot=$id('liveDot'), ts=$id('macroTs');
@@ -2147,27 +2219,20 @@ async function macroFetch(){
       }
     }
   }catch(e){}
-  if(!fxOk) document.getElementById('fxRows').innerHTML='<div class="t-err">환율 연결 실패</div>';
+  if(!fxOk) document.getElementById('fxRows').innerHTML=mkNote(navigator.onLine===false?MK_WHY.off:'환율을 주는 곳들이 지금 답하지 않습니다 · 잠시 뒤 다시 받습니다');
 
-  var cryptoOk=false;
-  try{
-    var cr=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,ripple,binancecoin&vs_currencies=usd&include_24hr_change=true');
-    if(cr.ok){
-      var cd=await cr.json();
-      var mk=function(id,sym,nm,dec){
-        var o=cd[id]; if(!o) return '';
-        return tRow(sym,nm,o.usd,o.usd_24h_change||0,{dec:dec});
-      };
-      document.getElementById('cryptoRows').innerHTML=
-        mk('bitcoin','BTC','비트코인',0)+
-        mk('ethereum','ETH','이더리움',2)+
-        mk('binancecoin','BNB','바이낸스',2)+
-        mk('solana','SOL','솔라나',2)+
-        mk('ripple','XRP','리플',4);
-      cryptoOk=true;
-    }
-  }catch(e){}
-  if(!cryptoOk) document.getElementById('cryptoRows').innerHTML='<div class="t-err">CoinGecko 연결 실패</div>';
+  /* 코인 — 홈 · 관심종목과 같은 Worker 값(야후)을 먼저. 예전에는 여기만 CoinGecko 24시간 등락이라 홈과 숫자가 달랐다 (2026-12-24) */
+  var CR=[['btc','BTC','비트코인',0,'bitcoin'],['eth','ETH','이더리움',2,'ethereum'],['bnb','BNB','바이낸스',2,'binancecoin'],['sol','SOL','솔라나',2,'solana'],['xrp','XRP','리플',4,'ripple']], ch='';
+  var cw=await mkGet('/quote?crypto='+CR.map(function(x){return x[0];}).join(','));
+  var cq=(cw.d&&cw.d.crypto)||{};
+  CR.forEach(function(x){ var o=cq[x[0]]; if(o && o.price>0) ch+=tRow(x[1],x[2],o.price,(o.chg==null?null:o.chg),{dec:x[3]}); });
+  if(!ch){
+    try{
+      var cr=await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum,solana,ripple,binancecoin&vs_currencies=usd&include_24hr_change=true');
+      if(cr.ok){ var cd=await cr.json(); CR.forEach(function(x){ var o=cd[x[4]]; if(o && o.usd>0) ch+=tRow(x[1],x[2]+' · 24시간 등락',o.usd,(o.usd_24h_change==null?null:o.usd_24h_change),{dec:x[3]}); }); }
+    }catch(e){}
+  }
+  document.getElementById('cryptoRows').innerHTML=ch||mkNote(cw.why||MK_WHY.empty);
 
   var fng=null;
   try{
@@ -2194,16 +2259,12 @@ async function macroFetch(){
 
 function macroTick(){
   if(!macroLoaded) return;
-  renderNews(); /* 뉴스는 FMP 키와 무관하게 갱신 */
-  if(window.__wlRender) window.__wlRender(); /* 관심종목도 프록시로 갱신 */
-  var K=''; try{ K=(localStorage.getItem('nn_fmp_key')||'').trim(); }catch(e){}
-  if(!K){ renderIndicesFMP(); return; } /* FMP 키 없어도 KR 실시간(prependKR)은 갱신 */
-  renderIndicesFMP();
-  renderCommoditiesFMP();
-  fetchStocks();
+  if(window.__wlRender) window.__wlRender(); /* 관심종목 — 다른 탭에 있어도 가격 알림이 보고 있다 */
+  var pg=document.getElementById('page-macro');
+  if(document.hidden || !pg || !pg.classList.contains('active')) return;   /* 안 보이는 동안에는 받지 않는다 */
+  /* 2026-12-24: 예전에는 FMP 키가 없으면 원자재 · 시총은 한 번 받고 멈춰 있었다 */
+  renderNews(); renderIndicesFMP(); renderCommoditiesFMP(); fetchStocks();
 }
-
-
 
 function fmpToast(msg,kind){
   try{ if(window.__cloudToast){ window.__cloudToast(msg,kind==='out'?'out':'ok'); return; } }catch(e){}
@@ -2240,7 +2301,7 @@ function bindMacroControls(){
     }
     macroFetch();
   });
-  if(refresh) refresh.addEventListener('click',function(){ macroFetch(); fmpToast('🔄 새로고침했습니다', 'ok'); });
+  if(refresh) refresh.addEventListener('click',function(){ megaAt=0; macroFetch(); fmpToast('🔄 새로고침했습니다', 'ok'); });
   /* KR 프록시 주소 */
   var wIn=$id('workerUrlMacro'), wBtn=$id('saveWorkerBtn'), wBadge=$id('workerBadge');
   function updWBadge(){ if(!wBadge) return; var w=workerUrl(); if(w){ wBadge.textContent='적용됨'; wBadge.className='fmp-key-badge ok'; } else { wBadge.textContent='미입력'; wBadge.className='fmp-key-badge empty'; } }
@@ -2767,7 +2828,8 @@ window.__nnLocalOnlyKeys = {
   nn_local_touch_v1:1, nn_last_push_v1:1, nn_push_size_v1:1, nn_cloud_snap_idx_v1:1, nn_cloud_seen_v1:1,
   nn_last_sync:1, nn_auto_snap_v1:1, nn_export_hide_v1:1, nn_last_export_v1:1, nn_vault_rescue_v1:1,
   nn_restore_mark_v1:1, nn_sync_uid_v1:1, nn_sync_nomerge_v1:1, nn_gone_floor_v1:1,
-  nn_item_base_v1:1, nn_item_time_v1:1
+  nn_item_base_v1:1, nn_item_time_v1:1,
+  nn_mk_cache_v1:1   /* 마지막으로 받은 시세 (§0-BX) */
 };
 
 /* ── 되돌렸다는 표시 ──
@@ -7163,7 +7225,7 @@ window.addEventListener('storage', function(e){
          나중에 소급해서 만들 수 없는 값이라 기록 시점에 잡아 두어야 한다. */
       try{
         window.__nnMarketToday = {
-          date: new Date().toISOString().slice(0,10),
+          date: now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0'),   /* 이 기기의 날짜 — UTC 로 적으면 한국 0~9시에 어제가 된다 (§0-BX) */
           kospi: (kospi.chg==null||isNaN(kospi.chg)) ? null : Number(kospi.chg),
           spx:   (spx.chg==null||isNaN(spx.chg))     ? null : Number(spx.chg),
           ixic:  (ixic.chg==null||isNaN(ixic.chg))   ? null : Number(ixic.chg),
@@ -7190,7 +7252,8 @@ window.addEventListener('storage', function(e){
       var parts=[];
       if(kospi.chg!=null) parts.push('코스피 '+fmtChg(kospi.chg)+' '+word(kospi.chg));
       if(spx.chg!=null) parts.push('S&P500 '+fmtChg(spx.chg)+' '+word(spx.chg));
-      var sum= parts.length ? parts.join(' · ') : '지수 데이터를 가져오지 못했습니다';
+      var sum= parts.length ? parts.join(' · ') : '지수를 받지 못했습니다';
+      if(!rs[0] && !rs[1]){ sEl.textContent=(navigator.onLine===false?MK_WHY.off:MK_WHY.net); if(pEl) pEl.innerHTML=''; return; }   /* 왜 못 받았는지 (§0-BX) */
       if(top) sum+=' — 관심종목 중 <b class="dd-hl">'+esc(top.name)+'</b>이(가) '+fmtChg(top.chg)+'로 가장 크게 움직였습니다.';
       else sum+='.';
       sEl.innerHTML=sum;
@@ -7390,6 +7453,22 @@ window.addEventListener('storage', function(e){
     var n=new Date(); var n0=new Date(n.getFullYear(), n.getMonth(), n.getDate());
     return Math.round((t-n0)/86400000);
   }
+  /* FOMC 는 미국 날짜 오후 2시 발표 = 한국은 다음 날 새벽. MACRO 금리 칸은 한국 날짜로 적어 두 화면이 하루 달라 보였다 (2026-12-24 · §0-BX) */
+  function ddKst(x){
+    if(!x.auto || !/^FOMC/.test(x.t||'')) return '';
+    var p=String(x.d).split('-'), d=new Date(+p[0], +p[1]-1, +p[2]+1);
+    return '<span class="ddi-kst">한국 '+(d.getMonth()+1)+'/'+d.getDate()+' 새벽</span>';
+  }
+  /* 일정표가 끝나기 두 달 전부터 한 줄로 알린다 — 표가 끝나면 일정이 소리 없이 사라졌다 (2026-12-24 · §0-BX) */
+  function ddTableNote(){
+    var P=window.__nnPolDays||{}, last=function(a){ a=(a||[]).slice().sort(); return a[a.length-1]||''; }, out=[];
+    [['FOMC',last(P.fomc)],['금통위',last(P.bok)],['미국 CPI',last(CPI_DAYS)],['미국 고용보고서',last(JOBS_DAYS)],
+     ['미국 증시 휴장',last(Object.keys(US_HOL))],['한국 공휴일',last(Object.keys(KR_EXTRA))+'-12-31']].forEach(function(r){
+      var df=ddDiff(r[1]); if(df==null || df>60) return;
+      var p=r[1].split('-'); out.push(r[0]+' '+(df<0?'끝남':(+p[1])+'/'+(+p[2])+'까지'));
+    });
+    return out.length ? '<div class="dd-empty dd-tbl-note">준비해 둔 일정표가 '+(out.length>1?'차례로 ':'')+'끝나 갑니다 · '+esc(out.join(' · '))+'<br>Claude 에게 “일정표 이어 붙여 줘”라고 말씀하시면 됩니다</div>' : '';
+  }
   function renderDday(){
     var host=$d('ddDdayList'); if(!host) return;
     var man=ddLoad();
@@ -7401,7 +7480,7 @@ window.addEventListener('storage', function(e){
       .sort(function(a,b){ return String(a.d).localeCompare(String(b.d)); })
       .slice(0,8);
     if(!l.length){
-      host.innerHTML='<div class="dd-empty">등록된 일정이 없습니다 — 우측 상단 ＋ 일정으로 추가하세요.</div>';
+      host.innerHTML='<div class="dd-empty">등록된 일정이 없습니다 — 우측 상단 ＋ 일정으로 추가하세요.</div>'+ddTableNote();
       return;
     }
     host.innerHTML=l.map(function(x){
@@ -7415,11 +7494,11 @@ window.addEventListener('storage', function(e){
       var dLb=dp.length===3 ? (dp[1]+'.'+dp[2]) : x.d;
       return '<div class="dd-item'+cls+(x.auto?' dd-auto':'')+'" data-id="'+esc(x.id)+'"'+(x.auto?' data-auto="1"':'')+'>'
         + '<span class="ddi-badge">'+badge+'</span>'
-        + '<span class="ddi-t">'+esc(x.t)+(x.auto?'<span class="ddi-auto">AUTO</span>':'')+'</span>'
+        + '<span class="ddi-t">'+esc(x.t)+ddKst(x)+(x.auto?'<span class="ddi-auto">AUTO</span>':'')+'</span>'
         + '<span class="ddi-d">'+esc(dLb)+'</span>'
         + '<button type="button" class="ddi-del" title="'+(x.auto?'목록에서 숨기기':'삭제')+'">&times;</button>'
         + '</div>';
-    }).join('');
+    }).join('')+ddTableNote();
     host.querySelectorAll('.dd-item').forEach(function(it){
       var id=it.getAttribute('data-id');
       var isAuto=it.getAttribute('data-auto')==='1';

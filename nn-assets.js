@@ -27,6 +27,12 @@
     return 'us';
   }
   function liveTimeTxt(){ if(!liveAt) return ''; return new Date(liveAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}); }
+  /* 값의 상태 — '장중' · '12/23 종가' (2026-12-24 · 장이 닫혀도 '실시간'이라고 적던 것) */
+  function liveState(){
+    var M=window.__nnMk; if(!M) return '';
+    var L=S.stocks.map(function(st){ return LIVE[st.id]&&LIVE[st.id].w; }).filter(function(w){ return w && w.k; });
+    return L.length ? M.tag(L).t : '';
+  }
   function liveCell(st){
     var L=LIVE[st.id];
     if(!L||L.chg==null||isNaN(L.chg)) return '';
@@ -38,7 +44,7 @@
     var stt;
     if(liveBusy) stt='<span class="as-live-st busy">\uc2dc\uc138 \ubd88\ub7ec\uc624\ub294 \uc911\u2026</span>';
     else if(liveMsg) stt='<span class="as-live-st warn">'+esc(liveMsg)+'</span>';
-    else if(liveAt) stt='<span class="as-live-st ok"><i class="as-live-dot"></i>\uc2e4\uc2dc\uac04 '+liveTimeTxt()+'</span>';
+    else if(liveAt) stt='<span class="as-live-st ok"><i class="as-live-dot"></i>'+(liveState()?liveState()+' · ':'')+liveTimeTxt()+' 받음</span>';
     else stt='<span class="as-live-st">\ud604\uc7ac\uac00 \uc790\ub3d9 \uac31\uc2e0</span>';
     return '<span class="as-live-wrap">'+stt+'<button class="as-live-btn" onclick="AssetsApp.liveRefresh()"'+(liveBusy?' disabled':'')+'>\ud83d\udd04 \uc2dc\uc138 \uac31\uc2e0</button></span>';
   }
@@ -85,7 +91,7 @@
       if(!r.ok) throw new Error('HTTP '+r.status);
       res=await r.json();
     }catch(e){
-      liveBusy=false; liveMsg='\uc2dc\uc138 \uc5f0\uacb0 \uc2e4\ud328 \u2014 \ud504\ub85d\uc2dc \uc8fc\uc18c\ub97c \ud655\uc778\ud558\uc138\uc694'; safeRender(); return;
+      liveBusy=false; liveMsg=(navigator.onLine===false?'인터넷이 끊겨':'중계 서버가 답하지 않아(주소 또는 하루 무료 한도)')+' 적혀 있던 가격으로 계산합니다'; safeRender(); return;
     }
     res=res||{}; res.us=res.us||{}; res.kr=res.kr||{}; res.crypto=res.crypto||{};
     /* 미국 목록에서 못 찾은 심볼은 암호화폐로 재시도 */
@@ -105,7 +111,7 @@
         var np=Math.round(o.price*10000)/10000;
         if(num(st.curPrice)!==np){ st.curPrice=np; changed=true; }
         if(!String(st.name||'').trim() && o.name){ st.name=o.name; changed=true; }
-        LIVE[st.id]={p:np, chg:(typeof o.chg==='number'?o.chg:null), at:Date.now()};
+        LIVE[st.id]={p:np, chg:(typeof o.chg==='number'?o.chg:null), at:Date.now(), w:(window.__nnMk?window.__nnMk.when(o, m==='us' && !(res.us[t.toUpperCase()] && res.us[t.toUpperCase()].price>0)):null)};
         n++;
       } else { fail++; }
     });
@@ -445,7 +451,7 @@
   });
   var fxAutoTried=false;
   function fxNote(at, c){
-    return '실시간 반영 · '+new Date(at||Date.now()).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+(c!=null&&!isNaN(c)?' · 전일 대비 '+(c>0?'+':(c<0?'\u2212':''))+Math.abs(c).toFixed(2)+'%':'');
+    return '자동 반영 · '+new Date(at||Date.now()).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})+(c!=null&&!isNaN(c)?' · 전일 대비 '+(c>0?'+':(c<0?'\u2212':''))+Math.abs(c).toFixed(2)+'%':'');
   }
   /* ASSETS 가 열려 있을 때 다른 화면(홈 · MACRO)에서 환율을 새로 받으면 여기도 같은 값으로 (2026-12-20) */
   window.addEventListener('nn:fx', function(){
@@ -455,7 +461,7 @@
     var st=document.getElementById('asFxStatus');
     if(st && !auto) st.textContent='불러오는 중…';
     var apply=function(v, c){ if(v>0){ S.fx=Math.round(v*100)/100; save(); render(); var s2=document.getElementById('asFxStatus'); if(s2) s2.textContent=fxNote(Date.now(), c); } };
-    var fail=function(){ var s3=document.getElementById('asFxStatus'); if(s3 && !auto) s3.textContent='실시간 불러오기 실패 · 수동 입력하세요'; };
+    var fail=function(){ var s3=document.getElementById('asFxStatus'); if(s3 && !auto) s3.textContent='환율을 받지 못했습니다 · 직접 적어 주세요'; };
     /* 홈 · MACRO 와 같은 '환율 한 곳(__nnFx, nn-daily.js)' 값을 쓴다 (2026-12-20). 🔄 은 새로 받기, 자동은 5분 안 값이면 그대로.
        예전엔 currency-api 를 먼저 받아 홈 · MACRO 와 소수점 자리가 달랐다(1,344.08 vs 1,342.8). */
     if(window.__nnFx){
@@ -535,7 +541,7 @@
   function autoAssetRows(){
     var out='', sT=stockTotal(), rT=realtyTotal();
     if(rT>0) out+=autoRow('부동산', (S.realty||[]).length+'건 · 시세 합계', rT, ['realty','부동산']);
-    if(sT>0) out+=autoRow('주식·코인', S.stocks.length+'종목 · 실시간 평가액', sT, ['stocks','주식']);
+    if(sT>0) out+=autoRow('주식·코인', S.stocks.length+'종목 · '+(liveState()||'최근 시세')+' 기준', sT, ['stocks','주식']);
     return out;
   }
   function autoDebtRows(){
@@ -779,10 +785,10 @@
         +'<span class="gd-chk-b"><b>'+lb+'</b><i>'+sub+'</i></span></div>';
     }
     return '<div class="gd-chks">'
-      + chip(nStock>0, '주식 '+(nStock?nStock+'종목':'미입력'), nStock?'실시간 평가 중':'주식 탭에서 추가')
+      + chip(nStock>0, '주식 '+(nStock?nStock+'종목':'미입력'), nStock?'시세로 평가 중':'주식 탭에서 추가')
       + chip(nRealty>0, '부동산 '+(nRealty?nRealty+'건':'미입력'), nRealty?'자산 현황에 반영됨':'부동산 탭에서 추가')
       + chip(nAsset>0, '현금·기타 '+(nAsset?nAsset+'건':'미입력'), nAsset?'입력됨':'자산 현황에서 추가')
-      + chip(!!w, '프록시(Worker)', w?'연결됨 — 실시간 시세·배당':'미설정 — MACRO 탭에서 설정')
+      + chip(!!w, '프록시(Worker)', w?'연결됨 — 시세·배당':'미설정 — MACRO 탭에서 설정')
       + chip(!!k, '공공데이터 키', k?'저장됨 — 실거래가·청약':'미설정 — 아파트 실거래가 탭에서 입력')
       + '</div>';
   }

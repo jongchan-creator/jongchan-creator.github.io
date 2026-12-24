@@ -38,7 +38,8 @@
   function esc(x){ return String(x==null?'':x)
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
 
-  function today(){ return new Date().toISOString().slice(0,10); }
+  function ymdLocal(d){ d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth()+1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }   /* 이 기기의 날짜 — toISOString 은 UTC 라 한국 0~9시에 어제가 됐다 (2026-12-24 · §0-BX) */
+  function today(){ return ymdLocal(); }
 
   /* 날짜 문자열(YYYY-MM-DD) 기준 며칠 지났나 */
   function daysPast(dstr){

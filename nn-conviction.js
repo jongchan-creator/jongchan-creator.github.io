@@ -656,7 +656,7 @@
       var d = new Date();
       var iso = function(off){
         var x = new Date(d.getTime() + off*86400000);
-        return x.toISOString().slice(0,10);
+        return x.getFullYear() + '-' + ('0' + (x.getMonth()+1)).slice(-2) + '-' + ('0' + x.getDate()).slice(-2);
       };
 
       var rec = C.create({

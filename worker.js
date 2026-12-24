@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v22
+   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v23
    - /kr      : 코스피·코스닥 실시간 지수 (네이버)
    - /news    : 경제 뉴스 헤드라인 (매경·한경·연합 RSS)
    - /rates   : 미국 국채 수익률 (재무부 공식 API)
@@ -31,6 +31,18 @@
        SEC_UA        (꼭 필요) SEC 가 요구하는 '보내는 사람' 표시. 예) Hong Gildong hong@example.com
                      SEC 는 이름과 연락처가 없는 요청을 막는다(403). /sec13f 만 쓴다.
        OPENFIGI_KEY  (선택) OpenFIGI 무료 키. 없어도 되지만 넣으면 한 번에 100개씩 티커를 찾는다(없으면 10개).
+
+   v23 변경 (2026-12-24) — 틀리거나 오래된 숫자 바로잡기 (§0-BX)
+              · /sec13f : 2023년부터는 모두 '달러'로 적는다고 보고 있었는데, 지금도 '천 달러'로 적어 내는 곳이 있다(드러켄밀러 · 세스 클라먼 —
+                총액이 1,000배 작게 나왔다). 날짜 대신 '한 주 값'(금액 ÷ 주식 수)의 가운데 값으로 단위를 가린다 — unit13F.
+              · /comm · /quote 의 선물(금 · 은 · WTI · 천연가스 · 구리) 전일 대비 : 야후의 '=F' 는 만기가 다가오면 다음 달 물로 갈아타는데,
+                어제 값은 앞달 물이라 있지도 않은 등락이 나왔다(12/24 천연가스 −11.2% → 같은 2월물끼리는 −1.1%). 지금 값과 같은 달 물을 찾아
+                그 물의 어제 값과 견준다 — futChg.
+              · /quote · /comm · /kr 에 '언제 값인가'를 함께 준다 : t(그 값의 시각, 초) · ss([정규장 시작, 끝]) · gz(거래소 시차, 초) · 한국은 op(장중 여부).
+                사이트가 '실시간' 대신 '장중 · 12/23 종가'로 적는다.
+              · /quote 미국 종목의 시가총액(mcap) — 늘 비어 있었다. 야후 v7 시세로 채운다(2.5초 안에 안 오면 비워 둔다).
+              · /yq 에 전일 대비(chg)를 더한다 — 세계 시총 TOP 30 이 쓴다.
+              새로 넣을 설정값은 없다
 
    v22 변경 (2026-12-23) — 관심종목 코인 카드가 비던 것 고침: 코인 값도 야후에서 먼저 받는다
               v21 까지는 가격을 CryptoCompare → CoinGecko 에서만 받고, 야후는 가격이 있을 때 1년 값만 덧붙였다. 그런데 이 Worker 의
@@ -143,7 +155,7 @@ export default {
           fetch('https://m.stock.naver.com/api/index/KOSPI/basic', UA).then(r => r.json()),
           fetch('https://m.stock.naver.com/api/index/KOSDAQ/basic', UA).then(r => r.json())
         ]);
-        const pick = d => ({ price: parseFloat(String(d.closePrice).replace(/,/g, '')), chg: parseFloat(d.fluctuationsRatio) });
+        const pick = d => ({ price: parseFloat(String(d.closePrice).replace(/,/g, '')), chg: parseFloat(d.fluctuationsRatio), ...naverWhen(d) });
         return json({ kospi: pick(kospi), kosdaq: pick(kosdaq), t: Date.now() }, 30);
       }
 
@@ -318,8 +330,9 @@ export default {
         const out = {};
         await Promise.all(Object.keys(syms).map(async s => {
           try {
-            const u = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=5d&interval=1d';
-            const d = await fetch(u, UA).then(r => r.json());
+            const d5 = x => fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(x) + '?range=5d&interval=1d', UA).then(r => r.json());
+            const months = futMonths(s, Date.now()).map(x => d5(x).catch(() => null));   /* 다음 달 물들 — 같이 부른다 */
+            const d = await d5(s);
             const res = d && d.chart && d.chart.result && d.chart.result[0];
             if (!res) return;
             const m = res.meta || {};
@@ -330,7 +343,9 @@ export default {
               const prev = (closes.length >= 2) ? closes[closes.length - 2] : (m.chartPreviousClose || m.previousClose);
               if (price != null && prev) chg = (price - prev) / prev * 100;
             } catch (e) {}
-            out[syms[s]] = { price, chg };
+            const fc = futChg(price, await Promise.all(months));
+            if (fc != null) chg = fc;
+            out[syms[s]] = { price, chg, ...yahooWhen(m) };
           } catch (e) {}
         }));
         /* ⚠ v10 까지 여기 있던 한국 주식·암호화폐 스파크라인 코드는 /quote 로 옮겼다 (kr·cr 은 /quote 에만 있다) */
@@ -370,12 +385,14 @@ export default {
         const cr = (url.searchParams.get('crypto') || '').split(',').filter(Boolean);
         const out = { us: {}, kr: {}, crypto: {} };
         const y1 = {};   /* 야후 1년 일봉 — 같은 기호는 한 요청 안에서 한 번만 (v22) */
+        const day5 = s => fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=5d&interval=1d', UA).then(r => r.json()).catch(() => null);
         const year = s => y1[s] || (y1[s] = fetch('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(s) + '?range=1y&interval=1d', UA).then(r => r.json()));
 
         const tasks = [];
         // 미국: Yahoo v8 chart (키·쿠키 불필요, 시세·52주 제공)
         if (us.length) tasks.push(...us.map(async sym => {
           try {
+            const months = futMonths(sym, Date.now()).map(day5);
             const d = await year(sym);
             const res = d && d.chart && d.chart.result && d.chart.result[0];
             if (!res) return;
@@ -390,9 +407,16 @@ export default {
               if (price != null && prev) chg = (price - prev) / prev * 100;
               spark = closes.slice(-30).map(v => Math.round(v * 100) / 100);   // 최근 30일 종가 (스파크라인)
             } catch (e) {}
-            out.us[sym] = { name: m.longName || m.shortName || sym, price, chg, mcap: null, cur: m.currency || 'USD', hi52, lo52, spark };
+            if (months.length) { const fc = futChg(price, await Promise.all(months)); if (fc != null) chg = fc; }
+            out.us[sym] = { name: m.longName || m.shortName || sym, price, chg, mcap: null, cur: m.currency || 'USD', hi52, lo52, spark, ...yahooWhen(m) };
           } catch (e) {}
         }));
+        /* v23 미국 종목 시가총액 — 지수(^) · 환율(=X) · 선물(=F) · 코인(-USD)은 없으니 묻지 않는다. 늦거나 막혀도 값은 그대로 나간다 */
+        const caps1 = us.filter(s => !/[\^=]|-USD$/.test(s)).slice(0, 50);
+        const usCaps = caps1.length ? Promise.race([
+          yahooAuthed('https://query2.finance.yahoo.com/v7/finance/quote?symbols=' + encodeURIComponent(caps1.join(','))).catch(() => null),
+          new Promise(r => setTimeout(() => r(null), 2500))
+        ]) : null;
         // 한국: 네이버 (종목코드 6자리)
         if (kr.length) tasks.push(...kr.map(async code => {
           try {
@@ -422,7 +446,8 @@ export default {
               price: numf(b.closePrice),
               chg: numf(b.fluctuationsRatio),
               mcap: mcap, cur: 'KRW',
-              hi52: hi52, lo52: lo52
+              hi52: hi52, lo52: lo52,
+              ...naverWhen(b)
             };
           } catch (e) {}
         }));
@@ -467,6 +492,13 @@ export default {
         })());
 
         await Promise.all(tasks);
+        if (usCaps) {
+          const got = await usCaps;
+          (((got && got.ok && got.data && got.data.quoteResponse) || {}).result || []).forEach(q => {
+            const o = q && caps1.find(s => s.toUpperCase() === q.symbol);
+            if (o && out.us[o] && q.marketCap > 0) out.us[o].mcap = q.marketCap;
+          });
+        }
 
         /* 한국 주식 스파크라인 — 네이버 일별시세 (siseJson)  ← v10 에서는 /comm 안에 잘못 들어가 있었다 */
         if (kr.length) {
@@ -488,7 +520,7 @@ export default {
           }));
         }
 
-        out._v = 14;
+        out._v = 23;
         return json(out, 30);
       }
 
@@ -496,7 +528,7 @@ export default {
          /sec13f?cik=0001067983[&top=20][&diff=0]
          SEC 공식 자료만 쓴다: 제출 목록(data.sec.gov JSON) → 그 공시의 파일 목록(index.json) → 보유 종목표(XML).
          가장 최근 13F-HR 두 건(서로 다른 분기)을 읽어 지난 분기와 비교한다 — 새로 산 것 · 늘리고 줄인 것 · 다 판 것.
-         금액은 달러(2023년 이전 공시는 천 달러 단위라 1,000을 곱한다). 같은 종목(CUSIP + 콜/풋)은 합친다. */
+         금액은 달러(천 달러 단위로 적은 공시는 1,000을 곱한다 — v23 부터 날짜가 아니라 '한 주 값'으로 가린다). 같은 종목(CUSIP + 콜/풋)은 합친다. */
       if (url.pathname === '/sec13f') {
         const raw = (url.searchParams.get('cik') || '').replace(/\D/g, '');
         if (!raw || raw.length > 10) return json({ ok: false, error: 'bad_cik' }, 0);
@@ -567,7 +599,7 @@ export default {
           }
           return { name: x.name, cls: x.cls, cusip: x.cusip, pc: x.pc, value: Math.round(x.value), shares: x.shares, pct: total ? r1(x.value / total * 100) : 0, chg };
         });
-        const out = { ok: true, v: 15, cik: cik10, name: (sub && sub.name) || '', form: '13F-HR', acc: picks[0].acc,
+        const out = { ok: true, v: 23, cik: cik10, name: (sub && sub.name) || '', form: '13F-HR', acc: picks[0].acc,
           period: picks[0].period, filed: picks[0].filed, url: cur.dir, total: Math.round(total), count: all.length, holdings,
           sold: [], prev: null, newCount: 0, soldCount: 0 };
         if (pm) {
@@ -720,7 +752,7 @@ export default {
       }
 
       /* ── 🆕 v17: 시가총액 · 다음 실적 발표일 (Yahoo v7 quote — 쿠키 · crumb 필요) ──
-         /yq?s=AAPL,MSFT (최대 50)  → { ok, data: { AAPL: { mcap, sh, et, ets, ete, est, pe, eps, px, t, type, name, cur, ex } } }
+         /yq?s=AAPL,MSFT (최대 50)  → { ok, data: { AAPL: { mcap, sh, et, ets, ete, est, pe, eps, px, chg, t, type, name, cur, ex } } }
          Yahoo 가 막으면 { ok:false } — 사이트는 'SEC 발행주식수 × 주가'로 계산한 값을 쓴다 */
       if (url.pathname === '/yq') {
         const syms = [...new Set((url.searchParams.get('s') || '').toUpperCase().split(',').map(x => x.trim()).filter(x => /^[A-Z0-9.\-^=]{1,20}$/.test(x)))].slice(0, 50);
@@ -732,7 +764,7 @@ export default {
           if (!o || !o.symbol) return;
           out[o.symbol] = { mcap: o.marketCap ?? null, sh: o.sharesOutstanding ?? null, et: o.earningsTimestamp ?? null, ets: o.earningsTimestampStart ?? null,
             ete: o.earningsTimestampEnd ?? null, est: o.isEarningsDateEstimate ?? null, pe: o.trailingPE ?? null, eps: o.epsTrailingTwelveMonths ?? null,
-            px: o.regularMarketPrice ?? null, t: o.regularMarketTime ?? null, type: o.quoteType || '', name: o.longName || o.shortName || '', cur: o.currency || '', ex: o.fullExchangeName || '' };
+            px: o.regularMarketPrice ?? null, chg: o.regularMarketChangePercent ?? null, t: o.regularMarketTime ?? null, type: o.quoteType || '', name: o.longName || o.shortName || '', cur: o.currency || '', ex: o.fullExchangeName || '' };
         });
         return json({ ok: true, v: 17, at: Date.now(), data: out }, 300);
       }
@@ -819,7 +851,7 @@ export default {
       if (url.pathname !== '/' && url.pathname !== '') {
         return new Response(JSON.stringify({ error: 'unknown path', path: url.pathname }), { status: 404, headers: cors });
       }
-      return json({ ok: true, v: 22, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
+      return json({ ok: true, v: 23, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
     } catch (e) {
       return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: cors });
     }
@@ -935,23 +967,80 @@ const T13 = {};
 function x13(b, t) { const m = T13[t].exec(b); return m ? m[1].trim() : ''; }
 function unXml(s) { return String(s || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'"); }
 function parse13F(xml, filed) {
-  const mult = (filed && filed < '2023-01-03') ? 1000 : 1;   /* 2023-01-03 이전 공시는 천 달러 단위 */
-  const agg = new Map();
+  const rows = [], agg = new Map();
   const re = /<(?:[\w-]+:)?infoTable\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?infoTable>/gi;
   let m;
   while ((m = re.exec(xml))) {
     const b = m[1];
     const cusip = x13(b, 'cusip').toUpperCase();
     if (!cusip) continue;
-    const pc = x13(b, 'putCall');
-    const key = cusip + '|' + pc.toLowerCase();
-    const value = (parseFloat(x13(b, 'value').replace(/,/g, '')) || 0) * mult;
-    const shares = parseFloat(x13(b, 'sshPrnamt').replace(/,/g, '')) || 0;
+    rows.push({ name: unXml(x13(b, 'nameOfIssuer')), cls: unXml(x13(b, 'titleOfClass')), cusip, pc: x13(b, 'putCall'), prn: /^PRN/i.test(x13(b, 'sshPrnamtType')),
+      value: parseFloat(x13(b, 'value').replace(/,/g, '')) || 0, shares: parseFloat(x13(b, 'sshPrnamt').replace(/,/g, '')) || 0 });
+  }
+  const mult = unit13F(rows, filed);
+  for (const r of rows) {
+    const key = r.cusip + '|' + r.pc.toLowerCase();
     const o = agg.get(key);
-    if (o) { o.value += value; o.shares += shares; }
-    else agg.set(key, { name: unXml(x13(b, 'nameOfIssuer')), cls: unXml(x13(b, 'titleOfClass')), cusip, pc, value, shares });
+    if (o) { o.value += r.value * mult; o.shares += r.shares; }
+    else agg.set(key, { name: r.name, cls: r.cls, cusip: r.cusip, pc: r.pc, value: r.value * mult, shares: r.shares });
   }
   return agg;
+}
+/* v23 — 금액 단위 가리기: 1(달러) 또는 1000(천 달러).
+   2023-01-03 부터는 달러로 적게 되어 있지만 지금도 천 달러로 적어 내는 곳이 있다(Duquesne · Baupost, 2026년 3분기 확인).
+   금액 ÷ 주식 수 = 한 주 값이라, 달러로 적었으면 가운데 값이 수십 ~ 수백, 천 달러로 적었으면 0.0몇 ~ 0.몇이 된다.
+     1 미만 → 천 달러 · 5 이상 → 달러 · 그 사이(드묾)나 셀 줄이 없으면 예전처럼 날짜로.
+   채권(PRN)은 주식 수 자리에 액면이 적혀 한 주 값이 아니므로 뺀다 */
+function unit13F(rows, filed) {
+  const byDate = (filed && filed < '2023-01-03') ? 1000 : 1;
+  const px = rows.filter(r => !r.prn && r.shares > 0 && r.value > 0).map(r => r.value / r.shares).sort((a, b) => a - b);
+  if (!px.length) return byDate;
+  const mid = px[px.length >> 1];
+  return mid < 1 ? 1000 : mid >= 5 ? 1 : byDate;
+}
+
+/* ── v23 '언제 값인가' ── */
+/* 야후 차트 meta → t(값의 시각 · 초) · ss(정규장 시작 · 끝) · gz(거래소 시차 · 초). 없는 칸은 null */
+function yahooWhen(m) {
+  const r = (m.currentTradingPeriod && m.currentTradingPeriod.regular) || {};
+  return { t: m.regularMarketTime ?? null, ss: (r.start && r.end) ? [r.start, r.end] : null, gz: m.gmtoffset ?? null };
+}
+/* 네이버 basic → t · op(장중이면 true, 닫혔으면 false, 모르면 null) */
+function naverWhen(d) {
+  const t = Date.parse((d && d.localTradedAt) || '');
+  const st = String((d && d.marketStatus) || '').toUpperCase();
+  return { t: isNaN(t) ? null : Math.round(t / 1000), op: st ? st === 'OPEN' : null, gz: 32400 };
+}
+
+/* ── v23 선물 전일 대비 ──
+   '=F' 는 이어 붙인 기호라 만기 무렵 지금 값과 어제 값이 서로 다른 달 물이 된다. 다음에 올 달 물 두 개를 따로 받아
+   지금 값과 가장 가까운(0.25% 안) 물을 '지금 보여 주는 물'로 보고, 그 물의 마지막 두 종가로 등락을 셈한다. 못 찾으면 null(예전 셈 그대로). */
+const FUT_MON = 'FGHJKMNQUVXZ';   /* 1월 F … 12월 Z */
+const FUT = { 'GC=F': ['GC', 'GJMQVZ', 'CMX', 0], 'SI=F': ['SI', 'HKNUZ', 'CMX', 0], 'HG=F': ['HG', 'HKNUZ', 'CMX', 0],
+  'CL=F': ['CL', FUT_MON, 'NYM', 1], 'NG=F': ['NG', FUT_MON, 'NYM', 1] };   /* 마지막 칸: 에너지는 이번 달 물이 이미 끝났다 */
+function futMonths(sym, now) {
+  const f = FUT[sym]; if (!f) return [];
+  const d = new Date(now), out = [];
+  for (let k = f[3]; k < 14 && out.length < 2; k++) {
+    const mi = d.getUTCMonth() + k, c = FUT_MON[mi % 12];
+    if (f[1].indexOf(c) >= 0) out.push(f[0] + c + String((d.getUTCFullYear() + Math.floor(mi / 12)) % 100).padStart(2, '0') + '.' + f[2]);
+  }
+  return out;
+}
+function futChg(price, charts) {
+  if (!(price > 0)) return null;
+  let best = null, gap = 0.0025;
+  for (const d of charts) {
+    const res = d && d.chart && d.chart.result && d.chart.result[0];
+    const p = res && res.meta && res.meta.regularMarketPrice;
+    if (!(p > 0)) continue;
+    const g = Math.abs(p / price - 1);
+    if (g <= gap) { gap = g; best = res; }
+  }
+  if (!best) return null;
+  const q = best.indicators && best.indicators.quote && best.indicators.quote[0];
+  const c = ((q && q.close) || []).filter(v => v > 0);
+  return c.length >= 2 ? (best.meta.regularMarketPrice / c[c.length - 2] - 1) * 100 : null;
 }
 
 

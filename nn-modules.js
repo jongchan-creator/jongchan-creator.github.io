@@ -2725,23 +2725,29 @@
     if(us.length) qs.push('us='+encodeURIComponent(us.join(',')));
     if(kr.length) qs.push('kr='+encodeURIComponent(kr.join(',')));
     if(cr.length) qs.push('crypto='+encodeURIComponent(cr.join(',')));
-    var res={us:{},kr:{},crypto:{}};
+    var res={us:{},kr:{},crypto:{}}, wlWhy='';
     try{
       var r=await fetch(W+'/quote?'+qs.join('&'));
-      if(r.ok) res=await r.json();
-      if(tag){tag.textContent='실시간';tag.className='live-tag';}
-    }catch(e){ if(tag){tag.textContent='연결 실패';tag.className='sim-tag';} }
-    /* 미국 종목 시총은 Yahoo v8에 없으므로 FMP로 보완 (키 있을 때) */
-    try{
-      var fk=''; try{ fk=(localStorage.getItem('nn_fmp_key')||'').trim(); }catch(_){}
-      if(fk && us.length && typeof fmpQuote==='function'){
-        var fm=await fmpQuote(us);
-        if(fm){ for(var u=0;u<us.length;u++){ var sy=us[u]; if(res.us[sy] && fm[sy] && fm[sy].marketCap){ res.us[sy].mcap=fm[sy].marketCap; } } }
-      }
-    }catch(e){}
+      if(r.ok) res=await r.json(); else wlWhy=r.status===403?'deny':'net';
+    }catch(e){ wlWhy=navigator.onLine===false?'off':'net'; }
+    res=res||{}; ['us','kr','crypto'].forEach(function(m){ res[m]=res[m]||{}; });
+    /* 2026-12-24 (§0-BX) — 못 받았으면 카드를 비우지 않고 마지막 값 + 까닭 한 줄. 꼬리표도 '실시간' 대신 '장중 · 12/23 종가' */
+    var MK=window.__nnMk, wlAt=0;
+    if(!wlWhy && !data.some(function(it){ var q=res[it.market][it.sym]; return q && q.price>0; })) wlWhy='empty';
+    if(MK){
+      if(!wlWhy) MK.save('wl', res);
+      else { var kept=MK.load('wl'); if(kept && kept.d && kept.d.us){ res=kept.d; wlAt=kept.at; } }
+    }
+    function whenOf(it, q){ return (MK && q && q.price>0) ? MK.when(q, it.market==='crypto') : {k:'',txt:'',day:''}; }
+    if(tag){
+      var tg=(wlWhy||!MK) ? {t:wlAt?'받아 둔 값':'받지 못함', c:wlAt?'end-tag':'sim-tag'}
+        : MK.tag(data.map(function(it){ return whenOf(it, res[it.market][it.sym]); }).filter(function(w,i){ var q=res[data[i].market][data[i].sym]; return q && q.price>0; }));
+      tag.textContent=tg.t; tag.className=tg.c;
+    }
+    /* 미국 종목 시총은 Worker v23 이 함께 준다. (예전 FMP 보완은 fmpQuote 가 이 파일에서 보이지 않아 한 번도 돌지 않았다 — 뺐다) */
 
     window.__wlRes=res; window.__wlData=data;
-    if(window.__wlAlertRender) try{ window.__wlAlertRender(data,res); }catch(e){}
+    if(window.__wlAlertRender && !wlWhy) try{ window.__wlAlertRender(data,res); }catch(e){}   /* 받아 둔 옛 값으로 목표가 알림을 울리지 않는다 */
 
     /* 필터·정렬 — data-i 는 반드시 원본 인덱스를 유지 (삭제·드로어가 이를 참조) */
     var V=(window.__wlView?window.__wlView():{mkt:'all',sort:'added'});
@@ -2752,7 +2758,7 @@
     function mcapUsd(o){
       var m=gv(o,'mcap'); if(m==null) return null;
       var c=(o&&o.cur)||'USD';
-      if(c==='KRW'){ var r=(typeof krwRate==='number'&&krwRate>0)?krwRate:1390; return m/r; }
+      if(c==='KRW'){ var fx=window.__nnFx&&window.__nnFx.peek(), u=fx&&fx.pairs&&fx.pairs.usdkrw; return m/((u&&u.p>0)?u.p:1390); }   /* 홈 · MACRO 와 같은 환율 */
       return m;
     }
     if(V.sort!=='added'){
@@ -2801,6 +2807,7 @@
         +'<div class="wl-card-top">'
         +'<span class="wl-mkt wl-mkt-'+mktCls+'">'+mktLabel+'</span>'
         +'<span class="wl-sym">'+esc(it.sym.toUpperCase())+'</span>'
+        +(function(w){ return (w.txt && it.market!=='crypto') ? '<span class="wl-when">'+esc(w.txt)+'</span>' : ''; })(wlWhy?{txt:''}:whenOf(it,o))
         +'</div>'
         +'<div class="wl-name">'+esc(name)+'</div>'
         +'<div class="wl-price-row"><span class="wl-price"'+((o&&o.price!=null&&!isNaN(o.price))?(' data-ck="'+esc(it.market+':'+it.sym)+'" data-cv="'+o.price+'" data-cc="'+esc(cur)+'"'):'')+'>'+(o?fmtPrice(o.price,cur):'—')+'</span>'+(o?chgBadge(o.chg):'')+'</div>'
@@ -2815,6 +2822,7 @@
         +targetBadge(it,o,cur)
         +'</div>';
     }
+    if(wlWhy && MK) h=MK.note(MK.why[wlWhy], wlAt)+h;
     host.innerHTML=h;
     /* 시세 숫자 카운트업 — 갱신된 값만 굴러가게 */
     if(window.__nnCount){
