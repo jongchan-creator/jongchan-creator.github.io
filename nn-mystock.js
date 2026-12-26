@@ -237,7 +237,7 @@
     }
     function memoCard(){
       var k = it.market + ':' + symOf(it), M = rd(WMEMO, {}) || {}, al = (rd('nn_wl_alert_v1', {}) || {})[k];
-      return card('짧은 메모', '관심종목 메모와 같은 칸', '<textarea class="ms-memo" data-k="' + esc(k) + '" placeholder="확인할 것, 실적 발표 때 볼 숫자. 적으면 저절로 저장돼요.">' + esc(M[k] || '') + '</textarea>'
+      return card('짧은 메모', '관심종목 메모와 같은 칸', '<textarea class="ms-memo" data-k="' + esc(k) + '" placeholder="확인할 것, 실적 발표 때 볼 숫자. 적으면 저절로 저장돼요.">' + esc(M[k] || M[S.tk] || '') + '</textarea>'
         + (al && (al.lo != null || al.hi != null) ? '<p class="ms-al">가격 알림 ' + [al.lo != null ? esc(al.lo) + ' 아래' : '', al.hi != null ? esc(al.hi) + ' 위' : ''].filter(Boolean).join(' · ') + '</p>' : ''));
     }
 
@@ -262,7 +262,7 @@
 
     var data = null;
     function draw(){
-      if (!alive()) return;
+      if (!alive()) return; hide();
       var ae = document.activeElement; if (ae && root.contains(ae) && ae.classList.contains('ms-memo') && root.querySelector('.ms-c')) { paintHead(); return; }   /* 메모를 쓰는 동안은 다시 그리지 않는다 */
       it = itemOf(S.tk); data = T() && T().gather ? T().gather(S.tk) : { stk:[], diary:[], notes:[], rel:[], paper:[], intel:null, tb:null };
       var m = mineOf(it);
@@ -279,7 +279,7 @@
       if (S.tab === 'now') loadChart();
     }
     function foot(){
-      return '<div class="ms-ft"><span>다른 화면에서 보기</span>' + (it.study ? '<button type="button" data-m="stock">종목 분석</button>' : '') + (it.watch ? '<button type="button" data-m="follow">리서치 팔로업</button>' : '') + (it.market === 'us' ? '<button type="button" data-m="co">기업 한 장</button>' : '') + ((it.held || it.sold) ? '<button type="button" data-m="assets">자산</button>' : '') + '<button type="button" data-m="cap">일기에 한 줄</button></div>';
+      return '<div class="ms-ft"><span>다른 화면에서 보기</span>' + (it.study ? '<button type="button" data-m="stock">종목 분석</button>' : '<button type="button" data-m="add">종목 분석에 넣기</button>') + (it.watch ? '<button type="button" data-m="follow">리서치 팔로업</button>' : '') + (it.market === 'us' ? '<button type="button" data-m="co">기업 한 장</button>' : '') + ((it.held || it.sold) ? '<button type="button" data-m="assets">자산</button>' : '') + '<button type="button" data-m="cap">일기에 한 줄</button></div>';
     }
     function paintHead(){
       var m = mineOf(it), a = root.querySelector('.ms-top'), b = root.querySelector('.ms-m0');
@@ -307,7 +307,12 @@
         case 'day': case 'page':
           if (!ST) break;
           if (!it.study){ gone(function(){ if (ST.addTicker) ST.addTicker(S.tk, it.nm || ''); }); break; }        /* 공부 목록에 없는 종목 — 추가 창이 채워져 열린다 */
-          gone(function(){ ST.open(S.tk); setTimeout(function(){ if (a === 'day') ST.today(S.tk); else ST.openPage(S.tk); }, 420); }); break;
+          var pg = ST.page(S.tk);
+          gone(function(){
+            if (pg) ST.openNote(pg.id); else ST.open(S.tk);                                       /* 목록에서 뺀 종목의 페이지도 openNote 가 되살린다 */
+            if (a === 'day') setTimeout(function(){ ST.today(S.tk); }, pg ? 900 : 420); else if (!pg) setTimeout(function(){ ST.openPage(S.tk); }, 420);
+          }); break;
+        case 'add': gone(function(){ if (ST && ST.addTicker) ST.addTicker(S.tk, it.nm || ''); }); break;
         case 'note': gone(function(){ if (ST) ST.openNote(id); }); break;
         case 'stock': gone(function(){ if (ST) ST.open(S.tk); }); break;
         case 'follow': gone(function(){ sw('research'); setTimeout(function(){ var R = window.__nnResearch; if (R && R.setMode) R.setMode('follow'); if (window.__rxFollow) window.__rxFollow.select(it.market + ':' + symOf(it)); }, 260); }); break;
@@ -329,7 +334,8 @@
       clearTimeout(tm); tm = setTimeout(function(){ save(t); }, 500);
     }
     function save(t){
-      var M = rd(WMEMO, {}) || {}, k = t.getAttribute('data-k'), v = t.value; if ((M[k] || '') === (v.trim() ? v : '')) return;
+      var M = rd(WMEMO, {}) || {}, k = t.getAttribute('data-k'), old = k.slice(k.indexOf(':') + 1).toUpperCase(), v = t.value; if ((M[k] || M[old] || '') === (v.trim() ? v : '')) return;
+      delete M[old];                                                           /* 시장 이름 없이 적혀 있던 옛 메모는 지금 칸으로 옮긴다 */
       if (v.trim()) M[k] = v; else delete M[k];
       try { localStorage.setItem(WMEMO, JSON.stringify(M)); } catch(x) { toast('메모를 저장하지 못했어요 · 저장 공간을 확인해 주세요', { kind:'del' }); }
     }
@@ -384,9 +390,11 @@
   }
   function page(){ return document.getElementById('page-mystock'); }
   function active(){ var p = page(); return !!(p && p.classList.contains('active')); }
+  /* ASSETS 의 '금액 가리기'(nn_assets_v1.blur)를 여기서도 따른다 — 켜고 끄는 곳은 ASSETS 하나 */
+  function hide(){ var on = !!(rd('nn_assets_v1', {}) || {}).blur; document.documentElement.classList.toggle('ms-hide', on); }
   function paintList(){
     var b = document.getElementById('msList'), s = document.getElementById('msSum'), f = document.getElementById('msFlt'); if (!b) return;
-    var y = b.scrollTop; b.innerHTML = listHtml(); b.scrollTop = y;
+    hide(); var y = b.scrollTop; b.innerHTML = listHtml(); b.scrollTop = y;
     s.innerHTML = sumHtml(); s.hidden = !s.innerHTML;
     var all = items(); f.innerHTML = FL.map(function(x){ var n = all.filter(function(e){ return fit(e, x[0]); }).length; return x[0] !== 'all' && !n ? '' : '<button type="button" data-f="' + x[0] + '" class="' + (G.flt === x[0] && !G.q ? 'on' : '') + '">' + x[1] + ' <i>' + n + '</i></button>'; }).join('');
   }
@@ -543,6 +551,7 @@
   '.ms-s .up,.ms-sum .up,.ms-i .up{color:var(--nn-up)!important}.ms-s .dn,.ms-sum .dn,.ms-i .dn{color:var(--nn-dn)!important}',
   /* MACRO 종목 창의 단추 */
   '.wd-sheet{display:block;width:100%;padding:14px 16px;border-radius:12px;cursor:pointer;text-align:left;font:700 14px var(--nn-font);color:#a9ece6;background:rgba(127,222,214,.1);border:1px solid rgba(127,222,214,.45)}.wd-sheet span{display:block;margin-top:5px;font-weight:500;font-size:12.5px;color:rgba(240,237,230,.6)}.wd-sheet:hover{background:rgba(127,222,214,.18)}',
+  '.ms-hide .ms-sum b,.ms-hide .ms-mny b,.ms-hide .ms-mny em,.ms-hide .ms-i .t,.ms-hide .ms-tr .q,.ms-hide .ms-tr .g,.ms-hide .ms-avg{filter:blur(8px)}',
   /* 끼워 온 팔로업 자료 — 형광 연두 대신 이 화면의 옥빛 */
   '.fu-emb .fu-kpi{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-top:0}.fu-emb .fu-fin tr.grp td{color:#7fded6}.fu-emb .fu-er{border-color:rgba(127,222,214,.24);background:rgba(127,222,214,.04)}.fu-emb .fu-qb .c i{background:linear-gradient(180deg,#7fded6,rgba(127,222,214,.35))}.fu-emb .fu-qb .c i.last{background:linear-gradient(180deg,#fff,#7fded6)}.fu-emb .fu-flg a.e b{color:#7fded6}.fu-emb .fu-flg{margin-top:14px}',
   '#msOv{position:fixed;inset:0;z-index:var(--nn-z-sheet,2900000);overflow-y:auto;overscroll-behavior:contain;padding:5vh 18px 40px;background:rgba(4,4,6,.66);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);opacity:0;transition:opacity .2s ease}#msOv.show{opacity:1}',
