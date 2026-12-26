@@ -3281,7 +3281,7 @@ window.__nnKeep = (function(){
     nn_rx_follow_v1: map({ rec:1, free:1 }, { _t:MAXV, _tbMig:WORDS }),
     nn_rx_pins_v1: map({ rec:1, free:1, f:{ pin:WORDS, hide:WORDS } }, { _t:MAXV }), nn_rx_crit_v1: map(map(), { _t:MAXV }), nn_rx_univ_v1: WORDS,
     nn_conviction_v1: list(byId, { rec:1, free:1, f:{ history:list(SAME, ATOM), updatedAt:MAXV } }),
-    nn_journal_v1: list(byId, { rec:1, free:1, tie:['date', 'action', 'asset', 'price', 'qty'] }),
+    nn_journal_v1: list(byId, { rec:1, free:1, tie:['date', 'action', 'asset', 'price', 'qty', 'ccy', 'fx', 'fee', 'ratio', 'pos'] }),
     nn_review_v1: map({ rec:1, free:1 }), nn_diary_v1: map(), nn_week_note_v1: map(), nn_book_goal_v1: map(),
     nn_dday_v1: list(byId, WHOLE), nn_dday_hide_v1: WORDS, nn_relations_v1: list(byId, WHOLE), nn_thread_meta_v1: map(),
     nn_custom_tabs_v1: list(byId, WHOLE), nn_hidden_tabs_v1: WORDS, nn_thesis_tags_v1: WORDS, nn_book_categories_v1: list(key('name'), WHOLE),
@@ -3296,7 +3296,7 @@ window.__nnKeep = (function(){
     nn_masters_v2: { rec:1, free:1, f:{ list:list(byId, WHOLE) } },
     nn_assets_v1: { rec:1, free:1, f:{
       fx:Q, blur:Q, assets:list(byId, WHOLE), debts:list(byId, WHOLE), incomes:list(byId, WHOLE), realty:list(byId, WHOLE), divGoals:list(byId, WHOLE),
-      stocks:list(byId, { rec:1, f:{ curPrice:Q, divPerShare:Q, name:ATOM } }), sectors:WORDS, snapshots:list(key('d'), WHOLE), goal:map(), rebal:map() } }
+      stocks:list(byId, { rec:1, f:{ curPrice:Q, divPerShare:Q, name:ATOM, led:ATOM } }), sectors:WORDS, snapshots:list(key('d'), WHOLE), goal:map(), rebal:map() } }
       /* scenario · paper(모의 투자: 현금 · 보유 · 거래가 서로 맞아야 한다)는 통째로 */
   };
 

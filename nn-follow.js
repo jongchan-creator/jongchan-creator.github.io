@@ -5,7 +5,7 @@
    목록은 MACRO 의 MY WATCHLIST 와 하나다 (nn_watchlist_v1 — 담으면 양쪽에 같이 보인다).
      단계 · 담은 날 · 담을 때 가격 · 담은 곳 = nn_rx_follow_v1 { 'us:AAPL': { st, added, addPx, src, nm } }  (클라우드 동기화)
      메모 = MACRO 관심종목 메모와 같은 칸 nn_wl_memo_v1['us:AAPL']
-   단계: 관찰 → 공부 중 → 논거 → 보유. CONVICTION 에 그 종목 논거가 있으면 '논거', HOLDINGS 에 있으면 '보유'로 저절로 올라간다.
+   단계: 관찰 → 공부 중 → 논거 → 보유. 그 종목의 투자 논거가 있으면 '논거', ASSETS 에 수량이 있으면 '보유'로 저절로 올라간다(공부 목록 HOLDINGS 는 보지 않는다 · 2026-12-27).
    예전 '텐베거 추적 목록'(nn_tb_watch)은 처음 한 번 '관찰'로 옮긴다(메모 · 등록가 유지 · 원본은 지우지 않음).
    미국 종목은 탭 6개(주가 · 재무제표 · 실적 발표 · 공시 · 뉴스 · 메모 · 논거), 한국 · 코인은 주가 · 뉴스 · 메모.
    window.__rxFollow = { list, has, add, remove, select, show, hide, count, stageOf }
@@ -87,9 +87,9 @@
   function setStage(k, st){ var M = metaAll(); M[k] = M[k] || { added: today() }; M[k].st = st; metaSave(M); changed(); }
   /* 단계 — 손으로 정한 것과 저절로(논거 · 보유) 중 높은 것 */
   function heldSet(){
+    /* 2026-12-27: 정말 수량이 있는 것만. 예전에는 공부 목록(HOLDINGS)에만 있어도 '보유'로 올라갔다 */
     var s = {};
-    try { (window.HOLDINGS || ls('nn_hold_v2', []) || []).forEach(function(h){ if (h && h.tk) s[String(h.tk).toUpperCase()] = 1; }); } catch(e){}
-    try { var A = ls('nn_assets_v1', {}) || {}; (A.stocks || []).forEach(function(x){ if (x && x.ticker) s[String(x.ticker).toUpperCase()] = 1; }); } catch(e){}
+    try { if (window.__nnPos) Object.keys(window.__nnPos.heldMap()).forEach(function(t){ s[t] = 1; }); } catch(e){}
     return s;
   }
   function theses(sym){ try { return (window.__nnConv && window.__nnConv.forAsset) ? window.__nnConv.forAsset(sym) : []; } catch(e){ return []; } }
@@ -433,7 +433,7 @@
       + (it.market !== 'crypto' ? '<button type="button" class="go" data-fu="thesis">논거 쓰기 →</button>' : '')
       + (it.market === 'us' ? '<button type="button" data-fu="term">터미널</button><button type="button" data-fu="co">기업 한 장</button>' : '')
       + '<button type="button" class="rm" data-fu="rm">빼기</button>'
-      + (s.auto ? '<div class="fu-auto">지금 단계: ' + stLabel(s.st)[1] + ' — ' + (s.auto === 'hold' ? 'HOLDINGS 에 있어 저절로' : 'CONVICTION 에 논거가 있어 저절로') + '</div>' : '');
+      + (s.auto ? '<div class="fu-auto">지금 단계: ' + stLabel(s.st)[1] + ' — ' + (s.auto === 'hold' ? 'ASSETS 에 수량이 있어 저절로' : '투자 논거가 있어 저절로') + '</div>' : '');
     var T = it.market === 'us' ? [['price', '주가'], ['fin', '재무제표'], ['ern', '실적 발표'], ['filing', '공시', newFilings(it.sym, 7).length], ['news', '뉴스'], ['memo', '메모 · 논거']] : [['price', '주가'], ['news', '뉴스'], ['memo', '메모 · 논거']];
     if (!T.some(function(t){ return t[0] === F.tab; })) F.tab = 'price';
     return '<button type="button" class="fu-back" data-fu="back">‹ 팔로업 목록</button>'
@@ -670,7 +670,7 @@
     var STN = (window.__nnConv && window.__nnConv.STATUS) || null;
     var stName = function(s){ if (!STN) return s; var x = Array.isArray(STN) ? STN.filter(function(z){ return z && (z.id === s || z.k === s); })[0] : STN[s]; return (x && (x.lb || x.label || x.name || x.ko)) || s; };
     return '<div class="fu-memo"><textarea id="fuMemo" placeholder="왜 관심이 갔는지 · 확인할 것 · 실적 발표 때 볼 숫자 — 자동 저장 (MACRO 관심종목 메모와 같은 칸)">' + esc(memo) + '</textarea><div class="ms" id="fuMemoSt">' + (memo ? '저장됨' : '') + '</div></div>'
-      + (it.market !== 'crypto' ? '<div class="fu-th"><div class="hh">이 종목의 논거 (CONVICTION) ' + th.length + '<button type="button" data-fu="thesis">＋ 논거 쓰기</button></div>'
+      + (it.market !== 'crypto' ? '<div class="fu-th"><div class="hh">이 종목의 투자 논거 ' + th.length + '<button type="button" data-fu="thesis">＋ 논거 쓰기</button></div>'
         + (th.length ? th.map(function(x){ return '<div class="it"><span>' + esc(x.title || x.asset) + '</span><span style="color:rgba(240,237,230,.45);font-size:11.5px">' + esc(stName(x.status)) + ' · ' + esc(String(x.updatedAt || '').slice(0, 10)) + '</span><button type="button" data-fu="open-th" data-id="' + esc(x.id) + '">열기</button></div>'; }).join('') : '<div class="fu-note">아직 논거가 없어요. "나는 왜 이걸 사는가"와 깨지는 조건을 적어 두면 단계가 <b>논거</b>로 올라가요.</div>')
         + '</div>' : '');
   }

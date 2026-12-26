@@ -84,7 +84,7 @@
     } catch(x) {}
     /* 주식 평가액 · 모의 투자 */
     var A = rd('nn_assets_v1', {}) || {};
-    (A.stocks || []).forEach(function(s){ var e = ent(s && s.ticker); if (!e) return; e.src.stock = 1; if (s.ccy) e.ccy = s.ccy; nm(e, s.name); });
+    (A.stocks || []).forEach(function(s){ var e = ent(s && s.ticker); if (!e) return; if (!window.__nnPos || window.__nnPos.isHeld(s)) e.src.stock = 1; else e.src.sold = 1; if (s.ccy) e.ccy = s.ccy; nm(e, s.name); });
     ((A.paper && A.paper.positions) || []).forEach(function(s){ var e = ent(s && s.ticker); if (!e) return; e.src.paper = 1; if (s.ccy && !e.ccy) e.ccy = s.ccy; nm(e, s.name); });
     /* 관심 종목 (MACRO) */
     var WN = rd('nn_wl_names_v1', {}) || {};
@@ -118,7 +118,7 @@
     return cache;
   }
   window.addEventListener('storage', function(){ cache = null; });
-  var RANK = ['hold','stock','conv','journal','paper','watch','tb','intel','mega'];
+  var RANK = ['stock','conv','journal','hold','paper','watch','tb','intel','mega'];   /* 가진 것 먼저 (2026-12-27 — hold 는 '공부 목록') */
   function rank(e){ for (var i = 0; i < RANK.length; i++) if (e.src[RANK[i]]) return i; return RANK.length; }
   function list(){
     var M = reg();
@@ -136,7 +136,7 @@
     return '';
   }
   /* 글 속에 나온 종목 — 내 기록이 있는 종목만(보유 · 주식 · 논거 · 매매 기록) */
-  function mine(e){ return e.src.hold || e.src.stock || e.src.conv || e.src.journal; }
+  function mine(e){ return e.src.hold || e.src.stock || e.src.sold || e.src.conv || e.src.journal; }
   function reEsc(s){ return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
   function hit(text, e){
     if (/^[A-Z0-9.\-]{2,12}$/.test(e.tk) && new RegExp('(^|[^A-Za-z0-9])' + reEsc(e.tk) + '(?![A-Za-z0-9])').test(text)) return e.tk;
@@ -165,7 +165,7 @@
     if (LIST_IDS[el.id]) return 1;
     return 0;
   }
-  var SRC_LB = { hold:'보유', stock:'주식', conv:'논거', journal:'매매 기록', paper:'모의', watch:'관심', tb:'텐베거', intel:'인텔', mega:'' };
+  var SRC_LB = { hold:'공부', stock:'보유', conv:'논거', journal:'매매 기록', paper:'모의', watch:'관심', tb:'텐베거', intel:'인텔', mega:'' };
   function fillList(){
     var dl = document.getElementById(DL_ID);
     if (!dl){ dl = document.createElement('datalist'); dl.id = DL_ID; document.body.appendChild(dl); }

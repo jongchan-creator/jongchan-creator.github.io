@@ -1,5 +1,5 @@
 /* ══════════════════════════════════════════════════════════════════════
-   NEWNORMAL — 투자 일지 · 복기 (nn-journal.js)
+   NEWNORMAL — 매매 기록 · 분기 복기 (nn-journal.js)
 
    맥락의 ④ 보유한다 단계에서 실제로 벌어진 일을 남긴다.
    "무엇을 샀다"가 아니라 "왜 샀고, 무엇을 예상했고, 언제 다시 볼 것인가"를
@@ -22,7 +22,8 @@
     { k:'add',   lb:'추가매수', c:'#4d8bff', sign:'+' },
     { k:'trim',  lb:'일부매도', c:'#e0a94a', sign:'−' },
     { k:'sell',  lb:'전량매도', c:'#d4677a', sign:'−' },
-    { k:'hold',  lb:'그대로 둠', c:'#9ba8b5', sign:'·' }
+    { k:'hold',  lb:'그대로 둠', c:'#9ba8b5', sign:'·' },
+    { k:'split', lb:'주식 분할', c:'#b28ad4', sign:'×' }      /* 2026-12-27 · 1주가 몇 주로(ratio) — 수량 × · 평단 ÷ */
   ];
   function actionOf(k){
     for(var i=0;i<ACTIONS.length;i++) if(ACTIONS[i].k === k) return ACTIONS[i];
@@ -44,7 +45,9 @@
     catch(e){ return []; }
   }
   function save(a){
-    try{ localStorage.setItem(KEY, JSON.stringify(a)); return true; }catch(e){ return false; }
+    try{ localStorage.setItem(KEY, JSON.stringify(a)); }catch(e){ return false; }
+    try{ window.dispatchEvent(new CustomEvent('nn:journal')); }catch(e){}   /* 자산의 수량 · 평단을 다시 센다(nn-position.js) · 매매 기록을 보여 주는 화면이 듣는다 */
+    return true;
   }
   function uid(){ return 'jn_' + Date.now().toString(36) + Math.random().toString(36).slice(2,6); }
   function ymdLocal(d){ d = d || new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth()+1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }   /* 이 기기의 날짜 — toISOString 은 UTC 라 한국 0~9시에 어제가 됐다 (2026-12-24 · §0-BX) */
@@ -66,6 +69,8 @@
       asset: (seed.asset || '').toUpperCase(),
       price: seed.price || '',
       qty: seed.qty || '',
+      ccy: seed.ccy || '', fx: seed.fx || '', fee: seed.fee || '', ratio: seed.ratio || '',   /* 통화 · 그날 환율 · 수수료와 세금 · 분할 비율 (2026-12-27) */
+      pos: seed.pos || '',             /* 자산에 반영할 줄의 id — 비어 있으면 자산을 건드리지 않는다(nn-position.js) */
       why: seed.why || [],             /* 왜 이렇게 했나 */
       sellWhy: seed.sellWhy || '',     /* 매도일 때 주된 이유 */
       conviction: seed.conviction || 3,
@@ -258,6 +263,27 @@
   var view = 'log';   /* log | review */
   var curQ = null;
 
+  /* 가격 × 수량 — 숫자로 읽히면 통화까지, 아니면 적힌 그대로 */
+  function pxOf(x){
+    var P = window.__nnPos, p = P ? P.num(x.price) : null, q = P ? P.num(x.qty) : null, c = x.ccy || (P ? P.ccyOf(x.asset) : 'USD');
+    if(x.action === 'split') return x.ratio ? '1주 → ' + x.ratio + '주' : '';
+    var a = p == null ? String(x.price || '') : (c === 'KRW' ? '₩' + Math.round(p).toLocaleString('ko-KR') : '$' + p.toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:4 }));
+    var b = q == null ? String(x.qty || '') : (q > 0 ? q.toLocaleString('ko-KR', { maximumFractionDigits:8 }) + '주' : '');
+    return [a, b].filter(Boolean).join(' × ');
+  }
+  function won(v){ return (v > 0 ? '+' : (v < 0 ? '−' : '')) + '₩' + Math.abs(Math.round(v)).toLocaleString('ko-KR'); }
+  function usd(v, c){ return c === 'KRW' ? won(v) : (v > 0 ? '+' : (v < 0 ? '−' : '')) + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:2 }); }
+  function gains(){ var m = {}; try{ if(window.__nnPos) window.__nnPos.realized().forEach(function(s){ m[s.id] = s; }); }catch(e){} return m; }
+  function gainTxt(s){ return usd(s.gain, s.ccy) + (s.ccy === 'KRW' ? '' : ' (' + (s.approx ? '약 ' : '') + won(s.won) + ')'); }
+  /* 맨 위 한 줄 — 올해 확정한 손익 */
+  function gainBar(){
+    var P = window.__nnPos; if(!P) return '';
+    var L = P.realized(); if(!L.length) return '';
+    var y = J.ymd().slice(0, 4), a = P.sum(L.filter(function(s){ return String(s.date).slice(0, 4) === y; })), b = P.sum(L);
+    function one(lb, o){ return '<span>' + lb + ' <b class="' + (o.won >= 0 ? 'up' : 'dn') + '">' + (o.approx ? '약 ' : '') + won(o.won) + '</b><i>' + o.n + '번</i></span>'; }
+    return '<div class="jn-gain">' + one('올해 확정한 손익', a) + (b.n > a.n ? one('지금까지', b) : '') + '</div>';
+  }
+
   function thesisTitle(id){
     try{
       var C = window.__nnConv;
@@ -279,6 +305,7 @@
     var el = host(); if(!el) return;
     var list = J.all();
     var due = J.dueList();
+    var G = gains();
 
     var h = '<div class="jn-tabs">'
       + '<button type="button" class="jn-tab' + (view==='log'?' on':'') + '" data-v="log">매매 기록</button>'
@@ -290,6 +317,7 @@
 
     if(view === 'review'){ el.innerHTML = h + reviewHTML(); bindReview(el); return; }
 
+    h += gainBar();
     if(due.length){
       h += '<div class="jn-due"><b>돌아볼 때가 된 기록 ' + due.length + '건</b>'
          + '<span>' + due.map(function(x){ return esc(x.asset || '종목 미상') + ' · ' + esc(x.date); }).join(' / ') + '</span></div>';
@@ -318,7 +346,9 @@
           +   '</span>'
           +   (x.why && x.why.length ? '<span class="jn-c-why">' + esc(x.why[0]) + (x.why.length>1 ? ' 외 ' + (x.why.length-1) + '가지' : '') + '</span>' : '')
           +   '<span class="jn-c-meta">'
-          +     (x.price ? '<span>' + esc(x.price) + (x.qty ? ' × ' + esc(x.qty) : '') + '</span>' : '')
+          +     (pxOf(x) ? '<span>' + esc(pxOf(x)) + '</span>' : '')
+          +     (G[x.id] ? '<span class="jn-gn ' + (G[x.id].gain >= 0 ? 'up' : 'dn') + '">' + esc(gainTxt(G[x.id])) + '</span>' : '')
+          +     (x.pos ? '<span class="jn-in">자산 반영</span>' : '')
           +     (th ? '<span class="jn-c-th">논거 · ' + esc(th) + '</span>' : '')
           +     (x.reviewDate ? '<span class="' + (overdue?'jn-od':'') + '">복기 ' + esc(x.reviewDate) + '</span>' : '')
           +     (x.outcome ? '<span class="jn-done">복기함</span>' : '')
@@ -350,6 +380,7 @@
     showDiary(false);
     var a = J.actionOf(x.action);
     var th = thesisTitle(x.thesisId);
+    var gn = gains()[x.id];
     var sw = x.sellWhy ? (J.SELL_WHY.filter(function(s){ return s.k===x.sellWhy; })[0]||{}).lb : '';
 
     function blk(t, arr){
@@ -366,7 +397,9 @@
       +     '<span class="jn-c-date">' + esc(x.date) + '</span>'
       +     '<span class="jn-c-cv">' + stars(x.conviction || 3) + '</span>'
       +   '</div>'
-      +   (x.price ? '<div class="jn-d-px">' + esc(x.price) + (x.qty ? ' × ' + esc(x.qty) : '') + '</div>' : '')
+      +   (pxOf(x) ? '<div class="jn-d-px">' + esc(pxOf(x)) + (x.fee ? '<i> · 수수료 ' + esc(x.fee) + '</i>' : '') + (x.fx ? '<i> · 환율 ' + esc(x.fx) + '</i>' : '') + '</div>' : '')
+      +   (gn ? '<div class="jn-d-gn ' + (gn.gain >= 0 ? 'up' : 'dn') + '">확정한 손익 <b>' + esc(gainTxt(gn)) + '</b></div>' : '')
+      +   (x.action === 'hold' ? '' : '<div class="jn-d-pos">' + (x.pos ? '자산에 반영된 기록이에요 · 고치거나 지우면 자산도 다시 계산돼요' : '자산에는 반영하지 않은 기록이에요 · [고치기]에서 켤 수 있어요') + '</div>')
       +   (sw ? '<div class="jn-d-sw">판 이유 · <b>' + esc(sw) + '</b></div>' : '')
       + '</div>'
       + '<div class="jn-d-acts">'
@@ -418,7 +451,7 @@
       };
       if(window.__nnConfirm) window.__nnConfirm({
         title:'이 기록을 삭제할까요?',
-        msg:'그때의 생각과 복기가 함께 사라집니다. 삭제 후 잠시 동안은 되돌리기로 복구할 수 있습니다.',
+        msg:'그때의 생각과 복기가 함께 사라집니다.' + (x.pos ? ' 자산의 수량과 평단도 이 매매가 없던 것으로 다시 계산합니다.' : '') + ' 삭제 후 잠시 동안은 되돌리기로 복구할 수 있습니다.',
         ok:'삭제', onOk:run });
       else run();
     };
@@ -492,6 +525,7 @@
   }
 
   window.__nnJnRender = render;
+  window.__nnJnFmt = { px:pxOf, gain:gainTxt, won:won, money:usd };
   window.__nnJnOpen = openDetail;
   /* date 를 주면 그 날짜로 새 기록 창까지 연다. 없으면 매매 기록 목록만 */
   window.__nnJnGoto = function(date){
@@ -532,66 +566,93 @@
     return out;
   }
 
-  /* seed 는 새로 쓸 때만 쓰는 초기값. 일기에서 날짜를 넘겨준다. */
+  function P(){ return window.__nnPos; }
+  function mon(v, ccy){
+    if(v == null || !isFinite(v)) return '—';
+    if(ccy === 'KRW') return '₩' + Math.round(v).toLocaleString('ko-KR');
+    var d = Math.abs(v) > 0 && Math.abs(v) < 1 ? 4 : 2;
+    return (v < 0 ? '−' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:d });
+  }
+  function sgnMon(v, ccy){ return (v > 0 ? '+' : (v < 0 ? '−' : '')) + mon(Math.abs(v), ccy); }
+  function shTxt(n){ return (+n || 0).toLocaleString('ko-KR', { maximumFractionDigits:8 }) + '주'; }
+  function daysAgo(d){ var a = Date.parse(J.ymd() + 'T12:00:00'), b = Date.parse(String(d) + 'T12:00:00'); return isFinite(b) ? Math.round((a - b) / 864e5) : 0; }
+
+  /* seed 는 새로 쓸 때만 쓰는 초기값 { date, asset, action, qty }. 일기에서 날짜를, 종목 화면에서 종목을 넘겨준다.
+     2026-12-27 — '자산에도 반영' 칸. 저장하면 ASSETS 의 수량 · 평단이 함께 바뀐다(셈은 nn-position.js).
+       · 저장하기 전에 '15주 → 20주 · 평단 $320 → $340' 을 먼저 보여 준다.
+       · 옛 기록을 고칠 때와, 나흘 넘게 지난 날짜로 새로 적을 때는 꺼 둔 채 시작한다 — 이미 적어 둔 수량에 들어 있을 수 있어서. */
   function openEditor(id, seed){
     var x = id ? J.byId(id) : null;
     seed = seed || {};
     var prev = document.getElementById('jnEd'); if(prev) prev.remove();
     var ov = document.createElement('div');
     ov.id = 'jnEd'; ov.className = 'hub-modal-ov';
+    var v0 = function(k){ return esc(x ? (x[k] == null ? '' : x[k]) : (seed[k] || '')); };
 
     ov.innerHTML = '<div class="hub-modal jn-modal">'
-      + '<div class="hm-title">' + (x ? '기록 고치기' : '오늘의 기록') + '</div>'
-      + '<div class="jn-hint">가격과 수량은 증권사에도 남습니다. 여기에는 '
-      +   '<b>그때의 생각</b>을 남기세요. 1년 뒤 가장 값진 부분이 됩니다.</div>'
+      + '<div class="hm-title">' + (x ? '매매 기록 고치기' : '매매 기록') + '</div>'
+      + '<div class="jn-hint">사고판 것을 한 번 적으면 자산의 수량과 평단도 함께 바뀝니다. '
+      +   '아래에는 <b>그때의 생각</b>을 남기세요. 1년 뒤 가장 값진 부분이 됩니다.</div>'
       + '<div class="jn-form">'
-      +   '<div class="jn-row3">'
-      +     '<div><label class="hm-lb">날짜</label><input class="hm-in" id="jnD" type="date" value="' + esc(x ? x.date : (seed.date || J.ymd())) + '"></div>'
-      +     '<div><label class="hm-lb">종목</label><input class="hm-in" id="jnA" maxlength="12" placeholder="VOO" value="' + esc(x ? x.asset : '') + '"></div>'
-      +     '<div><label class="hm-lb">복기 예정</label><input class="hm-in" id="jnR" type="date" value="' + esc(x ? x.reviewDate : '') + '"></div>'
-      +   '</div>'
-      +   '<label class="hm-lb">무엇을 했나</label>'
       +   '<div class="jn-acts" id="jnActs"></div>'
+      +   '<div class="jn-row2">'
+      +     '<div><label class="hm-lb" for="jnA">종목</label><input class="hm-in" id="jnA" maxlength="12" placeholder="TSLA · 005930" value="' + v0('asset') + '"></div>'
+      +     '<div><label class="hm-lb" for="jnD">날짜</label><input class="hm-in" id="jnD" type="date" value="' + esc(x ? x.date : (seed.date || J.ymd())) + '"></div>'
+      +   '</div>'
+      +   '<div class="jn-row2 jn-trade">'
+      +     '<div><label class="hm-lb" for="jnP">가격 <span class="hm-hint" id="jnPu"></span></label><input class="hm-in" id="jnP" inputmode="decimal" maxlength="16" placeholder="394.02" value="' + v0('price') + '"><button type="button" class="jn-fill" id="jnPnow" hidden></button></div>'
+      +     '<div><label class="hm-lb" for="jnQ">수량</label><input class="hm-in" id="jnQ" inputmode="decimal" maxlength="16" placeholder="10" value="' + v0('qty') + '"><button type="button" class="jn-fill" id="jnQall" hidden></button></div>'
+      +   '</div>'
+      +   '<div class="jn-row2 jn-trade">'
+      +     '<div id="jnFxBox"><label class="hm-lb" for="jnFx">그날 환율 <span class="hm-hint" id="jnFxH">(원화 손익용)</span></label><input class="hm-in" id="jnFx" inputmode="decimal" maxlength="10" placeholder="모르면 비워 두세요" value="' + v0('fx') + '"></div>'
+      +     '<div><label class="hm-lb" for="jnFee">수수료 · 세금 <span class="hm-hint">(선택)</span></label><input class="hm-in" id="jnFee" inputmode="decimal" maxlength="12" placeholder="0" value="' + v0('fee') + '"></div>'
+      +   '</div>'
+      +   '<div class="jn-split" style="display:none"><label class="hm-lb" for="jnRt">1주가 몇 주가 됐나 <span class="hm-hint">(3주로 나뉘면 3 · 10주가 1주로 합쳐지면 0.1)</span></label><input class="hm-in" id="jnRt" inputmode="decimal" maxlength="8" placeholder="3" value="' + v0('ratio') + '"></div>'
+      +   '<div class="jn-pos" id="jnPos"></div>'
       +   '<div class="jn-sellwhy" id="jnSW" style="display:none">'
       +     '<label class="hm-lb">판 이유 <span class="hm-hint">(가장 큰 것 하나)</span></label>'
       +     '<div class="jn-sw-opts" id="jnSWOpts"></div>'
       +   '</div>'
-      +   '<div class="jn-row2">'
-      +     '<div><label class="hm-lb">가격 <span class="hm-hint">(선택)</span></label><input class="hm-in" id="jnP" maxlength="16" placeholder="520" value="' + esc(x ? x.price : '') + '"></div>'
-      +     '<div><label class="hm-lb">수량 <span class="hm-hint">(선택)</span></label><input class="hm-in" id="jnQ" maxlength="16" placeholder="10" value="' + esc(x ? x.qty : '') + '"></div>'
-      +   '</div>'
-      +   '<label class="hm-lb">그때 이렇게 생각했다 <span class="hm-hint">(한 줄에 하나씩)</span></label>'
+      +   '<label class="hm-lb" for="jnW">그때 이렇게 생각했다 <span class="hm-hint">(한 줄에 하나씩)</span></label>'
       +   '<textarea class="hm-in jn-ta" id="jnW" rows="3" placeholder="20년 버틸 구조를 만들기로 했다&#10;기간이 수익률보다 크다는 것을 확인했다">' + esc(x ? (x.why||[]).join('\n') : '') + '</textarea>'
-      +   '<label class="hm-lb">그때 예상한 위험</label>'
+      +   '<label class="hm-lb" for="jnK">그때 예상한 위험</label>'
       +   '<textarea class="hm-in jn-ta jn-ta-risk" id="jnK" rows="2" placeholder="장기 횡보장에 들어설 가능성&#10;내가 하락장에서 못 버틸 가능성">' + esc(x ? (x.risks||[]).join('\n') : '') + '</textarea>'
       +   '<label class="hm-lb">그때의 확신</label>'
       +   '<div class="cv-stars" id="jnCv"></div>'
-      +   '<label class="hm-lb">근거가 된 논거 <span class="hm-hint">(선택)</span></label>'
-      +   '<select class="hm-in jn-sel" id="jnT">' + thesisOptions(x ? x.thesisId : '') + '</select>'
+      +   '<div class="jn-row2">'
+      +     '<div><label class="hm-lb" for="jnT">근거가 된 투자 논거 <span class="hm-hint">(선택)</span></label><select class="hm-in jn-sel" id="jnT">' + thesisOptions(x ? x.thesisId : (seed.thesisId || '')) + '</select></div>'
+      +     '<div><label class="hm-lb" for="jnR">복기 예정 <span class="hm-hint">(선택)</span></label><input class="hm-in" id="jnR" type="date" value="' + esc(x ? x.reviewDate : '') + '"></div>'
+      +   '</div>'
       + '</div>'
       + '<div class="hm-btns"><button type="button" class="hm-btn hm-cancel">취소</button>'
       + '<button type="button" class="hm-btn hm-save" id="jnOk">' + (x ? '저장' : '기록') + '</button></div></div>';
     document.body.appendChild(ov);
+    function $(s){ return ov.querySelector(s); }
+    function val(s){ return ($(s).value || '').trim(); }
+    function tk(){ return val('#jnA').toUpperCase(); }
 
     /* 행동 선택 */
-    var act = x ? x.action : 'buy';
-    var actBox = ov.querySelector('#jnActs');
-    var swBox = ov.querySelector('#jnSW');
+    var act = x ? x.action : (seed.action || 'buy');
+    var actBox = $('#jnActs');
+    var swBox = $('#jnSW');
     function paintActs(){
       actBox.innerHTML = J.ACTIONS.map(function(a){
-        return '<button type="button" class="jn-a' + (a.k===act?' on':'') + '" data-k="' + a.k + '"'
+        return '<button type="button" class="jn-a' + (a.k===act?' on':'') + '" data-k="' + a.k + '" aria-pressed="' + (a.k===act) + '"'
           + (a.k===act ? ' style="border-color:' + a.c + ';color:' + a.c + '"' : '') + '>' + a.lb + '</button>';
       }).join('');
       actBox.querySelectorAll('.jn-a').forEach(function(b){
-        b.onclick = function(){ act = b.getAttribute('data-k'); paintActs(); toggleSW(); };
+        b.onclick = function(){ act = b.getAttribute('data-k'); paintActs(); toggleSW(); paintPos(); };
       });
+      var tr = act === 'hold' || act === 'split' ? 'none' : '';
+      ov.querySelectorAll('.jn-trade').forEach(function(el){ el.style.display = tr; });
+      $('.jn-split').style.display = act === 'split' ? '' : 'none';
     }
     var sw = x ? x.sellWhy : '';
     function toggleSW(){
       var need = (act === 'sell' || act === 'trim');
       swBox.style.display = need ? '' : 'none';
       if(!need) return;
-      var o = ov.querySelector('#jnSWOpts');
+      var o = $('#jnSWOpts');
       o.innerHTML = J.SELL_WHY.map(function(s){
         return '<button type="button" class="jn-sw' + (s.k===sw?' on':'') + '" data-k="' + s.k + '">' + s.lb + '</button>';
       }).join('');
@@ -599,14 +660,87 @@
         b.onclick = function(){ sw = b.getAttribute('data-k'); toggleSW(); };
       });
     }
-    paintActs(); toggleSW();
+
+    /* ── 자산에도 반영 ── */
+    var on = x ? !!x.pos : null;              /* null = 아직 사람이 안 고름(알아서 정함) */
+    var pick = x ? (x.pos || '') : '', ccy = x && x.ccy ? x.ccy : '', last = null;
+    function curCcy(){ return ccy || (P() ? P().ccyOf(tk()) : 'USD'); }
+    function plan(){
+      return P() ? P().plan({ id:x ? x.id : '', createdAt:x ? x.createdAt : '', action:act, asset:tk(), qty:val('#jnQ'), price:val('#jnP'), fee:val('#jnFee'), fx:curCcy()==='KRW' ? '' : val('#jnFx'), ratio:val('#jnRt'), date:val('#jnD'), ccy:curCcy(), pos:pick }) : null;
+    }
+    function autoOn(p){ return !x && !(p.row && p.from && p.from.sh > 0 && daysAgo(val('#jnD')) > 4); }
+    function paintPos(){
+      var box = $('#jnPos'), c = curCcy(), p = last = plan(), h = '';
+      $('#jnPu').textContent = '(' + (c === 'KRW' ? '원' : '달러') + ')';
+      $('#jnFxBox').style.visibility = c === 'KRW' ? 'hidden' : '';
+      var q = $('#jnQall'), hv = p && p.from && p.from.sh > 0 ? p.from.sh : 0;
+      if(p && !p.from && tk() && P()){ var sm = P().rowsOf(tk()).filter(P().isHeld)[0]; hv = sm ? (P().num(sm.shares) || 0) : 0; }
+      q.hidden = !(hv > 0 && (act === 'sell' || act === 'trim') && P().num(val('#jnQ')) !== hv);
+      if(!q.hidden){ q.textContent = '가진 ' + shTxt(hv) + ' 모두'; q.onclick = function(){ $('#jnQ').value = hv; paintPos(); }; }
+      if(!p || p.why === 'none' || !tk()){ box.innerHTML = ''; box.className = 'jn-pos'; return; }
+      var use = on == null ? autoOn(p) : on, can = !p.why && !p.old;
+      if(p.old) h = '<div class="jp-m">이 기록은 자산 수량을 직접 맞추시기 전 것이라, 고쳐도 지금 수량은 그대로예요.</div>';
+      else if(p.why === 'nohold') h = '<div class="jp-m">ASSETS 에 가진 ' + esc(tk()) + '이(가) 없어서 자산은 바뀌지 않고, 기록만 남아요.</div>';
+      else if(p.why) h = '<div class="jp-m">' + (act === 'split' ? '비율을' : '가격과 수량을') + ' 적으면 자산이 어떻게 바뀌는지 여기에 보여 드려요.</div>';
+      else {
+        h = '<button type="button" class="jp-sw' + (use ? ' on' : '') + '" role="switch" aria-checked="' + use + '" id="jnPosSw"><i></i><span>자산에도 반영</span></button>';
+        if(p.rows.length > 1) h += '<select class="hm-in jp-row" id="jnPosRow" aria-label="반영할 자산 줄">' + p.rows.map(function(r){ return '<option value="' + esc(r.id) + '"' + (p.row && r.id === p.row.id ? ' selected' : '') + '>' + esc((r.name || r.ticker) + ' · ' + shTxt(P().num(r.shares) || 0)) + '</option>'; }).join('') + '</select>';
+        if(use){
+          h += '<div class="jp-c"><span>' + esc(tk()) + '</span><b>' + shTxt(p.from.sh) + '</b><em>→</em><b class="n">' + shTxt(p.to.sh) + '</b>'
+            + (p.to.sh > 0 ? '<span class="s">평단</span><b>' + (p.from.avg ? mon(p.from.avg, p.ccy) : '—') + '</b><em>→</em><b class="n">' + (p.to.avg ? mon(p.to.avg, p.ccy) : '—') + '</b>' : '<span class="s">모두 정리</span>') + '</div>';
+          if(p.sell && p.sell.gain != null){
+            var w = p.sell.won != null ? p.sell.won : p.sell.gain * (p.sell.sfx || P().fxNow());
+            h += '<div class="jp-g ' + (p.sell.gain >= 0 ? 'up' : 'dn') + '">이번에 확정되는 손익 <b>' + sgnMon(p.sell.gain, p.ccy) + '</b>' + (p.ccy === 'KRW' ? '' : ' <span>(' + (p.sell.won == null ? '약 ' : '') + sgnMon(w, 'KRW') + ')</span>') + '</div>';
+          } else if(p.sell) h += '<div class="jp-m">ASSETS 에 평단이 비어 있어 손익은 계산하지 못해요.</div>';
+          if(p.over) h += '<div class="jp-w">가진 ' + shTxt(p.from.sh) + '보다 많이 적으셨어요. 수량을 한 번 봐 주세요.</div>';
+          h += '<div class="jp-m">현금 칸은 바꾸지 않아요.' + (p.isNew ? ' ASSETS 에 ' + esc(tk()) + ' 줄을 새로 만들어요.' : '') + '</div>';
+        } else h += '<div class="jp-m">' + (on == null || x ? '지금 자산 ' + shTxt(p.from.sh) + '에 이미 들어 있는 매매라면 그대로 두세요. 아니면 켜 주세요.' : '기록만 남고 자산은 그대로예요.') + '</div>';
+      }
+      box.className = 'jn-pos show' + (can && use ? ' on' : '');
+      box.innerHTML = h;
+      var sb = $('#jnPosSw'); if(sb) sb.onclick = function(){ on = !use; paintPos(); };
+      var rs = $('#jnPosRow'); if(rs) rs.onchange = function(){ pick = rs.value; paintPos(); };
+    }
+    paintActs(); toggleSW(); paintPos();
+    ['#jnA','#jnP','#jnQ','#jnFx','#jnFee','#jnRt','#jnD'].forEach(function(s){ $(s).addEventListener('input', paintPos); });
+
+    /* 지금 가격 · 그날 환율 — 받아지면 넣어 준다(적어 둔 값은 건드리지 않는다) */
+    var fxMine = !!val('#jnFx'), askN = 0;
+    $('#jnFx').addEventListener('input', function(){ fxMine = true; });
+    function ask(){
+      var t = tk(), n = ++askN, D = window.__rxData, pb = $('#jnPnow'), day = val('#jnD'), c = curCcy();
+      pb.hidden = true;
+      if(t && D && D.quotes && act !== 'hold' && act !== 'split' && daysAgo(day) <= 0){
+        var m = c === 'KRW' ? 'kr' : 'us';
+        D.quotes([{ market:m, sym:t }]).then(function(j){
+          var o = j && j[m] && (j[m][t] || null); if(n !== askN || !o || !(o.price > 0) || val('#jnP')) return;
+          pb.textContent = '지금 ' + mon(o.price, c) + ' 넣기'; pb.hidden = false;
+          pb.onclick = function(){ $('#jnP').value = o.price; pb.hidden = true; paintPos(); };
+        }, function(){});
+      }
+      if(c === 'KRW' || fxMine) return;
+      var put = function(v, why){ if(n !== askN || fxMine || !(v > 0)) return; $('#jnFx').value = Math.round(v * 100) / 100; $('#jnFxH').textContent = why; paintPos(); };
+      if(daysAgo(day) <= 0){ if(P()) put(P().fxNow(), '(지금 환율)'); return; }
+      $('#jnFx').value = '';
+      if(D && D.hist) D.hist(['KRW=X'], daysAgo(day) > 350 ? '10y' : '1y', daysAgo(day) > 350 ? '1wk' : '1d', 12 * 3600e3).then(function(h){
+        var s = h && h['KRW=X']; if(!s || !s.t) return;
+        var end = Date.parse(day + 'T23:59:59Z') / 1000, v = null;
+        for(var i = 0; i < s.t.length && s.t[i] <= end; i++) v = s.c[i];
+        put(v, '(그날 종가)');
+      }, function(){});
+    }
+    var askT = 0;
+    function askSoon(){ clearTimeout(askT); askT = setTimeout(ask, 450); }
+    $('#jnA').addEventListener('change', function(){ setTimeout(function(){ paintPos(); askSoon(); }, 0); });
+    $('#jnD').addEventListener('change', askSoon);
+    if(!x || !x.fx) askSoon();
 
     /* 확신 별 */
     var cv = x ? (x.conviction || 3) : 3;
     var cvBox = ov.querySelector('#jnCv');
     function paintCv(){
       cvBox.innerHTML = [1,2,3,4,5].map(function(n){
-        return '<button type="button" class="cv-star' + (n<=cv?' on':'') + '" data-n="' + n + '">★</button>';
+        return '<button type="button" class="cv-star' + (n<=cv?' on':'') + '" data-n="' + n + '" aria-label="확신 ' + n + '">★</button>';
       }).join('') + '<span class="cv-star-lb">' + ['','거의 확신 없음','조금 믿는다','보통','꽤 믿는다','매우 확신한다'][cv] + '</span>';
       cvBox.querySelectorAll('.cv-star').forEach(function(b){
         b.onclick = function(){ cv = parseInt(b.getAttribute('data-n'),10); paintCv(); };
@@ -614,18 +748,23 @@
     }
     paintCv();
 
-    function close(){ ov.classList.remove('show'); setTimeout(function(){ if(ov.parentNode) ov.remove(); }, 200); }
+    function close(){ clearTimeout(askT); askN++; ov.classList.remove('show'); setTimeout(function(){ if(ov.parentNode) ov.remove(); }, 200); }
     ov.querySelector('.hm-cancel').onclick = close;
     ov.onclick = function(e){ if(e.target === ov) close(); };
     ov.addEventListener('keydown', function(e){ if(e.key === 'Escape'){ e.preventDefault(); close(); } });
 
     ov.querySelector('#jnOk').onclick = function(){
+      var trade = act !== 'hold' && act !== 'split', c = curCcy();
       var payload = {
         date: ov.querySelector('#jnD').value || J.ymd(),
         action: act,
-        asset: (ov.querySelector('#jnA').value || '').trim().toUpperCase(),
-        price: (ov.querySelector('#jnP').value || '').trim(),
-        qty: (ov.querySelector('#jnQ').value || '').trim(),
+        asset: tk(),
+        price: trade ? val('#jnP') : (x && act === 'hold' ? x.price : ''),
+        qty: trade ? val('#jnQ') : (x && act === 'hold' ? x.qty : ''),
+        ccy: act === 'hold' ? (x && x.ccy || '') : c,
+        fx: trade && c !== 'KRW' ? val('#jnFx') : '',
+        fee: trade ? val('#jnFee') : '',
+        ratio: act === 'split' ? val('#jnRt') : '',
         why: lines(ov.querySelector('#jnW').value),
         risks: lines(ov.querySelector('#jnK').value),
         sellWhy: (act==='sell'||act==='trim') ? sw : '',
@@ -637,15 +776,31 @@
         if(window.__nnToast) window.__nnToast('종목이나 생각 중 하나는 적어 주세요', {kind:'del'});
         return;
       }
+      paintPos();
+      var p = last, made = null, use = p && !p.why && !p.old && (on == null ? autoOn(p) : on);
+      if(p && p.old) payload.pos = x.pos;                                   /* 맞추기 전 기록 — 어디에 들어 있던 것인지는 남긴다 */
+      else if(use){
+        if(p.row) payload.pos = p.row.id;
+        else { made = P().ensureRow(payload.asset, c, nameOf(payload.asset), P().num(payload.price)); payload.pos = made ? made.id : ''; }
+      } else payload.pos = '';
+      var old = x ? JSON.parse(JSON.stringify(x)) : null;
       var res = x ? J.update(x.id, payload) : J.create(payload);
-      if(!res){ if(window.__nnToast) window.__nnToast('저장하지 못했습니다 · 저장 공간을 확인해 주세요', {kind:'del'}); return; }
+      if(!res){ if(made && made.made) P().dropRow(made.id); if(window.__nnToast) window.__nnToast('저장하지 못했습니다 · 저장 공간을 확인해 주세요', {kind:'del'}); return; }
       close();
       if(window.__nnJnOpen) window.__nnJnOpen(res.id);
-      if(window.__nnToast) window.__nnToast(x ? '✓ 저장했습니다' : '✓ 기록했습니다');
+      var moved = use || (old && old.pos && old.pos !== payload.pos);
+      if(window.__nnToast) window.__nnToast((x ? '✓ 저장했습니다' : '✓ 기록했습니다') + (use ? ' · 자산 ' + esc(payload.asset) + ' ' + shTxt(p.from.sh) + ' → ' + shTxt(p.to.sh) : (moved ? ' · 자산에서도 뺐습니다' : '')),
+        moved ? { undo:function(){
+          if(old){ var back = {}; Object.keys(payload).forEach(function(k){ back[k] = old[k] == null ? '' : old[k]; }); J.update(old.id, back); } else J.remove(res.id);
+          if(made && made.made) P().dropRow(made.id);
+          if(window.__nnJnRender) window.__nnJnRender();
+          window.__nnToast('↩ 자산도 함께 되돌렸습니다');
+        } } : undefined);
     };
     requestAnimationFrame(function(){ ov.classList.add('show');
-      setTimeout(function(){ try{ ov.querySelector('#jnA').focus(); }catch(e){} }, 120); });
+      setTimeout(function(){ try{ ov.querySelector(tk() ? '#jnP' : '#jnA').focus(); }catch(e){} }, 120); });
   }
+  function nameOf(t){ try{ var e = window.__nnTicker && window.__nnTicker.get(t); return e && e.name || ''; }catch(e){ return ''; } }
 
   /* ── 복기 남기기 ── */
   function openOutcome(id){
@@ -684,6 +839,33 @@
   }
 
   window.__nnJnEditor = openEditor;
+
+  /* 2026-12-27 — 새 칸의 모양(파일이 직접 주입 · nn-style.css 순서 불변) */
+  var CSS = [
+  '.jn-modal .jn-acts{margin:2px 0 4px}',
+  '.jn-fill{margin-top:6px;cursor:pointer;font:600 11.5px Pretendard,sans-serif;padding:5px 10px;border-radius:999px;color:#e8c47e;background:rgba(232,196,126,.1);border:1px solid rgba(232,196,126,.35)}',
+  '.jn-fill:hover{background:rgba(232,196,126,.2)}.jn-fill[hidden]{display:none}',
+  '.jn-pos{display:none}.jn-pos.show{display:block;margin:14px 0 4px;padding:14px 16px;border-radius:12px;background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.1);font-family:Pretendard,sans-serif}',
+  '.jn-pos.on{background:rgba(232,196,126,.06);border-color:rgba(232,196,126,.34)}',
+  '.jp-sw{display:flex;align-items:center;gap:10px;padding:0;border:0;background:none;cursor:pointer;color:#f0ede6;font:600 13px Pretendard,sans-serif}',
+  '.jp-sw i{position:relative;width:34px;height:20px;border-radius:999px;background:rgba(255,255,255,.18);transition:background .18s}',
+  '.jp-sw i::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:transform .18s}',
+  '.jp-sw.on i{background:#c9a96e}.jp-sw.on i::after{transform:translateX(14px)}',
+  '.jp-row{margin-top:10px}',
+  '.jp-c{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin-top:12px;font-size:13.5px;color:rgba(240,237,230,.62);font-variant-numeric:tabular-nums}',
+  '.jp-c b{font-weight:600;color:rgba(240,237,230,.82)}.jp-c b.n{font-weight:700;color:#fff}.jp-c em{font-style:normal;color:rgba(240,237,230,.4)}.jp-c .s{margin-left:10px}',
+  '.jp-g{margin-top:8px;font-size:13px;color:rgba(240,237,230,.7);font-variant-numeric:tabular-nums}.jp-g b{font-size:14.5px}',
+  '.jp-g.up b,.jn-gain b.up,.jn-gn.up,.jn-d-gn.up b{color:var(--nn-up,#ff6b6b)!important}.jp-g.dn b,.jn-gain b.dn,.jn-gn.dn,.jn-d-gn.dn b{color:var(--nn-dn,#5b9dff)!important}',
+  '.jp-m{margin-top:8px;font-size:12px;line-height:1.6;color:rgba(240,237,230,.52)}.jn-pos>.jp-m:first-child{margin-top:0}',
+  '.jp-w{margin-top:8px;font-size:12.5px;color:#ffb37a}',
+  '.jn-gain{display:flex;flex-wrap:wrap;gap:8px 26px;margin:0 0 18px;padding:15px 20px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);font:500 13px Pretendard,sans-serif;color:rgba(240,237,230,.66)}',
+  '.jn-gain b{margin-left:6px;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}.jn-gain i{font-style:normal;margin-left:7px;font-size:11.5px;color:rgba(240,237,230,.42)}',
+  '.jn-gn{font-weight:700;font-variant-numeric:tabular-nums}.jn-in{color:#d8b97c!important}',
+  '.jn-d-px i{font-style:normal;font-size:12.5px;color:rgba(240,237,230,.5)}',
+  '.jn-d-gn{margin-top:8px;font:500 13.5px Pretendard,sans-serif;color:rgba(240,237,230,.7)}.jn-d-gn b{font-size:16px}',
+  '.jn-d-pos{margin-top:8px;font:400 12px/1.6 Pretendard,sans-serif;color:rgba(240,237,230,.45)}'
+  ].join('');
+  var st = document.createElement('style'); st.id = 'nnJnPosCss'; st.textContent = CSS; document.head.appendChild(st);
   window.__nnJnOutcome = openOutcome;
 })();
 

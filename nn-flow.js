@@ -9,8 +9,7 @@
    자산 하나를 고르면 그 자산에 닿은 갈래를 거슬러 올라간다.
 
    2026-11-30 — '종목 분석'이 KNOWLEDGE › 종목(공부하는 종목 목록 · 보유 여부와 무관)으로 옮겨 갔다.
-     · '보유한다'는 ASSETS › 주식(nn_assets_v1.stocks)만 센다. 종목 분석 목록(HOLDINGS)은
-       ASSETS 에 주식이 하나도 없을 때만 대신 쓴다(예전 화면이 갑자기 비지 않게).
+     · '보유한다'는 ASSETS › 주식(nn_assets_v1.stocks)만 센다. 종목 분석 목록(HOLDINGS)은 '공부'라 세지 않는다(2026-12-27).
      · 종목 공부 노트도 '기록한다'에 센다(내용이 있는 것만) · 자산별 역추적에 '공부 노트 n'.
 
    2026-12-01 v5 — CONVICTION 탭이 없어졌다(논거 한 장은 KNOWLEDGE › 종목의 그 종목 맨 위 카드).
@@ -68,8 +67,8 @@
   /* ── 실제로 들고 있는 것 모으기 ──
      실제 수량·평단이 든 곳은 ASSETS(nn_assets_v1)의 stocks 다.
      HOLDINGS(KNOWLEDGE › 종목 분석 목록)는 2026-11-30 부터 '공부하는 종목' 목록이라
-     안 가진 종목도 들어 있다 — 그래서 ASSETS 에 주식이 하나라도 있으면 HOLDINGS 는 세지 않는다.
-     (ASSETS 를 아직 안 쓰는 경우에만 예전처럼 HOLDINGS 로 대신한다) */
+     안 가진 종목도 들어 있다 — 그래서 HOLDINGS 는 세지 않는다.
+     (2026-12-27: 예전에는 ASSETS 가 비어 있으면 HOLDINGS 로 대신해, 산 적 없는 종목이 '보유 8종목'으로 나왔다) */
   function heldAssets(){
     var map = {}, order = [];
 
@@ -92,17 +91,11 @@
     try{
       var S = JSON.parse(localStorage.getItem('nn_assets_v1') || '{}');
       (S.stocks || []).forEach(function(s){
+        if(window.__nnPos && !window.__nnPos.isHeld(s)) return;      /* 다 판 종목(0주)은 '보유'가 아니다 (2026-12-27) */
         var n = parseFloat(s.shares);
         put(s.ticker, s.name, 'assets', { shares: isNaN(n) ? 0 : n, ccy: s.ccy || '' });
       });
     }catch(e){}
-
-    if(!order.length){
-      try{
-        var H = window.HOLDINGS || [];
-        H.forEach(function(h){ put(h.tk, h.nm, 'hold'); });
-      }catch(e){}
-    }
 
     return order.map(function(k){ return map[k]; });
   }

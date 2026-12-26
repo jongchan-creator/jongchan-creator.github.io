@@ -9,6 +9,11 @@
    2026-12-20 v6 — 순자산(NET WORTH) 큰 숫자를 빨간 네온 대신 흰 글자로(.as-nw).
      상승 · 하락 색을 한국식(오름 빨강)으로 바꾼 뒤(nn-updown.js) 빨간 순자산이 '올랐다'로 읽혔다.
      ASSETS 탭 상징색 빨강(단추 · 테두리 · 그래프)은 그대로 — 회장님 결정(탭마다 상징색).
+
+   2026-12-27 v8 — 매매 기록과 이어짐(셈은 nn-position.js · §0-CA)
+     · 매매를 '자산에도 반영'으로 적으면 수량 · 평단 · 매입환율이 여기서 저절로 바뀐다. 줄에 '매매 n건 반영' 표시.
+     · 그 줄의 수량을 손으로 고치면 그 값이 새 출발점이 된다(증권사 숫자와 맞추기) — 되돌리기 있음.
+     · 다 판 종목은 아래 '다 판 종목'으로 내려가고 실현 손익이 남는다. 평가 · 비중 · 종목 수에는 가진 것만.
    ══════════════════════════════════════════════════════════════════════ */
 
 
@@ -427,7 +432,16 @@
     if(!Array.isArray(o.realty)) o.realty=[];
     return o;
   }
-  function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){} }
+  function save(){
+    try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){}
+    try{ if(window.__nnPos) window.__nnPos.sync(); }catch(e){}   /* 손으로 고친 수량을 새 출발점으로 · 바뀐 것이 있으면 아래 nn:assets 로 S 를 다시 읽는다 */
+  }
+  window.addEventListener('nn:assets', function(){
+    S=load();
+    try{ var pg=document.getElementById('page-assets'); if(pg && pg.classList.contains('active') && wired) safeRender(); }catch(e){}
+  });
+  function heldRow(s){ return window.__nnPos ? window.__nnPos.isHeld(s) : true; }
+  function heldN(){ return S.stocks.filter(heldRow).length; }
   /* 알림 · 확인 · 되돌리기 — 브라우저 기본 창 대신 사이트 창 (2026-11 · 개선제안 V-8 · M-2) */
   function escH(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
   function tell(msg){ if(window.__nnToast) window.__nnToast(escH(msg),{kind:'del'}); else { try{ alert(msg); }catch(e){} } }
@@ -541,7 +555,7 @@
   function autoAssetRows(){
     var out='', sT=stockTotal(), rT=realtyTotal();
     if(rT>0) out+=autoRow('부동산', (S.realty||[]).length+'건 · 시세 합계', rT, ['realty','부동산']);
-    if(sT>0) out+=autoRow('주식·코인', S.stocks.length+'종목 · '+(liveState()||'최근 시세')+' 기준', sT, ['stocks','주식']);
+    if(sT>0) out+=autoRow('주식·코인', heldN()+'종목 · '+(liveState()||'최근 시세')+' 기준', sT, ['stocks','주식']);
     return out;
   }
   function autoDebtRows(){
@@ -581,14 +595,33 @@
   }
 
   /* ───────── 주식 ───────── */
+  function wonS(n){ return (n>0?'+':(n<0?'\u2212':''))+won(Math.abs(n)); }
+  function gainKpi(){
+    var P=window.__nnPos; if(!P) return '';
+    var L=P.realized(); if(!L.length) return '';
+    var y=String(new Date().getFullYear()), a=P.sum(L.filter(function(s){ return String(s.date).slice(0,4)===y; })), b=P.sum(L);
+    function k(lb,o){ return '<div class="as-kpi"><div class="k">'+lb+'</div><div class="v blurable '+(o.won>=0?'as-pos':'as-neg')+'">'+(o.approx?'약 ':'')+wonS(o.won)+'</div></div>'; }
+    return '<div class="as-kpis">'+k('올해 확정한 손익',a)+(b.n>a.n?k('지금까지 확정한 손익',b):'')+'</div>';
+  }
+  function soldCard(sold){
+    if(!sold.length) return '';
+    var P=window.__nnPos;
+    return '<div class="as-card span12"><div class="as-card-t">다 판 종목 <span class="as-mini">매매 기록으로 정리한 종목 · 평가액에는 들어가지 않습니다</span></div><div class="as-sold">'
+      +sold.map(function(s){ var L=P.realized(s.ticker).filter(function(z){ return z.row===s.id; }), g=P.sum(L), last=L[0];
+        return '<div class="as-sold-r"><button type="button" onclick="AssetsApp.sheet(\''+s.id+'\')"><b>'+esc(s.ticker)+'</b><span>'+esc(s.name||'')+'</span></button>'
+          +'<i>'+(last?esc(String(last.date).replace(/-/g,'.'))+' 에 정리':'')+'</i>'
+          +'<em class="blurable '+(g.won>=0?'as-pos':'as-neg')+'">'+(L.length?(g.approx?'약 ':'')+wonS(g.won):'')+'</em>'
+          +'<span class="as-rowdel" title="줄 지우기(매매 기록은 남습니다)" onclick="AssetsApp.del(\'stock\',\''+s.id+'\')">\u2715</span></div>'; }).join('')+'</div></div>';
+  }
   function viewStocks(){
+    var sold=S.stocks.filter(function(s){ return s.led && !heldRow(s); }), HS=S.stocks.filter(function(s){ return sold.indexOf(s)<0; });
     var ev=stockTotal(), cost=0; S.stocks.forEach(function(s){cost+=stockCost(s);});
     var pl=ev-cost, plp=cost>0?pl/cost*100:0;
     var wparts=S.stocks.map(function(s){ return {name:(s.ticker||s.name||'?'), v:stockEval(s)}; }).filter(function(p){return p.v>0;}).sort(function(a,b){return b.v-a.v;});
     var bySec={},byCcy={}; S.stocks.forEach(function(s){ var e=stockEval(s); if(e<=0)return; var sc=s.sector||'\uBBF8\uBD84\uB958'; bySec[sc]=(bySec[sc]||0)+e; byCcy[s.ccy||'USD']=(byCcy[s.ccy||'USD']||0)+e; });
     function bars(map){ var keys=Object.keys(map); var tot=keys.reduce(function(s,k){return s+map[k];},0); if(tot<=0) return '<div class="as-empty">\uB370\uC774\uD130 \uC5C6\uC74C</div>'; return '<div class="as-seg">'+keys.sort(function(a,b){return map[b]-map[a];}).map(function(k,i){ var f=map[k]/tot*100; var col=PAL[i%PAL.length]; return '<div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px;font-family:Pretendard"><span style="color:rgba(240,237,230,.8)">'+esc(k)+'</span><span style="color:#fff">'+f.toFixed(1)+'%</span></div><div class="as-bar"><span style="width:'+f+'%;background:'+col+'"></span></div></div>'; }).join('')+'</div>'; }
-    var rows=S.stocks.map(function(s){ var e=stockEval(s),cst=stockCost(s),p=e-cst,pp=cst>0?p/cst*100:0,w=ev>0?e/ev*100:0,fxpl=stockFxPL(s),isUsd=(s.ccy||'USD')==='USD';
-      return '<tr><td><input value="'+esc(s.ticker)+'" placeholder="TICKER" style="width:80px" onchange="AssetsApp.edit(\'stock\',\''+s.id+'\',\'ticker\',this.value)"></td>'
+    var rows=HS.map(function(s){ var e=stockEval(s),cst=stockCost(s),p=e-cst,pp=cst>0?p/cst*100:0,w=ev>0?e/ev*100:0,fxpl=stockFxPL(s),isUsd=(s.ccy||'USD')==='USD';
+      return '<tr><td><input value="'+esc(s.ticker)+'" placeholder="TICKER" style="width:80px" onchange="AssetsApp.edit(\'stock\',\''+s.id+'\',\'ticker\',this.value)">'+(String(s.ticker||'').trim()?'<button type="button" class="as-tkgo" title="종목 한 장 열기" aria-label="'+esc(s.ticker)+' 종목 한 장 열기" onclick="AssetsApp.sheet(\''+s.id+'\')">\u2197</button>':'')+(s.ledo?'<span class="as-led">매매 '+(s.ledo.i||[]).length+'건 반영</span>':'')+'</td>'
         +'<td><input value="'+esc(s.name)+'" placeholder="\uC885\uBAA9\uBA85" onchange="AssetsApp.edit(\'stock\',\''+s.id+'\',\'name\',this.value)"></td>'
         +'<td><select style="width:74px" onchange="AssetsApp.edit(\'stock\',\''+s.id+'\',\'ccy\',this.value)">'+ccyOpts(s.ccy||'USD')+'</select></td>'
         +'<td><input type="number" value="'+(s.shares||'')+'" placeholder="0" onchange="AssetsApp.edit(\'stock\',\''+s.id+'\',\'shares\',this.value)"></td>'
@@ -610,11 +643,13 @@
           return '<div class="as-kpis"><div class="as-kpi"><div class="k">\uc624\ub298 \uc190\uc775</div><div class="v blurable '+(dp>=0?'as-pos':'as-neg')+'">'+(dp>=0?'+':'')+won(dp)+'</div></div>'
             +'<div class="as-kpi"><div class="k">\uc624\ub298 \ub4f1\ub77d\ub960</div><div class="v '+(dp>=0?'as-pos':'as-neg')+'">'+pctTxt(dpp)+'</div></div>'
             +'<div class="as-kpi"><div class="k">\ud3c9\uac00\uc190\uc775\ub960</div><div class="v '+(pl>=0?'as-pos':'as-neg')+'">'+pctTxt(plp)+'</div></div></div>'; })()
+      +gainKpi()
       +'</div>'
       +'<div class="as-card span12"><div class="as-card-t">\uC885\uBAA9\uBCC4 \uBE44\uC911</div>'+donut(wparts,'\uD3C9\uAC00\uCD1D\uC561',won(ev))+'</div>'
       +'<div class="as-card span6"><div class="as-card-t">\uC139\uD130\uBCC4 \uBD84\uC0B0</div>'+bars(bySec)+'</div>'
       +'<div class="as-card span6"><div class="as-card-t">\uD1B5\uD654\uBCC4 \uBD84\uC0B0</div>'+bars(byCcy)+'</div>'
-      +'<div class="as-card span12"><div class="as-card-t">섹터 관리 <span class="as-mini">종목 섹터 선택지 (드롭다운에 표시)</span></div><div class="as-sectors">'+sectorChips()+'</div><div class="as-sec-add"><input type="text" id="asNewSector" placeholder="새 섹터명 입력" autocomplete="off" onkeydown="if(event.key===&quot;Enter&quot;){event.preventDefault();AssetsApp.addSector();}"><button class="as-btn" onclick="AssetsApp.addSector()">+ 추가</button></div></div>'+'<div class="as-card span12"><div class="as-card-t">\uC885\uBAA9 \uBAA9\uB85D</div><div style="overflow-x:auto"><table class="as-table"><thead><tr><th>\uD2F0\uCEE4</th><th>\uC885\uBAA9\uBA85</th><th>\uD1B5\uD654</th><th>\uC218\uB7C9</th><th>\uD3C9\uB2E8</th><th>\uD604\uC7AC\uAC00</th><th>매입환율</th><th>\uC139\uD130</th><th>투자원금(원)</th><th>\uD3C9\uAC00\uC561(\uC6D0)</th><th>총손익</th><th>환차손익</th><th>\uC218\uC775\uB960</th><th>\uBE44\uC911</th><th></th></tr></thead><tbody>'+(rows||'')+'</tbody></table></div>'+(S.stocks.length?'':'<div class="as-empty">\uC885\uBAA9\uC744 \uCD94\uAC00\uD558\uC138\uC694</div>')+'<button class="as-btn ghost" onclick="AssetsApp.add(\'stock\')">+ \uC885\uBAA9 \uCD94\uAC00</button></div>'
+      +'<div class="as-card span12"><div class="as-card-t">섹터 관리 <span class="as-mini">종목 섹터 선택지 (드롭다운에 표시)</span></div><div class="as-sectors">'+sectorChips()+'</div><div class="as-sec-add"><input type="text" id="asNewSector" placeholder="새 섹터명 입력" autocomplete="off" onkeydown="if(event.key===&quot;Enter&quot;){event.preventDefault();AssetsApp.addSector();}"><button class="as-btn" onclick="AssetsApp.addSector()">+ 추가</button></div></div>'+'<div class="as-card span12"><div class="as-card-t">\uC885\uBAA9 \uBAA9\uB85D<button type="button" class="as-live-btn as-trade" onclick="AssetsApp.trade()">＋ 매매 적기</button></div><div class="as-note" style="margin:0 0 12px">사고팔았을 때 <b>매매 적기</b>로 적으면 수량과 평단이 저절로 바뀝니다. 처음이거나 증권사 숫자와 다르면 아래 칸을 직접 고치세요. 고친 값에서부터 이어서 계산합니다.</div><div style="overflow-x:auto"><table class="as-table"><thead><tr><th>\uD2F0\uCEE4</th><th>\uC885\uBAA9\uBA85</th><th>\uD1B5\uD654</th><th>\uC218\uB7C9</th><th>\uD3C9\uB2E8</th><th>\uD604\uC7AC\uAC00</th><th>매입환율</th><th>\uC139\uD130</th><th>투자원금(원)</th><th>\uD3C9\uAC00\uC561(\uC6D0)</th><th>총손익</th><th>환차손익</th><th>\uC218\uC775\uB960</th><th>\uBE44\uC911</th><th></th></tr></thead><tbody>'+(rows||'')+'</tbody></table></div>'+(HS.length?'':'<div class="as-empty">\uC885\uBAA9\uC744 \uCD94\uAC00\uD558\uC138\uC694</div>')+'<button class="as-btn ghost" onclick="AssetsApp.add(\'stock\')">+ \uC885\uBAA9 \uCD94\uAC00</button></div>'
+      +soldCard(sold)
       +'</div>';
   }
 
@@ -631,7 +666,7 @@
     if(!S.sectors||!S.sectors.length) return '<div class="as-empty">섹터가 없습니다. 아래에서 추가하세요.</div>';
     return S.sectors.map(function(s,i){ return '<span class="as-chip">'+esc(s)+'<span class="as-chip-x" title="삭제" onclick="AssetsApp.delSector('+i+')">✕</span></span>'; }).join('');
   }
-  function stockSel(id){ if(!S.stocks.length) return '<option value="">\uBCF4\uC720 \uC885\uBAA9 \uC5C6\uC74C</option>'; return S.stocks.map(function(s){ return '<option value="'+s.id+'">'+esc(s.ticker||s.name||'?')+' ('+esc(s.name||'')+')</option>'; }).join(''); }
+  function stockSel(id){ if(!heldN()) return '<option value="">\uBCF4\uC720 \uC885\uBAA9 \uC5C6\uC74C</option>'; return S.stocks.filter(heldRow).map(function(s){ return '<option value="'+s.id+'">'+esc(s.ticker||s.name||'?')+' ('+esc(s.name||'')+')</option>'; }).join(''); }
   function viewSim(){
     var tabs=[['avg','\uBB3C\uD0C0\uAE30'],['rev','\uC5ED\uC0B0'],['sell','\uB9E4\uB3C4+\uC138\uAE08'],['calc','\uACC4\uC0B0\uAE30']];
     var tb=tabs.map(function(t){return '<button class="as-tab'+(simTab===t[0]?' active':'')+'" onclick="AssetsApp.simTab(\''+t[0]+'\')">'+t[1]+'</button>';}).join('');
@@ -685,7 +720,7 @@
   function viewDiv(){
     var annual=0, after=0;
     S.stocks.forEach(function(s){ var a=num(s.divPerShare)*num(s.shares); var aK=s.ccy==='USD'?a*num(S.fx):a; annual+=aK; after+=divAfterTax(aK, s.ccy||'USD'); });
-    var rows=S.stocks.map(function(s){
+    var rows=S.stocks.filter(function(s){ return !s.led || heldRow(s); }).map(function(s){
       var a=num(s.divPerShare)*num(s.shares); var aK=s.ccy==='USD'?a*num(S.fx):a;
       var at=divAfterTax(aK,s.ccy||'USD'); var px=num(s.curPrice)||num(s.avgPrice);
       var dy=px>0?num(s.divPerShare)/px*100:0;
@@ -779,7 +814,7 @@
   function guideReady(){
     var w=''; try{ w=(localStorage.getItem('nn_worker_url')||'').trim(); }catch(e){}
     var k=''; try{ k=(localStorage.getItem('nn_apt_key')||'').trim(); }catch(e){}
-    var nStock=S.stocks.length, nRealty=(S.realty||[]).length, nAsset=S.assets.length;
+    var nStock=heldN(), nRealty=(S.realty||[]).length, nAsset=S.assets.length;
     function chip(ok, lb, sub){
       return '<div class="gd-chk'+(ok?' on':'')+'"><span class="gd-chk-i">'+(ok?'✓':'○')+'</span>'
         +'<span class="gd-chk-b"><b>'+lb+'</b><i>'+sub+'</i></span></div>';
@@ -1194,16 +1229,22 @@
       S[ARR[kind]]=arr.filter(function(x){return x.id!==id;}); save(); render();
       var kn={asset:'자산',debt:'부채',income:'소득',stock:'주식',realty:'부동산'}[kind]||'항목';
       var nm=String(row.name||row.ticker||'').trim();
-      undoToast('🗑 '+kn+(nm?' "'+escH(nm)+'"':'')+' 삭제됨', function(){
+      undoToast('🗑 '+kn+(nm?' "'+escH(nm)+'"':'')+' 삭제됨'+(row.led?' · 매매 기록은 남아 있습니다':''), function(){
         var a=S[ARR[kind]]||(S[ARR[kind]]=[]);
         if(a.some(function(x){ return x && x.id===id; })) return;
         a.splice(Math.min(at,a.length),0,row); save(); render();
       });
     },
-    edit:function(kind,id,field,val){ var row=S[ARR[kind]].filter(function(x){return x.id===id;})[0]; if(!row) return; row[field]=val;
+    edit:function(kind,id,field,val){ var row=S[ARR[kind]].filter(function(x){return x.id===id;})[0]; if(!row) return; var was=(kind==='stock' && row.ledo && (field==='shares'||field==='avgPrice'||field==='buyFx')) ? JSON.stringify(row) : ''; row[field]=val;
       if(kind==='stock'){ if(field==='ticker'||field==='ccy'){ delete LIVE[id]; } }
       save(); render();
+      if(was) undoToast('✓ '+escH(row.ticker)+' 을(를) 직접 맞췄습니다 · 앞으로의 매매는 여기서부터 이어서 계산합니다', function(){
+        var a=S.stocks; for(var i=0;i<a.length;i++) if(a[i]&&a[i].id===id) a[i]=JSON.parse(was);
+        save(); render(); });
       if(kind==='stock' && (field==='ticker'||field==='ccy')) setTimeout(function(){ fetchLive(false); },200); },
+    /* 2026-12-27 — 매매 적기 · 종목 한 장 */
+    trade:function(tk){ if(window.__nnJnEditor) window.__nnJnEditor(null, tk?{asset:tk}:{}); },
+    sheet:function(id){ var r=S.stocks.filter(function(x){ return x.id===id; })[0]; if(r && r.ticker && window.__nnTicker) window.__nnTicker.open(r.ticker); },
     simTab:function(t){ simTab=t; render(); },
     addSector:function(){ var inp=document.getElementById('asNewSector'); if(!inp) return; var v=(inp.value||'').trim(); if(!v){ return; } if(S.sectors.indexOf(v)>=0){ inp.value=''; return; } S.sectors.push(v); save(); render(); },
     delSector:function(i){ i=parseInt(i,10); if(isNaN(i)||i<0||i>=S.sectors.length) return; var nm=S.sectors[i]; S.sectors.splice(i,1); save(); render();
@@ -1255,3 +1296,23 @@
   function fmt(n){ n=n||0; return (Math.round(n*100)/100).toLocaleString('ko-KR',{maximumFractionDigits:2}); }
 })();
 
+/* 2026-12-27 — 매매 반영 표시 · 다 판 종목의 모양(파일이 직접 주입 · nn-style.css 순서 불변) */
+(function(){
+  if(document.getElementById('nnAsPosCss')) return;
+  var st=document.createElement('style'); st.id='nnAsPosCss';
+  st.textContent=[
+  '.as-led{display:block;margin-top:5px;font:600 10.5px Pretendard,sans-serif;color:#d8b97c;white-space:nowrap}',
+  '.as-tkgo{margin-left:5px;width:26px;height:26px;border-radius:7px;cursor:pointer;color:rgba(255,255,255,.6);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);font-size:12px;vertical-align:middle}',
+  '.as-tkgo:hover{color:#fff;border-color:rgba(255,77,77,.55)}',
+  '.as-table td:first-child{white-space:nowrap}',
+  '.as-trade{margin-left:auto}',
+  '.as-sold{display:flex;flex-direction:column}',
+  '.as-sold-r{display:grid;grid-template-columns:minmax(0,1fr) auto auto 24px;gap:16px;align-items:center;padding:11px 2px;border-top:1px solid rgba(255,255,255,.07);font-family:Pretendard,sans-serif;font-size:13px}',
+  '.as-sold-r:first-child{border-top:0}',
+  '.as-sold-r button{min-width:0;display:flex;gap:10px;align-items:baseline;padding:0;border:0;background:none;cursor:pointer;color:#f0ede6;text-align:left;font:inherit}',
+  '.as-sold-r button b{font-weight:700}.as-sold-r button span{color:rgba(240,237,230,.55);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+  '.as-sold-r i{font-style:normal;font-size:11.5px;color:rgba(240,237,230,.42)}.as-sold-r em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}',
+  '@media (max-width:620px){.as-sold-r{grid-template-columns:minmax(0,1fr) auto 24px}.as-sold-r i{display:none}}'
+  ].join('');
+  document.head.appendChild(st);
+})();

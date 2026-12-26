@@ -112,9 +112,7 @@
   function notesOf(tk){ tk = up(tk); return notesAll().filter(function(n){ return n && n.id && up(n.tk) === tk; }).sort(byNew); }
   function find(id){ var a = notesAll(); for (var i = 0; i < a.length; i++) if (a[i] && a[i].id === id) return a[i]; return null; }
   function heldMap(){
-    var A = rd('nn_assets_v1', {}) || {}, m = {};
-    (A.stocks || []).forEach(function(s){ var t = up(s && s.ticker); if (t) m[t] = s; });
-    return m;
+    return window.__nnPos ? window.__nnPos.heldMap() : {};      /* 정말 수량이 있는 것만(다 판 종목 0주는 아님 · 2026-12-27) */
   }
   function counts(){ var c = {}; notesAll().forEach(function(n){ var t = up(n && n.tk); if (t) c[t] = (c[t] || 0) + 1; }); return c; }
   function CV(){ return window.__nnConv; }
@@ -733,7 +731,7 @@
       box.className = 'stk-th sth-empty';
       box.removeAttribute('data-id');
       box.style.removeProperty('--c');
-      var eh = '<div class="sth-eh"><span class="sth-lb">투자 논거</span><span class="sth-en">THESIS</span></div>'
+      var eh = '<div class="sth-eh"><span class="sth-lb">투자 논거</span><span class="sth-en">CONVICTION</span></div>'
         + '<div class="sth-e">아직 <b>' + esc(tk) + '</b>의 논거가 없어요 — <b>왜 믿는지 · 무엇이 위험한지 · 이러면 판다</b>를 한 장으로 남겨 두면, 흔들릴 때 무엇을 다시 볼지 알 수 있어요.</div>'
         + '<button type="button" class="sth-new" data-th="new">＋ 논거 세우기</button>';
       if (box.__h !== eh){ box.innerHTML = eh; box.__h = eh; }
@@ -752,7 +750,7 @@
     var lc = c.lastCheck ? c.lastCheck(x) : null, lm = null;
     if (lc && lc.marks){ lm = {}; lc.marks.forEach(function(m){ lm[String(m.c).trim()] = m.v; }); }
     var h = '<div class="sth-h">'
-      +   '<span class="sth-lb">투자 논거</span><span class="sth-en">THESIS</span>'
+      +   '<span class="sth-lb">투자 논거</span><span class="sth-en">CONVICTION</span>'
       +   '<span class="sth-st">' + esc(s.lb) + '</span>'
       +   '<span class="sth-cv" title="확신 ' + cv + '/5 · ' + esc(CV_LB[cv]) + '">' + dots(cv) + '<em>' + esc(CV_LB[cv]) + '</em></span>'
       +   reviewTag(x)
