@@ -31,6 +31,9 @@
           상세를 열면 그 투자자의 종목을 뒤에서 하나씩 미리 찾아 두고, 마우스를 올린 줄도 미리 찾는다 → 누르면 바로 보인다
           '모두 팖' 의 종목 이름도 누를 수 있다. 숫자(업종 · 매출)는 worker.js v16 의 /company 가 필요하다(없으면 그 줄만 빠진다)
 
+     ⑤ 2026-12-26 (§0-BY · v9) — 13F 를 내는 회사가 바뀌어 옛 분기에 멈춘 세 사람(애크먼 · 아인혼 · 막스)
+        이름표의 번호를 새 회사로 바꾸고, 다른 회사가 대신 신고한 분기는 worker.js v24 가 따라간다(답의 via). 늦은 자료는 '2025년 3분기 자료'처럼 적는다
+
    window.__nnMasters = { render, refresh(force), open(id), edit(section), list(), data(cik), views() }   ← views: v6 (리서치 구루 갈래)
    window.__nnCompany = { open(tk), close(), get(tk) → Promise, peek(tk) }
    로딩: … → nn-ticker.js → nn-masters.js → nn-notes.js
@@ -44,13 +47,16 @@
   var TAGS = ['가치', '성장', '매크로', '행동주의', '역발상', '기관'];
   var DEFAULT = ['druckenmiller', 'smith', 'coleman', 'buffett', 'ackman', 'wood', 'soros', 'burry', 'dalio'];
 
-  /* 이름표 — cik 는 SEC EDGAR 의 13F 제출 번호 (2026-11 SEC 공시 주소로 확인) */
+  /* 이름표 — cik 는 SEC EDGAR 의 13F 제출 번호 (2026-11 SEC 공시 주소로 확인)
+     2026-12-26 (§0-BY): 13F 를 내는 회사가 바뀌어 옛 분기에 멈춰 있던 두 사람의 번호를 새 회사로 — 27명 모두 실제로 받아 확인
+       애크먼 1336528(2026 Q1 까지) → 2026053 Pershing Square Inc. · 아인혼 1079114(2023 Q4 까지) → 1489933 DME Capital Management
+       막스(오크트리)는 번호가 그대로고 2026 Q3 부터 모회사 브룩필드의 신고 안에 있다 — worker.js v24 가 따라가 그 몫만 골라 준다 */
   var DIR = [
     {"id": "druckenmiller", "cik": "0001536411", "en": "Stanley Druckenmiller", "kr": "스탠리 드러켄밀러", "corp": "Duquesne Family Office", "tag": "매크로", "bio": "Macro trader known for decades of double-digit returns without a losing year.", "img": "https://i.postimg.cc/fLFZ0Pgj/deuleoken-milleo.jpg"},
     {"id": "smith", "cik": "0001569205", "en": "Terry Smith", "kr": "테리 스미스", "corp": "Fundsmith LLP", "tag": "성장", "bio": "Buy good companies, don't overpay, then do nothing.", "img": "https://i.postimg.cc/6pw737Zy/teli-seumiseu.jpg"},
     {"id": "coleman", "cik": "0001167483", "en": "Chase Coleman", "kr": "체이스 콜먼", "corp": "Tiger Global Management", "tag": "성장", "bio": "Tiger cub backing global technology winners with long-term conviction.", "img": "https://i.postimg.cc/BvnXTdMJ/cheiseu-kolmeon.jpg"},
     {"id": "buffett", "cik": "0001067983", "en": "Warren Buffett", "kr": "워런 버핏", "corp": "Berkshire Hathaway", "tag": "가치", "bio": "Owner-minded value investing, compounded at permanent scale.", "img": "https://i.postimg.cc/QdLtzFmb/woleon-beopis.jpg"},
-    {"id": "ackman", "cik": "0001336528", "en": "Bill Ackman", "kr": "빌 애크먼", "corp": "Pershing Square", "tag": "행동주의", "bio": "Concentrated activist bets on high-quality franchises.", "img": "https://i.postimg.cc/7PGJQr4d/bil-aekeumeon.jpg"},
+    {"id": "ackman", "cik": "0002026053", "en": "Bill Ackman", "kr": "빌 애크먼", "corp": "Pershing Square", "tag": "행동주의", "bio": "Concentrated activist bets on high-quality franchises.", "img": "https://i.postimg.cc/7PGJQr4d/bil-aekeumeon.jpg"},
     {"id": "wood", "cik": "0001697748", "en": "Cathie Wood", "kr": "캐시 우드", "corp": "ARK Investment Management", "tag": "성장", "bio": "High-conviction positions in disruptive innovation themes.", "img": "https://i.postimg.cc/Jhr1wZkN/kaesiudeu.jpg"},
     {"id": "soros", "cik": "0001029160", "en": "George Soros", "kr": "조지 소로스", "corp": "Soros Fund Management", "tag": "매크로", "bio": "Reflexivity — markets shape the very reality they price.", "img": "https://i.postimg.cc/HxPW9njP/joji-soloseu.jpg"},
     {"id": "burry", "cik": "0001649339", "en": "Michael Burry", "kr": "마이클 버리", "corp": "Scion Asset Management", "tag": "역발상", "bio": "Deep-value contrarian who shorted the housing bubble.", "img": "https://i.postimg.cc/nVgcsXyj/maikeul-beoli.jpg"},
@@ -60,7 +66,7 @@
     {"id": "duan", "cik": "0001759760", "en": "Duan Yongping", "kr": "돤융핑", "corp": "H&H International Investment", "tag": "가치", "bio": "Founder-turned-investor who buys a few great businesses and waits."},
     {"id": "pabrai", "cik": "0001549575", "en": "Mohnish Pabrai", "kr": "모니시 파브라이", "corp": "Dalal Street (Pabrai Funds)", "tag": "가치", "bio": "Heads I win, tails I don't lose much."},
     {"id": "gayner", "cik": "0001096343", "en": "Tom Gayner", "kr": "톰 게이너", "corp": "Markel Group", "tag": "가치", "bio": "The equity book behind the 'baby Berkshire'."},
-    {"id": "einhorn", "cik": "0001079114", "en": "David Einhorn", "kr": "데이비드 아인혼", "corp": "Greenlight Capital", "tag": "가치", "bio": "Value long/short, known for calling out accounting games."},
+    {"id": "einhorn", "cik": "0001489933", "en": "David Einhorn", "kr": "데이비드 아인혼", "corp": "Greenlight Capital", "tag": "가치", "bio": "Value long/short, known for calling out accounting games."},
     {"id": "akre", "cik": "0001112520", "en": "Chuck Akre", "kr": "척 아크레", "corp": "Akre Capital Management", "tag": "성장", "bio": "Great business, great people, great reinvestment — then hold."},
     {"id": "mandel", "cik": "0001061165", "en": "Stephen Mandel", "kr": "스티븐 맨델", "corp": "Lone Pine Capital", "tag": "성장", "bio": "Tiger cub picking growth leaders with a long/short book."},
     {"id": "laffont", "cik": "0001135730", "en": "Philippe Laffont", "kr": "필립 라퐁", "corp": "Coatue Management", "tag": "성장", "bio": "Tiger cub focused on technology and the internet."},
@@ -82,7 +88,7 @@
     smith: '“좋은 회사를 사라, 비싸게 사지 마라, 그리고 아무것도 하지 마라”는 원칙으로 유명한 영국 펀드매니저입니다. 이익을 꾸준히 많이 내는 우량 기업을 골라 오래 들고 갑니다.',
     coleman: '전설적 헤지펀드 타이거 매니지먼트 출신(‘타이거 새끼’)입니다. 인터넷 · 소프트웨어 같은 기술 성장주에 크게 투자해 왔습니다.',
     buffett: '버크셔 해서웨이를 수십 년간 이끈 ‘오마하의 현인’입니다. 경쟁자가 넘보기 어려운 ‘해자’를 가진 좋은 기업을 적당한 값에 사서 아주 오래 보유합니다. 이 목록은 버크셔 해서웨이 회사의 보유 내역입니다.',
-    ackman: '몇 안 되는 우량 기업에 크게 투자하고, 필요하면 경영에 목소리를 내는 행동주의 투자자입니다. 보통 10개 안팎의 종목만 들고 있습니다.',
+    ackman: '몇 안 되는 우량 기업에 크게 투자하고, 필요하면 경영에 목소리를 내는 행동주의 투자자입니다. 보통 10개 안팎의 종목만 들고 있습니다. 2026년부터는 상장한 회사(퍼싱스퀘어)가 신고해, 자기 회사 주식도 목록과 총액에 들어 있습니다.',
     wood: 'AI · 로봇 · 유전자 편집 · 핀테크 같은 ‘파괴적 혁신’ 기업에 집중하는 ARK 인베스트의 창업자입니다. 오르내림이 큰 성장주가 많습니다.',
     soros: '재귀성 이론(시장의 믿음이 현실을 바꾸고, 바뀐 현실이 다시 가격에 반영된다)으로 유명한 매크로 투자의 전설입니다. 지금은 소로스 가족과 재단의 자금을 굴립니다.',
     burry: '2008년 금융위기 직전 미국 주택시장 붕괴에 베팅한 영화 ‘빅쇼트’의 주인공입니다. 남들이 외면한 종목을 사거나, 하락에 거는 옵션(풋)을 쓰는 역발상 투자자입니다.',
@@ -195,6 +201,16 @@
     }
     return '';
   }
+
+  /* 2026-12-26 (§0-BY) — 늦은 자료의 꼬리표. 한 분기 늦으면 '지난 분기', 더 옛것이면 몇 년 몇 분기 자료인지 그대로
+     (예전에는 3년 전 자료도 '지난 분기'라고 적었다). 최신이면 빈 글 */
+  function oldTxt(p){
+    var e = expectedPeriod(), a = qOf(p), b = qOf(e);
+    if (!a || !b || p >= e) return '';
+    return (b.y - a.y) * 4 + (b.q - a.q) <= 1 ? '지난 분기' : a.y + '년 ' + a.q + '분기 자료';
+  }
+  /* 다른 회사가 대신 신고한 자료면 그 회사 이름 — 'BROOKFIELD Corp /ON/' → 'Brookfield Corp' */
+  function viaName(d){ return d && d.via && d.via.name ? nameCase(String(d.via.name).replace(/\s*\/[A-Z]{2,3}\/?\s*$/, '')) : ''; }
 
   /* ── 내 목록 ── */
   function defaults(){ return { v: 2, list: DEFAULT.map(function(id){ return { id: id }; }), top: 3, detail: 15 }; }
@@ -422,7 +438,7 @@
       var d = v.d;
       meta = d.count + '종목 · ' + money(d.total)
         + (d.prev ? (d.newCount ? ' · 신규 ' + d.newCount : '') + (d.soldCount ? ' · 매도 ' + d.soldCount : '') : '')
-        + (d.period < expectedPeriod() ? ' · <span class="si-old">지난 분기</span>' : '');
+        + (oldTxt(d.period) ? ' · <span class="si-old">' + oldTxt(d.period) + '</span>' : '');
     } else if (v.mode === 'demo') meta = '예시 값 · 자동 갱신 전';
     else if (v.mode === 'manual') meta = '직접 적은 값';
     else meta = err ? esc(ERR[err] || '받지 못했습니다') : busy ? '받는 중…' : (W() ? '곧 받아 옵니다' : 'Worker 를 연결하면 보입니다');
@@ -482,10 +498,12 @@
     /* 숫자를 말로 — 다섯 칸 */
     if (live){
       var t10 = v.rows.slice(0, 10).reduce(function(a, r){ return a + r.pct; }, 0), c = concentration(t10), lag = dayDiff(d.period, d.filed);
-      var old = d.period < expectedPeriod();
+      var old = oldTxt(d.period), via = viaName(d);
       h += '<div class="sid-tiles">'
-        + tile('기준일', md(d.period) + (old ? ' <em class="si-old">지난 분기</em>' : ''), esc(qLabel(d.period)) + ' · ' + md(d.filed) + ' 신고' + (lag > 0 ? '(' + lag + '일 뒤)' : ''),
-               '분기 마지막 날 들고 있던 주식입니다. 신고는 분기가 끝나고 45일 안에 합니다.' + (old ? ' 이 투자자는 아직 최신 분기 신고가 없습니다.' : ''))
+        + tile('기준일', md(d.period) + (old ? ' <em class="si-old">' + old + '</em>' : ''), esc(qLabel(d.period)) + ' · ' + md(d.filed) + (via ? ' ' + esc(via) + ' 신고에서' : ' 신고' + (lag > 0 ? '(' + lag + '일 뒤)' : '')),
+               '분기 마지막 날 들고 있던 주식입니다. 신고는 분기가 끝나고 45일 안에 합니다.' + (old ? (old === '지난 분기' ? ' 이 투자자는 아직 최신 분기 신고가 없습니다.' : ' 그 뒤로는 이 번호로 낸 신고가 없습니다 — 운용사가 신고를 그만두었거나, 신고하는 회사가 바뀌었을 수 있습니다.') : '')
+                 + (d.nt && d.nt.by && d.nt.by.length ? ' ' + esc(qLabel(d.nt.period)) + ' 는 다른 회사(' + esc(d.nt.by.map(nameCase).join(', ')) + ')가 대신 신고했다고 하는데, 그 신고에서 이 운용사 몫을 찾지 못했습니다.' : '')
+                 + (via ? ' 이 운용사는 이제 따로 신고하지 않고 ' + esc(via) + ' 의 신고에 함께 들어 있어, 그 가운데 이 운용사가 맡은 줄만 골랐습니다.' : ''))
         + tile('보유 종목', d.count + '개', '미국 상장 주식 · 옵션', '13F 에 적힌 종목 수입니다(같은 종목은 하나로 셌습니다).')
         + tile('신고한 총액', money(d.total), krw(d.total) + '<span class="fx"> · 1달러 ' + Math.round(fxRate()).toLocaleString('ko-KR') + '원</span>', '13F 에 적힌 평가액의 합계입니다. 원화는 홈 · MACRO 와 같은 환율로 셈했습니다.')
         + tile('쏠림 정도', c[0] + ' <em>상위 10개 ' + pctTxt(t10) + '</em>', c[1], '상위 10종목이 신고 총액에서 차지하는 몫입니다.')
@@ -526,7 +544,7 @@
       + '<li><b>비중</b>은 신고한 금액 합계 대비이고, <b>▲ ▼</b>는 주식 수 기준입니다 — 주가가 올라 비중이 커진 것과 직접 더 산 것을 가를 수 있어요.</li>'
       + '<li><b>풋 · 콜</b>은 옵션입니다(풋 = 하락에, 콜 = 상승에 거는 계약). 금액은 그 옵션이 걸린 주식 기준입니다.</li>'
       + '</ul></details><span class="sid-src">'
-      + (live ? '<a href="' + esc(d.url || edgar) + '" target="_blank" rel="noopener">SEC 원문 보기 ↗</a> · ' + esc(ago(v.at)) + ' 받음'
+      + (live ? '<a href="' + esc(d.url || edgar) + '" target="_blank" rel="noopener">SEC 원문 보기' + (via ? ' (' + esc(via) + ')' : '') + ' ↗</a> · ' + esc(ago(v.at)) + ' 받음'
               : edgar ? '<a href="' + esc(edgar) + '" target="_blank" rel="noopener">SEC 13F 목록 ↗</a>' : '')
       + '</span></div>';
     return h;

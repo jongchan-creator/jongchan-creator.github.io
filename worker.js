@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v23
+   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v24
    - /kr      : 코스피·코스닥 실시간 지수 (네이버)
    - /news    : 경제 뉴스 헤드라인 (매경·한경·연합 RSS)
    - /rates   : 미국 국채 수익률 (재무부 공식 API)
@@ -31,6 +31,14 @@
        SEC_UA        (꼭 필요) SEC 가 요구하는 '보내는 사람' 표시. 예) Hong Gildong hong@example.com
                      SEC 는 이름과 연락처가 없는 요청을 막는다(403). /sec13f 만 쓴다.
        OPENFIGI_KEY  (선택) OpenFIGI 무료 키. 없어도 되지만 넣으면 한 번에 100개씩 티커를 찾는다(없으면 10개).
+
+   v24 변경 (2026-12-26) — 13F 를 내는 회사가 바뀌어도 최신 분기를 찾아간다 (§0-BY)
+              · /sec13f : 최신 분기에 '다른 회사가 대신 신고했다'는 알림(13F-NT)만 있으면, 그 알림에 적힌 회사의 13F 를 찾아 그 안에서
+                이 운용사 번호(otherManager)가 붙은 줄만 골라 준다. 예) 하워드 막스의 오크트리 — 2026년 3분기부터 모회사 브룩필드의 신고 안에 있다.
+                v23 까지는 13F-NT 를 건너뛰어 옛 분기에 소리 없이 멈춰 있었다. 답에 via({cik, name})가 붙는다.
+                끝내 못 찾으면 예전처럼 마지막으로 직접 낸 분기를 주고 nt({period, by})를 붙인다.
+              · /sec13f : 통째로 다시 낸 수정 신고(13F-HR/A · RESTATEMENT)가 있으면 그것을 읽는다. 일부만 더하는 수정 신고는 예전처럼 건너뛴다.
+              새로 넣을 설정값은 없다
 
    v23 변경 (2026-12-24) — 틀리거나 오래된 숫자 바로잡기 (§0-BX)
               · /sec13f : 2023년부터는 모두 '달러'로 적는다고 보고 있었는데, 지금도 '천 달러'로 적어 내는 곳이 있다(드러켄밀러 · 세스 클라먼 —
@@ -520,14 +528,14 @@ export default {
           }));
         }
 
-        out._v = 23;
+        out._v = 24;
         return json(out, 30);
       }
 
       /* ── 🆕 SUPER INVESTORS: 13F 최신 분기 (SEC EDGAR) ──
          /sec13f?cik=0001067983[&top=20][&diff=0]
          SEC 공식 자료만 쓴다: 제출 목록(data.sec.gov JSON) → 그 공시의 파일 목록(index.json) → 보유 종목표(XML).
-         가장 최근 13F-HR 두 건(서로 다른 분기)을 읽어 지난 분기와 비교한다 — 새로 산 것 · 늘리고 줄인 것 · 다 판 것.
+         가장 최근 두 분기를 읽어 지난 분기와 비교한다(직접 낸 13F-HR · 다른 회사가 대신 낸 분기는 v24 부터 따라간다) — 새로 산 것 · 늘리고 줄인 것 · 다 판 것.
          금액은 달러(천 달러 단위로 적은 공시는 1,000을 곱한다 — v23 부터 날짜가 아니라 '한 주 값'으로 가린다). 같은 종목(CUSIP + 콜/풋)은 합친다. */
       if (url.pathname === '/sec13f') {
         const raw = (url.searchParams.get('cik') || '').replace(/\D/g, '');
@@ -539,51 +547,95 @@ export default {
         const SEC = { headers: { 'User-Agent': ua || 'NEWNORMAL personal archive (SEC_UA not set)', 'Accept': 'application/json, application/xml, text/xml, */*' } };
         const fail = (error, extra) => json(Object.assign({ ok: false, error, cik: cik10, uaSet: !!ua }, extra || {}), 0);
 
-        let sub;
-        try {
-          const r = await fetch('https://data.sec.gov/submissions/CIK' + cik10 + '.json', SEC);
-          if (r.status === 404) return fail('not_found');
-          if (r.status === 403 || r.status === 429) return fail('sec_forbidden', { status: r.status });
-          if (!r.ok) return fail('sec_error', { status: r.status });
-          sub = await r.json();
-        } catch (e) { return fail('sec_error', { detail: String(e) }); }
-
-        const rec = (sub && sub.filings && sub.filings.recent) || {};
-        const forms = rec.form || [], list = [];
-        for (let i = 0; i < forms.length; i++) {
-          if (forms[i] !== '13F-HR') continue;   /* 13F-HR/A(수정)·13F-NT(보고 안 함)는 뺀다 */
-          list.push({ acc: rec.accessionNumber[i], filed: rec.filingDate[i] || '', period: (rec.reportDate && rec.reportDate[i]) || '' });
-        }
-        if (!list.length) return fail('no_13f', { name: (sub && sub.name) || '' });
-        list.sort((a, b) => b.period.localeCompare(a.period) || b.filed.localeCompare(a.filed));
-        const picks = [];
-        for (const f of list) {
-          if (!picks.length || picks[picks.length - 1].period !== f.period) picks.push(f);
-          if (picks.length >= (wantDiff ? 2 : 1)) break;
-        }
-
-        const readTable = async (f) => {
-          const dir = 'https://www.sec.gov/Archives/edgar/data/' + cikN + '/' + f.acc.replace(/-/g, '') + '/';
-          const ix = await fetch(dir + 'index.json', SEC);
-          if (ix.status === 403 || ix.status === 429) throw new Error('sec_forbidden');
+        const get = async u => {
+          const r = await fetch(u, SEC);
+          if (r.status === 403 || r.status === 429) { const e = new Error('sec_forbidden'); e.status = r.status; throw e; }
+          return r;
+        };
+        const dirOf = (n, acc) => 'https://www.sec.gov/Archives/edgar/data/' + parseInt(n, 10) + '/' + acc.replace(/-/g, '') + '/';
+        /* 제출 목록에서 13F 만 — 최신 분기부터, 같은 분기면 나중에 낸 것부터 */
+        const list13F = o => {
+          const rec = (o && o.filings && o.filings.recent) || {}, forms = rec.form || [], list = [];
+          for (let i = 0; i < forms.length; i++) if (/^13F-(HR|HR\/A|NT)$/.test(forms[i]))
+            list.push({ form: forms[i], acc: rec.accessionNumber[i], filed: rec.filingDate[i] || '', period: (rec.reportDate && rec.reportDate[i]) || '', file: (rec.fileNumber && rec.fileNumber[i]) || '' });
+          return list.sort((a, b) => b.period.localeCompare(a.period) || b.filed.localeCompare(a.filed));
+        };
+        /* 그 분기의 표 — 통째로 다시 낸 수정 신고가 있으면 그것, 없으면 처음 낸 13F-HR */
+        const pick = async (n, list, period) => {
+          const f = list.find(x => x.form === '13F-HR' && x.period === period);
+          if (!f) return null;
+          for (const a of list.filter(x => x.form === '13F-HR/A' && x.period === period && x.filed >= f.filed).slice(0, 3)) {
+            try { const r = await get(dirOf(n, a.acc) + 'primary_doc.xml'); if (r.ok && /amendmentType>\s*RESTATEMENT/i.test(await r.text())) return a; } catch (e) {}
+          }
+          return f;
+        };
+        const readTable = async (n, f, seq) => {
+          const dir = dirOf(n, f.acc), ix = await get(dir + 'index.json');
           if (!ix.ok) throw new Error('index_' + ix.status);
           const items = ((await ix.json()).directory || {}).item || [];
           const xmls = items.filter(it => /\.xml$/i.test(it.name || '') && !/^primary_doc\.xml$/i.test(it.name || ''))
             .sort((a, b) => (parseInt(b.size, 10) || 0) - (parseInt(a.size, 10) || 0));
           for (const it of xmls.slice(0, 3)) {   /* 가장 큰 XML 이 보유 종목표 — 비어 있으면 다음 것 */
-            const tr = await fetch(dir + it.name, SEC);
-            if (tr.status === 403 || tr.status === 429) throw new Error('sec_forbidden');
+            const tr = await get(dir + it.name);
             if (!tr.ok) continue;
-            const rows = parse13F(await tr.text(), f.filed);
-            if (rows.size) return { dir, rows };
+            const rows = parse13F(await tr.text(), f.filed, seq);
+            if (rows.size) return { dir, rows, f };
           }
           throw new Error('no_table');
         };
+        /* v24 — 13F-NT('다른 회사가 대신 신고했다')를 따라가 대신 신고한 회사의 표에서 이 운용사 몫만 읽는다. 못 찾으면 null */
+        let ntBy = [];
+        const readVia = async nt => {
+          const doc = await get(dirOf(cikN, nt.acc) + 'primary_doc.xml');
+          if (!doc.ok) return null;
+          const by = mgrs13F(await doc.text(), 'otherManager');
+          ntBy = by.map(m => m.name).filter(Boolean).slice(0, 4);
+          for (const m of by.slice(0, 4)) {
+            let c = m.cik;
+            if (!c && m.file) {   /* 알림에는 보통 SEC 파일 번호(028-…)만 있다 → 회사 번호(CIK) */
+              const a = await get('https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&filenum=' + encodeURIComponent(m.file) + '&type=13F-NT&owner=include&count=10&output=atom');
+              c = a.ok ? ((/<cik>\s*(\d+)/i.exec(await a.text()) || [])[1] || '') : '';
+            }
+            if (!c || parseInt(c, 10) === parseInt(cikN, 10)) continue;
+            const sr = await get('https://data.sec.gov/submissions/CIK' + c.padStart(10, '0') + '.json');
+            if (!sr.ok) continue;
+            const so = await sr.json(), f = await pick(c, list13F(so), nt.period);
+            if (!f) continue;
+            const pd = await get(dirOf(c, f.acc) + 'primary_doc.xml');
+            const me = pd.ok && mgrs13F(await pd.text(), 'otherManager2').find(x => x.seq && ((nt.file && x.file === nt.file) || (x.cik && parseInt(x.cik, 10) === parseInt(cikN, 10))));
+            if (!me) continue;    /* 그 회사 신고에 이 운용사가 없다(다른 관계로 적힌 회사) */
+            try { const t = await readTable(c, f, me.seq); t.via = { cik: c.padStart(10, '0'), name: so.name || m.name }; return t; }
+            catch (e) { if (e.message === 'sec_forbidden') throw e; }
+          }
+          return null;
+        };
 
-        let cur, prev = null;
-        try { cur = await readTable(picks[0]); }
-        catch (e) { const m = String((e && e.message) || e); return fail(m === 'sec_forbidden' ? 'sec_forbidden' : 'table_error', { detail: m }); }
-        if (picks[1]) { try { prev = await readTable(picks[1]); } catch (e) { prev = null; } }
+        let sub;
+        try {
+          const r = await get('https://data.sec.gov/submissions/CIK' + cik10 + '.json');
+          if (r.status === 404) return fail('not_found');
+          if (!r.ok) return fail('sec_error', { status: r.status });
+          sub = await r.json();
+        } catch (e) { return e && e.message === 'sec_forbidden' ? fail('sec_forbidden', { status: e.status }) : fail('sec_error', { detail: String(e) }); }
+
+        const list = list13F(sub);
+        const periods = [...new Set(list.filter(x => x.form !== '13F-HR/A').map(x => x.period))];
+        let cur = null, prev = null, miss = null;
+        for (const p of periods) {
+          const own = list.some(x => x.form === '13F-HR' && x.period === p);
+          if (!own && miss) continue;            /* 대신 신고한 곳을 한 번 못 찾았으면 더 옛 알림은 묻지 않는다 */
+          let t = null;
+          try { t = own ? await readTable(cikN, await pick(cikN, list, p)) : await readVia(list.find(x => x.form === '13F-NT' && x.period === p)); }
+          catch (e) {
+            const m = String((e && e.message) || e);
+            if (cur) break;
+            if (own || m === 'sec_forbidden') return fail(m === 'sec_forbidden' ? m : 'table_error', { detail: m });
+          }
+          if (!cur) { if (t) cur = t; else miss = p; if (cur && !wantDiff) break; continue; }
+          prev = t; break;
+        }
+        if (!cur) return fail('no_13f', { name: (sub && sub.name) || '' });
+        const picks = [cur.f, prev && prev.f];
 
         const r1 = x => Math.round(x * 10) / 10;
         const keyOf = x => x.cusip + '|' + x.pc.toLowerCase();
@@ -599,9 +651,11 @@ export default {
           }
           return { name: x.name, cls: x.cls, cusip: x.cusip, pc: x.pc, value: Math.round(x.value), shares: x.shares, pct: total ? r1(x.value / total * 100) : 0, chg };
         });
-        const out = { ok: true, v: 23, cik: cik10, name: (sub && sub.name) || '', form: '13F-HR', acc: picks[0].acc,
+        const out = { ok: true, v: 24, cik: cik10, name: (sub && sub.name) || '', form: picks[0].form, acc: picks[0].acc,
           period: picks[0].period, filed: picks[0].filed, url: cur.dir, total: Math.round(total), count: all.length, holdings,
           sold: [], prev: null, newCount: 0, soldCount: 0 };
+        if (cur.via) out.via = cur.via;
+        if (miss) out.nt = { period: miss, by: ntBy };
         if (pm) {
           const ptotal = [...pm.values()].reduce((t, x) => t + x.value, 0);
           const gone = [...pm.entries()].filter(([k]) => !cur.rows.has(k)).map(([, x]) => x).sort((a, b) => b.value - a.value);
@@ -851,7 +905,7 @@ export default {
       if (url.pathname !== '/' && url.pathname !== '') {
         return new Response(JSON.stringify({ error: 'unknown path', path: url.pathname }), { status: 404, headers: cors });
       }
-      return json({ ok: true, v: 23, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
+      return json({ ok: true, v: 24, endpoints: ['/kr', '/news', '/rates', '/comm', '/quote', '/search', '/fred', '/ecos', '/ecosword', '/stdict', '/opendict', '/fomc', '/bok', '/sec13f', '/figi', '/company', '/hist', '/sec', '/yq', '/yh', '/gnews'], secUa: !!(env && env.SEC_UA) }, 0);
     } catch (e) {
       return new Response(JSON.stringify({ error: String(e) }), { status: 500, headers: cors });
     }
@@ -961,12 +1015,19 @@ async function xbrlChain(cik10, tags, SEC) {
    <infoTable> 마다 회사 이름 · 종류 · CUSIP · 금액 · 수량 · 콜/풋. 이름공간 접두어(ns1: 등)가 붙어 와도 읽는다.
    같은 CUSIP(+ 콜/풋)은 하나로 합친다 — 여러 운용 주체로 나눠 적는 곳이 많다. */
 const T13 = {};
-['nameOfIssuer', 'titleOfClass', 'cusip', 'value', 'sshPrnamt', 'sshPrnamtType', 'putCall'].forEach(t => {
+['nameOfIssuer', 'titleOfClass', 'cusip', 'value', 'sshPrnamt', 'sshPrnamtType', 'putCall', 'otherManager'].forEach(t => {
   T13[t] = new RegExp('<(?:[\\w-]+:)?' + t + '\\b[^>]*>([^<]*)<');
 });
 function x13(b, t) { const m = T13[t].exec(b); return m ? m[1].trim() : ''; }
 function unXml(s) { return String(s || '').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'"); }
-function parse13F(xml, filed) {
+/* v24 — 표지(primary_doc.xml)의 운용사 목록. tag: 'otherManager'(알림 — 대신 신고한 곳) · 'otherManager2'(신고 — 번호가 붙은 함께 신고한 곳) */
+function mgrs13F(xml, tag) {
+  const one = (b, t) => { const m = new RegExp('<(?:[\\w-]+:)?' + t + '\\b[^>]*>([^<]*)<', 'i').exec(b); return m ? unXml(m[1]).trim() : ''; };
+  return [...String(xml).matchAll(new RegExp('<(?:[\\w-]+:)?' + tag + '\\b[^>]*>([\\s\\S]*?)</(?:[\\w-]+:)?' + tag + '>', 'gi'))]
+    .map(m => ({ seq: parseInt(one(m[1], 'sequenceNumber'), 10) || 0, cik: one(m[1], 'cik').replace(/\D/g, ''), file: one(m[1], 'form13FFileNumber'), name: one(m[1], 'name') }));
+}
+/* seq 를 주면 그 번호의 운용사가 맡은 줄만(단위는 표 전체로 가린다) */
+function parse13F(xml, filed, seq) {
   const rows = [], agg = new Map();
   const re = /<(?:[\w-]+:)?infoTable\b[^>]*>([\s\S]*?)<\/(?:[\w-]+:)?infoTable>/gi;
   let m;
@@ -974,11 +1035,12 @@ function parse13F(xml, filed) {
     const b = m[1];
     const cusip = x13(b, 'cusip').toUpperCase();
     if (!cusip) continue;
-    rows.push({ name: unXml(x13(b, 'nameOfIssuer')), cls: unXml(x13(b, 'titleOfClass')), cusip, pc: x13(b, 'putCall'), prn: /^PRN/i.test(x13(b, 'sshPrnamtType')),
+    rows.push({ name: unXml(x13(b, 'nameOfIssuer')), cls: unXml(x13(b, 'titleOfClass')), cusip, pc: x13(b, 'putCall'), prn: /^PRN/i.test(x13(b, 'sshPrnamtType')), om: x13(b, 'otherManager'),
       value: parseFloat(x13(b, 'value').replace(/,/g, '')) || 0, shares: parseFloat(x13(b, 'sshPrnamt').replace(/,/g, '')) || 0 });
   }
   const mult = unit13F(rows, filed);
   for (const r of rows) {
+    if (seq && !r.om.split(/\D+/).some(n => n && +n === seq)) continue;
     const key = r.cusip + '|' + r.pc.toLowerCase();
     const o = agg.get(key);
     if (o) { o.value += r.value * mult; o.shares += r.shares; }
