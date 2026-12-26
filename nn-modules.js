@@ -2345,7 +2345,7 @@
   }
   function modalOpen(){
     /* 실제로 존재하는 오버레이만 검사 — 하나라도 열려 있으면 단축키를 넘긴다 */
-    if(document.querySelector('.hub-modal-ov, .wd-ov, .nn-lightbox, .bga-ov, .cover-modal-ov, .lex-confirm, #nnSetOv, #capOv.show, #tkOv, #siEdOv')) return true;
+    if(document.querySelector('.hub-modal-ov, .wd-ov, .nn-lightbox, .bga-ov, .cover-modal-ov, .lex-confirm, #nnSetOv, #capOv.show, #msOv, #siEdOv')) return true;
     var c=document.getElementById('cmdkOv');
     if(c && c.classList.contains('show')) return true;
     return false;
@@ -2357,12 +2357,14 @@
   var PAGES=[
     ['home','HOME'],['notes','NOTES'],['thesis','THESIS'],
     ['macro','MACRO'],['research','RESEARCH'],
-    ['assets','ASSETS'],['flow','FLOW'],['about','ABOUT']   /* 2026-12-01: CONVICTION 탭은 없어졌다(논거 → 종목 페이지 · 목록 → FLOW) */
+    ['assets','ASSETS'],['flow','FLOW'],['about','ABOUT'],
+    ['mystock','MY STOCKS'],['journal','JOURNAL']            /* 2026-12-27: 9 · 0 — 손에 익은 1~8 은 그대로 둔다 */   /* 2026-12-01: CONVICTION 탭은 없어졌다(논거 → 종목 페이지 · 목록 → FLOW) */
   ];
 
   var KEYS=[
     { g:'\uc774\ub3d9', rows:[
       ['1 ~ 8', '상단 메뉴 순서대로 — HOME · NOTES · THESIS · MACRO · RESEARCH · ASSETS · FLOW · ABOUT'],
+      ['9 · 0', '내 종목 · 매매 기록'],
       ['H', 'HOME\uc73c\ub85c'],
       ['D', '투자 일기로'],
       ['L', '용어 사전으로 — 단어 찾기 칸에 바로 커서'],
@@ -2422,8 +2424,8 @@
     if(typing(e) || modalOpen()) return;
     if(e.ctrlKey || e.metaKey || e.altKey) return;
 
-    if(e.key>='1' && e.key<='9'){
-      var idx=parseInt(e.key,10)-1, pg=PAGES[idx];
+    if(e.key>='0' && e.key<='9'){
+      var idx=(parseInt(e.key,10)+9)%10, pg=PAGES[idx];
       if(pg && typeof switchPage==='function'){ e.preventDefault(); switchPage(pg[0]);
         if(window.__nnToast) window.__nnToast(pg[1]); }
       return;

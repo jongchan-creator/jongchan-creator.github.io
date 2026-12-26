@@ -1541,7 +1541,7 @@
     /* 크게 보기 — Esc 로 닫는다(펼친 칸 '돌아가기' 같은 다른 Esc 보다 먼저) */
     if (focusOn && (e.key === 'Escape' || e.key === 'Esc')){ e.preventDefault(); e.stopImmediatePropagation(); closeFocus(); return; }
     /* 위에 다른 창(설정 · 확인 창 · 검색창 · 종목 한 장)이 떠 있으면 넘긴다 */
-    if (document.querySelector('#nnSetOv, .bga-ov, .ks-ov, #capOv.show, #tkOv, #cmdkOv.show')) return;
+    if (document.querySelector('#nnSetOv, .bga-ov, .ks-ov, #capOv.show, #msOv, #cmdkOv.show')) return;
     /* 퀴즈가 화면에 보일 때만 — 아래 보드를 보다가 누른 숫자 키는 원래대로 탭 이동 (크게 보기 중에는 늘 보임) */
     if (!focusOn){
       var r = document.getElementById('lexQuizHost').getBoundingClientRect();
@@ -2130,7 +2130,7 @@
     if (e.key !== 'Escape' || !XP.id || e.defaultPrevented) return;
     var a = document.activeElement, tag = a && a.tagName;
     if (a && (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || a.isContentEditable)) return;
-    if (document.querySelector('#nnSetOv, .bga-ov, .ks-ov, #capOv.show, #tkOv, #cmdkOv.show, .hub-modal-ov')) return;
+    if (document.querySelector('#nnSetOv, .bga-ov, .ks-ov, #capOv.show, #msOv, #cmdkOv.show, .hub-modal-ov')) return;
     var pane = document.getElementById('page-lexicon');
     if (!pane || !pane.getClientRects().length || pane.getBoundingClientRect().height < 10) return;
     e.preventDefault(); setXp('', true);

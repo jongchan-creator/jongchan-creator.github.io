@@ -10,7 +10,7 @@
       · 논거 · 매매 기록 · 주식 칸에 'Tsla' · '테슬라'처럼 적으면 저장 직전에 'TSLA'로 맞추고 알려 준다
         — 같은 종목이 다른 글자로 적혀 연결이 끊기던 일을 막는다.
 
-   ② 종목 한 장 (S-6)
+   ② 종목 한 장 (S-6) — 2026-12-27 부터 그리는 일은 nn-mystock.js('내 종목'). 여기는 모으는 일(gather)과 여는 이름(open)만.
       종목 하나에 대해 흩어져 있던 것을 한 장에 모은다.
         보유(수량 · 평단 · 평가액 · 손익) · 논거와 상태 · 매매 기록 · 그 종목이 나온 일기 · 다른 노트 ·
         인텔 메모 · 관심 종목 메모와 알림 · 텐베거 메모 · 이어 둔 맥락
@@ -32,7 +32,7 @@
       · 관심 종목 추가 · 마퀴 종목 편집의 검색칸 아래에 '내 종목' 칩 — 쳐 넣은 글자로 걸러지고, 누르면 티커 칸이 채워진다
         (그 두 칸은 Worker 검색 결과 목록이 따로 있어 브라우저 자동완성 목록을 붙이면 목록이 둘이 된다 — 그래서 칩으로)
 
-   window.__nnTicker = { list, get, resolve, mentions, open, close, refresh, diaries, diaryBlock }
+   window.__nnTicker = { list, get, resolve, mentions, open, close, refresh, diaries, diaryBlock, gather }
    색과 크기는 nn-tokens.css 의 이름표만 쓴다(V-6).
    로딩 순서: … → nn-capture.js → nn-ticker.js → nn-notes.js
    ══════════════════════════════════════════════════════════════════ */
@@ -198,54 +198,6 @@
 
   /* ══════════ ② 종목 한 장 ══════════ */
   var CSS = [
-  '#tkOv{position:fixed;inset:0;z-index:var(--nn-z-sheet,2900000);display:flex;align-items:flex-start;justify-content:center;padding:6vh 16px 16px;',
-  '  background:rgba(4,4,6,.62);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);opacity:0;transition:opacity var(--nn-dur,.22s) ease;overflow-y:auto;overscroll-behavior:contain}',
-  '#tkOv.show{opacity:1}',
-  '#tkCard{position:relative;width:min(760px,100%);border-radius:var(--nn-r-xl,16px);background:var(--nn-surface,#0f0e0c);border:1px solid var(--nn-line,rgba(255,255,255,.12));',
-  '  box-shadow:var(--nn-shadow-lg);color:var(--nn-ink,#f0ede6);font-family:var(--nn-font);transform:translateY(10px);transition:transform .26s var(--nn-ease,ease)}',
-  '#tkOv.show #tkCard{transform:none}',
-  '#tkCard .tks-top{display:flex;align-items:flex-start;gap:var(--nn-sp-3);padding:var(--nn-sp-5) var(--nn-sp-5) var(--nn-sp-3);border-bottom:1px solid var(--nn-line)}',
-  '#tkCard .tks-h{font:600 var(--nn-fs-xs) var(--nn-font-label);letter-spacing:.24em;color:var(--nn-gold-2)}',
-  '#tkCard .tks-t{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-top:6px}',
-  '#tkCard .tks-tk{font-size:var(--nn-fs-2xl);font-weight:800;letter-spacing:.02em}',
-  '#tkCard .tks-nm{font-size:var(--nn-fs-lg);color:var(--nn-ink-2);font-weight:600}',
-  '#tkCard .tks-tags{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}',
-  '#tkCard .tks-tag{font-size:var(--nn-fs-xs);font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--nn-line);color:var(--nn-ink-3)}',
-  '#tkCard .tks-tag.on{color:var(--nn-gold-2);border-color:var(--nn-gold-line)}',
-  '#tkCard .tks-x{margin-left:auto;flex:none;width:34px;height:34px;border-radius:50%;border:1px solid var(--nn-line);background:transparent;color:var(--nn-ink-2);cursor:pointer;font-size:15px}',
-  '#tkCard .tks-x:hover{color:var(--nn-ink);border-color:var(--nn-line-2)}',
-  '#tkCard .tks-acts{display:flex;gap:6px;flex-wrap:wrap;padding:var(--nn-sp-3) var(--nn-sp-5) 0}',
-  '#tkCard .tks-b{cursor:pointer;font:600 var(--nn-fs-sm) var(--nn-font);padding:7px 12px;border-radius:var(--nn-r);color:var(--nn-ink);background:var(--nn-surface-3);border:1px solid var(--nn-line-2);white-space:nowrap}',
-  '#tkCard .tks-b:hover{background:rgba(255,255,255,.1)}',
-  '#tkCard .tks-b.pri{color:#14120f;background:var(--nn-gold-2);border-color:var(--nn-gold-2)}',
-  '#tkCard .tks-body{padding:var(--nn-sp-2) var(--nn-sp-5) var(--nn-sp-5)}',
-  '#tkCard .tks-sec{margin-top:var(--nn-sp-5)}',
-  '#tkCard .tks-sh{display:flex;align-items:baseline;gap:8px;font:700 var(--nn-fs-sm) var(--nn-font);color:var(--nn-ink-3);margin-bottom:var(--nn-sp-2)}',
-  '#tkCard .tks-sh b{color:var(--nn-ink);font-size:var(--nn-fs-md)}',
-  '#tkCard .tks-sh i{font-style:normal;color:var(--nn-ink-4)}',
-  '#tkCard .tks-box{border:1px solid var(--nn-line);border-radius:var(--nn-r-lg);background:var(--nn-surface-3)}',
-  '#tkCard .tks-row{display:flex;align-items:flex-start;gap:var(--nn-sp-3);padding:10px 14px;border-top:1px solid var(--nn-line)}',
-  '#tkCard .tks-box>.tks-row:first-child{border-top:0}',
-  '#tkCard button.tks-row{width:100%;text-align:left;cursor:pointer;background:transparent;color:inherit;font:inherit;border-left:0;border-right:0;border-bottom:0}',
-  '#tkCard .tks-box>button.tks-row:first-child{border-top:0}',
-  '#tkCard button.tks-row:hover{background:rgba(255,255,255,.04)}',
-  '#tkCard .tks-l{flex:1;min-width:0}',
-  '#tkCard .tks-a{font-size:var(--nn-fs-md);font-weight:600;line-height:1.5}',
-  '#tkCard .tks-d{font-size:var(--nn-fs-sm);color:var(--nn-ink-3);line-height:1.6;margin-top:1px;overflow-wrap:anywhere}',
-  '#tkCard .tks-d mark{background:var(--nn-gold-soft);color:var(--nn-gold-2);border-radius:3px;padding:0 2px}',
-  '#tkCard .tks-r{flex:none;text-align:right;font-size:var(--nn-fs-sm);color:var(--nn-ink-2);font-variant-numeric:tabular-nums;line-height:1.5}',
-  '#tkCard .tks-badge{display:inline-block;font-size:var(--nn-fs-xs);font-weight:700;padding:2px 7px;border-radius:999px;border:1px solid currentColor;margin-right:6px;vertical-align:1px}',
-  '#tkCard .tks-num{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:1px;background:var(--nn-line);border-radius:var(--nn-r-lg);overflow:hidden;border:1px solid var(--nn-line)}',
-  '#tkCard .tks-num>div{background:var(--nn-surface-2);padding:11px 14px}',
-  '#tkCard .tks-num .k{font-size:var(--nn-fs-xs);color:var(--nn-ink-3);font-weight:600}',
-  '#tkCard .tks-num .v{font-size:var(--nn-fs-lg);font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}',
-  '#tkCard .up{color:var(--nn-good)}#tkCard .dn{color:var(--nn-bad)}',
-  '#tkCard .tks-empty{font-size:var(--nn-fs-sm);color:var(--nn-ink-4);padding:10px 2px}',
-  '#tkCard .tks-dots{letter-spacing:1px;color:var(--nn-gold-2)}',
-  '#tkCard a{color:var(--nn-gold-2)}',
-  '@media (max-width:640px){#tkOv{padding:0;align-items:flex-end}#tkCard{border-radius:var(--nn-r-xl) var(--nn-r-xl) 0 0;max-height:94vh;max-height:94dvh;overflow-y:auto}',
-  '  #tkCard .tks-top,#tkCard .tks-body{padding-left:var(--nn-sp-4);padding-right:var(--nn-sp-4)}#tkCard .tks-acts{padding-left:var(--nn-sp-4);padding-right:var(--nn-sp-4)}}',
-  '@media (prefers-reduced-motion: reduce){#tkOv,#tkCard{transition:none}}',
   /* 카드 위의 티커 — 누르면 종목 한 장 */
   '.cv-c-tk,.jn-c-tk{cursor:pointer}.cv-c-tk:hover,.jn-c-tk:hover{text-decoration:underline;text-underline-offset:2px}',
   /* 종목 분석 제목 옆 단추 */
@@ -352,180 +304,11 @@
     return d;
   }
 
-  var TAB_LB = { books:'책', lexicon:'용어', media:'미디어', economics:'경제', thesis:'논지', stock:'종목 노트' };
-  function money(v, ccy){
-    if (!isFinite(v)) return '—';
-    if (ccy === 'KRW') return '₩' + Math.round(v).toLocaleString('ko-KR');
-    return (ccy && ccy !== 'USD' ? ccy + ' ' : '$') + v.toLocaleString('en-US', { maximumFractionDigits:2 });
-  }
   function hl(sn){ return esc(sn.pre) + '<mark>' + esc(sn.w) + '</mark>' + esc(sn.post); }
 
-  var ov = null, curTk = '', lastFocus = null, data = null;
-  function render(){
-    var d = data, e = d.e, h = '';
-    var tags = [];
-    if (d.hold) tags.push(['종목 분석 목록', 0]);
-    if (d.stk.length) tags.push(['공부 노트 ' + d.stk.length, 1]);
-    if (d.stocks.length) tags.push(['주식 평가액', 1]);
-    if (d.conv.length) tags.push(['논거 ' + d.conv.length, 1]);
-    if (d.jn.length) tags.push(['매매 기록 ' + d.jn.length, 0]);
-    if (d.watch.length) tags.push(['관심 종목', 0]);
-    if (d.tb) tags.push(['텐베거 후보', 0]);
-    if (d.paper.length) tags.push(['모의 투자', 0]);
-    if (e.exch) tags.push([e.exch, 0]);
-    h += '<div class="tks-top"><div style="min-width:0"><div class="tks-h">TICKER SHEET</div>'
-      + '<div class="tks-t"><span class="tks-tk" id="tkT">' + esc(d.tk) + '</span>' + (e.name ? '<span class="tks-nm">' + esc(e.name) + '</span>' : '') + '</div>'
-      + (tags.length ? '<div class="tks-tags">' + tags.map(function(t){ return '<span class="tks-tag' + (t[1] ? ' on' : '') + '">' + esc(t[0]) + '</span>'; }).join('') + '</div>' : '')
-      + '</div><button type="button" class="tks-x" aria-label="닫기">✕</button></div>';
-    h += '<div class="tks-acts">'
-      + (d.hold ? '<button type="button" class="tks-b pri" data-a="hold">종목 분석 열기</button><button type="button" class="tks-b" data-a="stknew">공부 노트 쓰기</button>'
-                : '<button type="button" class="tks-b pri" data-a="stkadd">' + (d.stk.length ? '종목 분석 열기' : '종목 분석에 넣기') + '</button>')
-      + ((d.hold || d.intel) ? '<button type="button" class="tks-b" data-a="intel">인텔 서랍</button>' : '')
-      + (d.conv.length ? '' : '<button type="button" class="tks-b" data-a="newconv">논거 쓰기</button>')
-      + '<button type="button" class="tks-b" data-a="newjn">매매 기록 쓰기</button>'
-      + '<button type="button" class="tks-b" data-a="cap">일기에 한 줄</button>'
-      + '</div><div class="tks-body">';
-
-    /* 보유 */
-    if (d.stocks.length || d.paper.length){
-      var q = 0, cost = 0, val = 0, ccy = '';
-      d.stocks.forEach(function(s){ var sh = num(s.shares), av = num(s.avgPrice), cu = num(s.curPrice) || av; q += sh; cost += sh * av; val += sh * cu; ccy = s.ccy || ccy || 'USD'; });
-      if (d.stocks.length){
-        var pl = cost ? (val - cost) / cost * 100 : 0, cls = pl > 0.005 ? 'up' : pl < -0.005 ? 'dn' : '';
-        h += '<div class="tks-sec"><div class="tks-sh"><b>보유</b><i>ASSETS › 주식 평가액</i></div><div class="tks-num">'
-          + '<div><div class="k">수량</div><div class="v">' + q.toLocaleString('ko-KR', { maximumFractionDigits:4 }) + '주</div></div>'
-          + '<div><div class="k">평균 단가</div><div class="v">' + money(q ? cost / q : 0, ccy) + '</div></div>'
-          + '<div><div class="k">평가액</div><div class="v">' + money(val, ccy) + '</div></div>'
-          + '<div><div class="k">손익</div><div class="v ' + cls + '">' + (pl > 0 ? '+' : '') + pl.toFixed(2) + '%</div></div>'
-          + '</div></div>';
-      }
-      if (d.paper.length){
-        h += '<div class="tks-sec"><div class="tks-sh"><b>모의 투자</b></div><div class="tks-box">' + d.paper.map(function(s){
-          return '<div class="tks-row"><div class="tks-l"><div class="tks-a">' + num(s.shares) + '주 · 평단 ' + money(num(s.avgPrice), s.ccy) + '</div></div><div class="tks-r">' + money(num(s.shares) * (num(s.curPrice) || num(s.avgPrice)), s.ccy) + '</div></div>';
-        }).join('') + '</div></div>';
-      }
-    }
-
-    /* 종목 공부 노트 (KNOWLEDGE › 종목) */
-    if (d.stk.length){
-      h += '<div class="tks-sec"><div class="tks-sh"><b>종목 공부 노트</b><i>KNOWLEDGE › 종목 · ' + d.stk.length + '편 · 최신순</i></div><div class="tks-box">' + d.stk.slice(0, 6).map(function(n){
-        var body = strip(n.content), ttl = sp(n.title) || (body ? (body.length > 40 ? body.slice(0, 40) + '…' : body) : '제목 없는 노트');
-        return '<button type="button" class="tks-row" data-stk="' + esc(n.id) + '"><div class="tks-l"><div class="tks-a">' + esc(ttl) + '</div>'
-          + (body ? '<div class="tks-d">' + esc(body.length > 90 ? body.slice(0, 90) + '…' : body) + '</div>' : '') + '</div><div class="tks-r">' + esc(n.day || '') + '</div></button>';
-      }).join('') + (d.stk.length > 6 ? '<div class="tks-row"><div class="tks-d">그 밖에 ' + (d.stk.length - 6) + '편 — 종목 분석에서 볼 수 있습니다</div></div>' : '') + '</div></div>';
-    }
-
-    /* 논거 */
-    h += '<div class="tks-sec"><div class="tks-sh"><b>논거</b><i>CONVICTION</i></div>';
-    if (d.conv.length){
-      h += '<div class="tks-box">' + d.conv.map(function(c){
-        var st = window.__nnConv ? window.__nnConv.statusOf(c.status) : { lb:c.status, c:'#9ba8b5' };
-        var dots = ''; for (var i = 1; i <= 5; i++) dots += i <= (c.conviction || 0) ? '●' : '○';
-        return '<button type="button" class="tks-row" data-conv="' + esc(c.id) + '"><div class="tks-l"><div class="tks-a"><span class="tks-badge" style="color:' + esc(st.c) + '">' + esc(st.lb) + '</span>' + esc(c.title || '제목 없는 논거') + '</div>'
-          + '<div class="tks-d">' + esc(c.summary || '') + '</div></div><div class="tks-r"><span class="tks-dots">' + dots + '</span>' + (c.nextReview ? '<br>복기 ' + esc(c.nextReview) : '') + '</div></button>';
-      }).join('') + '</div>';
-    } else h += '<div class="tks-empty">아직 이 종목의 논거가 없습니다. 위의 [논거 쓰기]로 "왜 들고 있는가"를 남겨 두면 나중에 복기할 수 있습니다.</div>';
-    h += '</div>';
-
-    /* 매매 기록 */
-    h += '<div class="tks-sec"><div class="tks-sh"><b>매매 기록</b><i>JOURNAL · ' + d.jn.length + '건</i></div>';
-    if (d.jn.length){
-      h += '<div class="tks-box">' + d.jn.slice(0, 8).map(function(j){
-        var a = window.__nnJournal ? window.__nnJournal.actionOf(j.action) : { lb:j.action, c:'#9ba8b5' };
-        var qty = j.qty ? j.qty + '주' : '', pr = j.price ? '@ ' + j.price : '';
-        return '<button type="button" class="tks-row" data-jn="' + esc(j.id) + '"><div class="tks-l"><div class="tks-a"><span class="tks-badge" style="color:' + esc(a.c) + '">' + esc(a.lb) + '</span>' + esc(j.date || '') + '</div>'
-          + '<div class="tks-d">' + esc((j.why && j.why[0]) || j.lesson || '') + '</div></div><div class="tks-r">' + esc([qty, pr].filter(Boolean).join(' ')) + '</div></button>';
-      }).join('') + (d.jn.length > 8 ? '<div class="tks-row"><div class="tks-d">그 밖에 ' + (d.jn.length - 8) + '건 — JOURNAL 에서 볼 수 있습니다</div></div>' : '') + '</div>';
-    } else h += '<div class="tks-empty">매매 기록이 없습니다.</div>';
-    h += '</div>';
-
-    /* 일기 */
-    h += '<div class="tks-sec"><div class="tks-sh"><b>이 종목이 나온 일기</b><i>' + d.diary.length + '편 · 날짜순</i></div>';
-    if (d.diary.length){
-      h += '<div class="tks-box">' + d.diary.slice(0, 10).map(function(x){
-        return '<button type="button" class="tks-row" data-day="' + esc(x.day) + '" data-note="' + esc(x.n.id) + '"><div class="tks-l"><div class="tks-a">' + esc(x.day || x.n.title || '') + '</div><div class="tks-d">' + hl(x.sn) + '</div></div></button>';
-      }).join('') + (d.diary.length > 10 ? '<div class="tks-row"><div class="tks-d">그 밖에 ' + (d.diary.length - 10) + '편</div></div>' : '') + '</div>';
-    } else h += '<div class="tks-empty">' + esc(d.tk) + (d.e.name ? ' · ' + esc(d.e.name) : '') + ' 이(가) 나온 일기가 아직 없습니다.</div>';
-    h += '</div>';
-
-    /* 다른 노트 */
-    if (d.notes.length){
-      h += '<div class="tks-sec"><div class="tks-sh"><b>다른 노트</b><i>' + d.notes.length + '편</i></div><div class="tks-box">' + d.notes.slice(0, 6).map(function(x){
-        return '<button type="button" class="tks-row" data-type="' + esc(x.type) + '" data-note="' + esc(x.n.id) + '"><div class="tks-l"><div class="tks-a">' + esc(x.n.title || '제목 없는 페이지') + '</div><div class="tks-d">' + hl(x.sn) + '</div></div><div class="tks-r">' + esc(TAB_LB[x.type] || x.type) + '</div></button>';
-      }).join('') + '</div></div>';
-    }
-
-    /* 인텔 · 관심 종목 · 텐베거 */
-    var memos = (d.intel && d.intel.memos) || [], news = (d.intel && d.intel.news) || [];
-    if (memos.length || news.length){
-      h += '<div class="tks-sec"><div class="tks-sh"><b>인텔 메모</b><i>RESEARCH 서랍</i></div><div class="tks-box">'
-        + memos.slice(-5).reverse().map(function(m){ return '<div class="tks-row"><div class="tks-l"><div class="tks-d" style="color:var(--nn-ink-2)">' + esc(m.text) + '</div></div><div class="tks-r">' + esc(m.date || '') + '</div></div>'; }).join('')
-        + news.slice(-5).reverse().map(function(n){ var ok = /^https?:\/\//i.test(n.url || ''); return '<div class="tks-row"><div class="tks-l"><div class="tks-a">' + (ok ? '<a href="' + esc(n.url) + '" target="_blank" rel="noopener">' + esc(n.title) + ' ↗</a>' : esc(n.title)) + '</div></div></div>'; }).join('')
-        + '</div></div>';
-    }
-    if (d.watch.length || d.tb){
-      h += '<div class="tks-sec"><div class="tks-sh"><b>관심 · 후보</b></div><div class="tks-box">';
-      d.watch.forEach(function(x){
-        var a = x.alert, band = a ? [a.lo != null ? '아래 ' + a.lo : '', a.hi != null ? '위 ' + a.hi : ''].filter(Boolean).join(' · ') : '';
-        h += '<div class="tks-row"><div class="tks-l"><div class="tks-a">MACRO 관심 종목 · ' + esc(String(x.w.market || '').toUpperCase()) + '</div>'
-          + '<div class="tks-d">' + (x.memo ? esc(x.memo) : '메모 없음') + '</div></div><div class="tks-r">' + (band ? '알림 ' + esc(band) : '') + '</div></div>';
-      });
-      if (d.tb) h += '<div class="tks-row"><div class="tks-l"><div class="tks-a">RESEARCH 텐베거 후보</div><div class="tks-d">' + esc(d.tb.memo || '메모 없음') + '</div></div><div class="tks-r">' + (d.tb.addedPrice ? '담을 때 ' + esc(d.tb.addedPrice) : '') + '</div></div>';
-      h += '</div></div>';
-    }
-    if (d.rel.length){
-      h += '<div class="tks-sec"><div class="tks-sh"><b>이어 둔 맥락</b></div><div class="tks-box">' + d.rel.slice(0, 8).map(function(x, i){
-        return '<button type="button" class="tks-row" data-rel="' + i + '"><div class="tks-l"><div class="tks-a">' + esc(x.target.title) + '</div>' + (x.memo ? '<div class="tks-d">' + esc(x.memo) + '</div>' : '') + '</div><div class="tks-r">' + esc(x.target.label || '') + '</div></button>';
-      }).join('') + '</div></div>';
-    }
-    h += '</div>';
-    return h;
-  }
-  function open(tk){
-    tk = up(tk); if (!tk) return;
-    injectCss();
-    data = gather(tk); curTk = tk;
-    if (!ov){
-      lastFocus = document.activeElement;
-      ov = document.createElement('div'); ov.id = 'tkOv';
-      ov.innerHTML = '<div id="tkCard" role="dialog" aria-modal="true" aria-labelledby="tkT"></div>';
-      document.body.appendChild(ov);
-      ov.addEventListener('mousedown', function(e){ if (e.target === ov) close(); });
-      ov.addEventListener('click', onClick);
-      ov.addEventListener('keydown', function(e){ if (e.key === 'Escape'){ e.preventDefault(); e.stopPropagation(); close(); } });
-      requestAnimationFrame(function(){ if (ov) ov.classList.add('show'); });
-    }
-    ov.querySelector('#tkCard').innerHTML = render();
-    ov.scrollTop = 0;
-    setTimeout(function(){ var x = ov && ov.querySelector('.tks-x'); if (x) try { x.focus({ preventScroll:true }); } catch(e) {} }, 60);
-  }
-  function close(){
-    if (!ov) return;
-    var o = ov; ov = null;
-    o.classList.remove('show');
-    setTimeout(function(){ if (o.parentNode) o.parentNode.removeChild(o); }, 240);
-    try { if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll:true }); } catch(e) {}
-  }
-  function then(fn){ close(); setTimeout(fn, 220); }
-  function onClick(e){
-    var t = e.target.closest ? e.target.closest('button') : null; if (!t || !ov || !ov.contains(t)) return;
-    var tk = curTk, d = data, a = t.getAttribute('data-a'), v;
-    if (t.classList.contains('tks-x')){ close(); return; }
-    if (a === 'hold' && d.hold){ then(function(){ if (window.__nnGo) window.__nnGo.holding(d.hold.sym); }); return; }
-    if (a === 'stknew'){ then(function(){ if (window.__nnStocks && window.__nnStocks.write) window.__nnStocks.write(tk); }); return; }
-    if (a === 'stkadd'){ then(function(){ if (window.__nnStocks && window.__nnStocks.addTicker) window.__nnStocks.addTicker(tk, d.e.name || ''); }); return; }
-    if ((v = t.getAttribute('data-stk'))){ then(function(){ if (window.__nnStocks && window.__nnStocks.openNote) window.__nnStocks.openNote(v); }); return; }
-    if (a === 'intel'){ then(function(){ if (window.openIntelDrawer) window.openIntelDrawer(tk); }); return; }
-    if (a === 'newconv'){ then(function(){ if (window.__nnStocks && window.__nnStocks.newThesis) window.__nnStocks.newThesis(tk); else if (window.__nnConvEditor) window.__nnConvEditor(null, { asset:tk }); }); return; }   /* 2026-12-01: 그 종목 페이지에서 */
-    if (a === 'newjn'){ then(function(){ if (typeof switchPage === 'function') switchPage('journal'); setTimeout(function(){ if (window.__nnJnEditor){ window.__nnJnEditor(null, { asset:tk }); setTimeout(function(){ var i = document.getElementById('jnA'); if (i && !i.value) i.value = tk; }, 60); } }, 300); }); return; }
-    if (a === 'cap'){ then(function(){ if (window.__nnCapture) window.__nnCapture.open(); setTimeout(function(){ var ta = document.querySelector('#capOv textarea'); if (ta && !ta.value){ ta.value = tk + ' '; try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch(x) {} } }, 80); }); return; }
-    if ((v = t.getAttribute('data-conv'))){ then(function(){ if (window.__nnConvOpen) window.__nnConvOpen(v); }); return; }   /* 2026-12-01: 그 종목 페이지의 논거 카드 */
-    if ((v = t.getAttribute('data-jn'))){ then(function(){ if (typeof switchPage === 'function') switchPage('journal'); setTimeout(function(){ if (window.__nnJnOpen) window.__nnJnOpen(v); }, 260); }); return; }
-    if ((v = t.getAttribute('data-day')) !== null && t.hasAttribute('data-day')){ var nid = t.getAttribute('data-note'); then(function(){ if (typeof switchPage === 'function') switchPage('daily'); setTimeout(function(){ try { if (v && window.__nnDaily) window.__nnDaily.open(v); else KN().select('daily', nid); } catch(x) {} }, 220); }); return; }
-    if ((v = t.getAttribute('data-type'))){ var id = t.getAttribute('data-note'); then(function(){ if (typeof switchPage === 'function') switchPage(v); setTimeout(function(){ try { if (v === 'thesis' && window.ThesisApp) window.ThesisApp.open(id); else KN().select(v, id); } catch(x) {} }, 280); }); return; }
-    if ((v = t.getAttribute('data-rel')) !== null && t.hasAttribute('data-rel')){ var r = d.rel[+v]; if (r && r.target && r.target.open) then(function(){ r.target.open(); }); return; }
-  }
-  document.addEventListener('keydown', function(e){ if (ov && e.key === 'Escape'){ e.preventDefault(); close(); } });
+  /* 한 장은 '내 종목'(nn-mystock.js)이 그린다 (2026-12-27 · §0-CA — 예전의 뜨는 창 #tkOv 는 없앴다) */
+  function open(tk){ tk = up(tk); if (tk && window.__nnMine) window.__nnMine.open(tk); }
+  function close(){ if (window.__nnMine) window.__nnMine.close(); }
 
   /* 논거 · 매매 기록 카드의 티커 → 종목 한 장 (카드를 여는 클릭보다 먼저 받는다) */
   document.addEventListener('click', function(e){
@@ -751,5 +534,5 @@
   document.addEventListener('input', function(e){ var t = e.target; if (t && MINE_FOR[t.id]) { try { minePaint(t); } catch(x) {} } }, true);
 
   window.__nnTicker = { list:list, get:get, resolve:resolve, mentions:mentions, open:open, close:close, refresh:function(){ cache = null; },
-                        diaries:diaryHits, diaryBlock:diaryBlock };
+                        diaries:diaryHits, diaryBlock:diaryBlock, gather:gather };
 })();

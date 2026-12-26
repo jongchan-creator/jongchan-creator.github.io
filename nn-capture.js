@@ -182,7 +182,7 @@
     return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!(t.closest && t.closest('[contenteditable="true"]'));
   }
   function modalOpen(){
-    if (document.querySelector('.hub-modal-ov, .wd-ov, .nn-lightbox, .bga-ov, .cover-modal-ov, .lex-confirm, .ks-ov, #capOv, #nnSetOv, #tkOv, #siEdOv')) return true;
+    if (document.querySelector('.hub-modal-ov, .wd-ov, .nn-lightbox, .bga-ov, .cover-modal-ov, .lex-confirm, .ks-ov, #capOv, #nnSetOv, #msOv, #siEdOv')) return true;
     var c = document.getElementById('cmdkOv'); return !!(c && c.classList.contains('show'));
   }
   document.addEventListener('keydown', function(e){

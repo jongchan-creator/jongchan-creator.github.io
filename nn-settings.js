@@ -330,7 +330,7 @@
       }
     } catch(e) {}
     add('논거', parseArr(data.nn_conviction_v1));
-    add('일지', parseArr(data.nn_journal_v1));
+    add('매매 기록', parseArr(data.nn_journal_v1));
     add('종목 분석', parseArr(data.nn_hold_v2));
     return out;
   }

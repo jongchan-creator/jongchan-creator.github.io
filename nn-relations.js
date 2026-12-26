@@ -107,7 +107,7 @@
       return {
         ref: ref, kind:'asset', id:tk, exists:true,
         title: nm ? (tk + ' · ' + nm) : tk,
-        label: held ? 'HOLDINGS' : 'WATCHLIST',
+        label: (window.__nnPos && window.__nnPos.held(tk)) ? '보유' : held ? '공부' : '관심',        /* held 는 '공부 목록에 있다'는 뜻 — 진짜 보유는 자산의 수량으로 (2026-12-27) */
         color: held ? '#b28ad4' : '#7fa8d4',
         open: function(){
           if(held && window.__nnStocks && window.__nnStocks.open){ window.__nnStocks.open(tk); return; }

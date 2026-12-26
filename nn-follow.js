@@ -8,7 +8,7 @@
    단계: 관찰 → 공부 중 → 논거 → 보유. 그 종목의 투자 논거가 있으면 '논거', ASSETS 에 수량이 있으면 '보유'로 저절로 올라간다(공부 목록 HOLDINGS 는 보지 않는다 · 2026-12-27).
    예전 '텐베거 추적 목록'(nn_tb_watch)은 처음 한 번 '관찰'로 옮긴다(메모 · 등록가 유지 · 원본은 지우지 않음).
    미국 종목은 탭 6개(주가 · 재무제표 · 실적 발표 · 공시 · 뉴스 · 메모 · 논거), 한국 · 코인은 주가 · 뉴스 · 메모.
-   window.__rxFollow = { list, has, add, remove, select, show, hide, count, stageOf }
+   window.__rxFollow = { list, has, add, remove, select, show, hide, count, stageOf, embed(root, {market, sym}, 'num'|'feed') }
    ══════════════════════════════════════════════════════════════════ */
 (function(){
   'use strict';
@@ -432,7 +432,7 @@
     var ac = '<select data-fu="stage" aria-label="단계">' + opts + '</select>'
       + (it.market !== 'crypto' ? '<button type="button" class="go" data-fu="thesis">논거 쓰기 →</button>' : '')
       + (it.market === 'us' ? '<button type="button" data-fu="term">터미널</button><button type="button" data-fu="co">기업 한 장</button>' : '')
-      + '<button type="button" class="rm" data-fu="rm">빼기</button>'
+      + '<button type="button" data-fu="sheet">종목 한 장</button><button type="button" class="rm" data-fu="rm">빼기</button>'
       + (s.auto ? '<div class="fu-auto">지금 단계: ' + stLabel(s.st)[1] + ' — ' + (s.auto === 'hold' ? 'ASSETS 에 수량이 있어 저절로' : '투자 논거가 있어 저절로') + '</div>' : '');
     var T = it.market === 'us' ? [['price', '주가'], ['fin', '재무제표'], ['ern', '실적 발표'], ['filing', '공시', newFilings(it.sym, 7).length], ['news', '뉴스'], ['memo', '메모 · 논거']] : [['price', '주가'], ['news', '뉴스'], ['memo', '메모 · 논거']];
     if (!T.some(function(t){ return t[0] === F.tab; })) F.tab = 'price';
@@ -503,7 +503,7 @@
       var shRow = T && T.rows && T.rows.shOut;
       if (y && isNum(y.mcap) && y.mcap > 0){ mc = y.mcap; mcSrc = 'Yahoo'; }
       else if (T && price){ var sh = latestShares(T); if (sh){ var f = y1 ? M.splitFactor(y1.spl, sh.end) : 1; mc = sh.v * f * price; mcSrc = 'SEC 주식 수 ' + dd(sh.end) + ' × 주가'; } }
-      out.push(box('시가총액', money(mc), mcSrc || (T ? '' : '재무 자료 받는 중')));
+      out.push(box('시가총액', money(mc), mcSrc || (T ? '' : T === null ? '재무 자료를 받지 못했어요' : '재무 자료 받는 중')));
       var ttm = T ? ttmOf(T) : null;
       out.push(box('PSR (최근 4분기)', mc && ttm && ttm.rev > 0 ? (mc / ttm.rev).toFixed(1) + '배' : '—', ttm && ttm.rev ? '매출 ' + money(ttm.rev) + (ttm.annual ? ' (연간)' : '') : ''));
       out.push(box('PER (최근 4분기)', mc && ttm && isNum(ttm.ni) ? (ttm.ni > 0 ? (mc / ttm.ni).toFixed(1) + '배' : '적자') : '—', ttm && isNum(ttm.ni) ? '순이익 ' + money(ttm.ni) + (ttm.annual ? ' (연간)' : '') : ''));
@@ -688,6 +688,13 @@
         t = setTimeout(function(){ var m = ls(MEMO, {}) || {}, k = keyOf(it); if (memo.value.trim()) m[k] = memo.value; else delete m[k]; lsSet(MEMO, m); if (stEl) stEl.textContent = '저장됨 · ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }); }, 500);
       });
     }
+    var need = needOf(it);
+    if (!need.length) return;
+    var selAt = F.sel, tabAt = F.tab;
+    Promise.all(need).then(function(){ if (F.shown && F.sel === selAt && F.tab === tabAt) redrawDetail(); else if (F.shown) render(); });
+  }
+  /* 지금 칸(F.tab)에 아직 없는 자료를 받는다 — 받는 중인 약속들 */
+  function needOf(it){
     var k = keyOf(it), need = [];
     var ck = chartKey(it);
     if (F.tab === 'price' && F.chart[ck] === undefined) need.push(D.chart(it, F.rng).then(function(s){ F.chart[ck] = s || null; }, function(){ F.chart[ck] = null; }));
@@ -700,9 +707,37 @@
       var nk = F.newsHl + ':' + newsQuery(it);
       if (F.news[nk] === undefined) need.push(D.news(newsQuery(it), F.newsHl).then(function(a){ F.news[nk] = a || []; }, function(){ F.news[nk] = null; }));
     }
-    if (!need.length) return;
-    var selAt = F.sel, tabAt = F.tab;
-    Promise.all(need).then(function(){ if (F.shown && F.sel === selAt && F.tab === tabAt) redrawDetail(); else if (F.shown) render(); });
+    return need;
+  }
+
+  /* ════════ 다른 화면에 끼우기 (2026-12-27 · '내 종목' 한 장) ════════
+     팔로업에 담지 않은 종목도 같은 자료(지표 · 실적 발표 · 재무제표 · 뉴스 · 공시)를 보여 준다.
+     팔로업 화면의 '지금 칸'(F.tab · F.rng)은 건드리지 않는다 — 그리는 동안만 바꿨다가 되돌린다. */
+  var EMB = { num: [['price', '지표'], ['ern', '실적 발표'], ['fin', '재무제표']], feed: [['news', '뉴스'], ['filing', '공시']] };
+  function embed(root, it, grp){
+    var T = (EMB[grp] || EMB.num).filter(function(t){ return it.market === 'us' || t[0] === 'price' || t[0] === 'news'; }), E = { tab: T[0][0] }, id = {};
+    it = { market: it.market, sym: normSym(it.market, it.sym) };
+    root.__fuEmb = id;
+    var as = function(fn){ var t0 = F.tab, r0 = F.rng; F.tab = E.tab; F.rng = '1y'; try { return fn(); } finally { F.tab = t0; F.rng = r0; } };
+    var alive = function(){ return root.__fuEmb === id && document.documentElement.contains(root); };
+    var paint = function(){
+      if (!alive()) return;
+      root.innerHTML = (T.length > 1 ? '<div class="fu-tog" role="tablist">' + T.map(function(t){ return '<button type="button" role="tab" data-fe="' + t[0] + '" aria-selected="' + (E.tab === t[0]) + '" class="' + (E.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>' : '')
+        + '<div class="fu-emb">' + as(function(){ return E.tab === 'price' ? kpiHTML(it) : tabHTML(it); }) + '</div>';
+    };
+    var load = function(){
+      var need = as(function(){ return needOf(it); }), at = E.tab;
+      if (!quoteOf(it)) need.push(D.quotes([it]).then(function(j){ var m = it.market; F.q[m] = F.q[m] || {}; if (j && j[m] && j[m][it.sym]) F.q[m][it.sym] = j[m][it.sym]; }, function(){}));
+      if (need.length) Promise.all(need).then(function(){ if (E.tab === at) paint(); }, function(){ if (E.tab === at) paint(); });
+    };
+    root.onclick = function(e){
+      var b = e.target.closest ? e.target.closest('[data-fe],[data-fu]') : null; if (!b || !root.contains(b)) return;
+      var v = b.getAttribute('data-v');
+      if (b.hasAttribute('data-fe')) E.tab = b.getAttribute('data-fe');
+      else { var a = b.getAttribute('data-fu'); if (a === 'finm') F.finMode = v; else if (a === 'fl') F.fl = v; else if (a === 'hl') F.newsHl = v; else return; }
+      paint(); load();
+    };
+    paint(); load();
   }
   function redrawDetail(){
     var items = list(), sel = items.filter(function(it){ return keyOf(it) === F.sel; })[0], box = document.getElementById('fuDet');
@@ -732,6 +767,7 @@
       case 'rm': if (sel) remove(keyOf(sel)); break;
       case 'term': if (sel && window.openResearch) window.openResearch(sel.sym); break;
       case 'co': if (sel && window.__nnCompany) window.__nnCompany.open(sel.sym, meta(keyOf(sel)).nm || ''); break;
+      case 'sheet': if (sel && window.__nnMine) window.__nnMine.open(sel.sym); break;      /* 2026-12-27 · 내 손익 · 논거 · 매매까지 한 장 */
       case 'thesis':   /* 그 자리에서 편집 창 — 저장하면 nn:thesis 를 듣고 아래 목록을 다시 그린다 */
         if (!sel) break;
         if (window.__nnConvEditor) window.__nnConvEditor(null, { asset: String(sel.sym).toUpperCase() });
@@ -774,7 +810,7 @@
     list: list, has: has, add: add, remove: remove, stageOf: stageOf, setStage: setStage,
     count: function(){ return list().length; },
     select: function(k){ F.sel = k; F.mob = 'det'; F.tab = 'price'; if (F.shown) render(); },
-    show: show, hide: hide, migrate: migrate, _F: F
+    show: show, hide: hide, migrate: migrate, embed: embed, _F: F
   };
   function boot(){ migrate(); updateCount(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(boot, 50); });

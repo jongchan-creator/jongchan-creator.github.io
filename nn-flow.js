@@ -341,7 +341,7 @@
           + (a.nm ? '<span class="fl-as-nm">' + esc(a.nm) + '</span>' : '')
           + (a.linked
               ? '<span class="fl-as-tag">' + [a.chainLen > 1 ? a.chainLen + '칸 갈래' : '',
-                  a.thesisN ? '논거 ' + a.thesisN : '', a.journalN ? '일지 ' + a.journalN : '',
+                  a.thesisN ? '논거 ' + a.thesisN : '', a.journalN ? '매매 기록 ' + a.journalN : '',
                   a.notesN ? '공부 노트 ' + a.notesN : ''].filter(Boolean).join(' · ') + '</span>'
               : '<span class="fl-as-none">아직 이어진 기록 없음</span>')
           + '</button>';
@@ -425,7 +425,7 @@
           }).join('') + '</div>';
     }
     if(t.journal.length){
-      h += '<div class="fl-tr-sub">투자 일지 ' + t.journal.length + '건</div><div class="fl-tr-cards">'
+      h += '<div class="fl-tr-sub">매매 기록 ' + t.journal.length + '건</div><div class="fl-tr-cards">'
         + t.journal.slice(0,4).map(function(x){
             var a = window.__nnJournal ? window.__nnJournal.actionOf(x.action) : {lb:'',c:'#999'};
             return '<button type="button" class="fl-tr-c" data-jn="' + esc(x.id) + '">'

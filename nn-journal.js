@@ -632,7 +632,7 @@
     function tk(){ return val('#jnA').toUpperCase(); }
 
     /* 행동 선택 */
-    var act = x ? x.action : (seed.action || 'buy');
+    var act = x ? x.action : (seed.action || (seed.asset && P() && P().held(seed.asset) ? 'add' : 'buy'));
     var actBox = $('#jnActs');
     var swBox = $('#jnSW');
     function paintActs(){
@@ -641,7 +641,7 @@
           + (a.k===act ? ' style="border-color:' + a.c + ';color:' + a.c + '"' : '') + '>' + a.lb + '</button>';
       }).join('');
       actBox.querySelectorAll('.jn-a').forEach(function(b){
-        b.onclick = function(){ act = b.getAttribute('data-k'); paintActs(); toggleSW(); paintPos(); };
+        b.onclick = function(){ act = b.getAttribute('data-k'); paintActs(); toggleSW(); paintPos(); if(act === 'sell' && !val('#jnQ') && !$('#jnQall').hidden) $('#jnQall').click(); };   /* 전량매도 — 가진 수량을 채워 준다 */
       });
       var tr = act === 'hold' || act === 'split' ? 'none' : '';
       ov.querySelectorAll('.jn-trade').forEach(function(el){ el.style.display = tr; });

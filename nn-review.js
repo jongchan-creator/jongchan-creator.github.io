@@ -88,7 +88,7 @@
           var why = (x.why && x.why.length) ? x.why[0] : '';
           out.push({
             kind:'journal', id:x.id,
-            badge:'일지', bc:'#3fc4b0',
+            badge:'매매 기록', bc:'#3fc4b0',
             title:(x.asset ? x.asset + ' ' : '') + (a ? a.lb : '') ,
             sub:x.date + (why ? ' · ' + why : ''),
             days:daysPast(x.reviewDate)
@@ -209,7 +209,7 @@
     list.forEach(function(x){ if(x.kind === 'thesis') nT++; else if(x.kind === 'vocab') nV++; else nJ++; });
     var parts = [];
     if(nT) parts.push('논거 검토 <b>' + nT + '건</b>');
-    if(nJ) parts.push('일지 복기 <b>' + nJ + '건</b>');
+    if(nJ) parts.push('매매 기록 복기 <b>' + nJ + '건</b>');
     if(nV) parts.push('용어 복습 <b>' + ((window.__nnSrs && window.__nnSrs.dueCount) ? window.__nnSrs.dueCount() : '') + '개</b>');
 
     var sum = el.querySelector('#ddrvSum');

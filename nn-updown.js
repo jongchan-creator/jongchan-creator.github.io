@@ -99,8 +99,7 @@
     /* nn-stocks.js — 종목 카드(밝은 카드) · STOCK SNAPSHOT */
     ['stocks', H + '.sg-since.up' + c(K.upInk) + H + '.sg-since.dn' + c(K.dnInk)],
     ['stocks', H + '.stk-snap .ss-c.up' + c(K.up) + H + '.stk-snap .ss-c.dn' + c(K.dn)],
-    /* nn-ticker.js — 종목 한 장 */
-    ['ticker', H + '#tkCard .up' + c(K.up) + H + '#tkCard .dn' + c(K.dn)],
+    /* nn-mystock.js(내 종목)는 var(--nn-up) · var(--nn-dn) 를 바로 쓴다 */
     /* nn-follow.js — 리서치 팔로업 */
     ['follow', H + '.fu-sum b.up,' + H + '.fu-row .up,' + H + '.fu-dh .up,' + H + '.fu-fin td small.up,' + H + '.fu-ql em.up' + c(K.upSoft)],
     ['follow', H + '.fu-sum b.dn,' + H + '.fu-row .dn,' + H + '.fu-dh .dn,' + H + '.fu-fin td small.dn,' + H + '.fu-ql em.dn' + c(K.dnSoft)],

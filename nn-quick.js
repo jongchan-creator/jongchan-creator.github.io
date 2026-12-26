@@ -19,7 +19,7 @@
         한 줄 담기      — '생각을 오늘 일기 끝에'
         단어 찾기        — '내 사전 n단어'
         이어 쓰기        — '<마지막으로 연 글 제목> · 1시간 전'
-        돌아볼 것 n      — '논거 1 · 일지 2 · 단어 12' (0인 것은 빼고)
+        돌아볼 것 n      — '논거 1 · 매매 기록 2 · 단어 12' (0인 것은 빼고)
       나타날 때 카드가 70ms 간격으로 차례로 떠오른다 · 마우스를 올리면 2px 떠오르며 금빛 테두리.
       휴대폰(≤768px): 두 칸 격자 — 오늘 일기 쓰기는 한 줄 전체, 나머지는 두 개씩(홀수로 남으면 마지막이 한 줄 전체) · 키캡 숨김.
       '움직임 줄이기' 설정이면 떠오르기 · 빛 없음.
@@ -375,7 +375,7 @@
   function dueSub(){
     var parts = [];
     try { var c = window.__nnConv ? window.__nnConv.dueList().length : 0; if (c) parts.push('논거 ' + c); } catch(e) {}
-    try { var j = window.__nnJournal ? window.__nnJournal.dueList().length : 0; if (j) parts.push('일지 ' + j); } catch(e) {}
+    try { var j = window.__nnJournal ? window.__nnJournal.dueList().length : 0; if (j) parts.push('매매 기록 ' + j); } catch(e) {}
     try { var v = (window.__nnSrs && window.__nnSrs.dueCount) ? window.__nnSrs.dueCount() : 0; if (v) parts.push('단어 ' + v); } catch(e) {}
     return parts.join(' · ');
   }
@@ -389,7 +389,7 @@
     cap:    { nm:'한 줄 담기',  ic:'plus', ds:'떠오른 생각을 오늘 일기 끝에 · 단축키 N' },
     find:   { nm:'단어 찾기',   ic:'find', ds:'국어사전 · 위키백과 · 영어 사전 · 단축키 L' },
     cont:   { nm:'이어 쓰기',   ic:'back', ds:'마지막으로 연 글', cond:'이어 쓸 글이 있을 때만 보여요' },
-    due:    { nm:'돌아볼 것',   ic:'clock', ds:'밀린 논거 · 일지 · 단어', cond:'돌아볼 것이 있을 때만 보여요' },
+    due:    { nm:'돌아볼 것',   ic:'clock', ds:'밀린 논거 · 매매 기록 · 단어', cond:'돌아볼 것이 있을 때만 보여요' },
     quiz:   { nm:'단어 복습',   ic:'cards', ds:'VOCAB QUIZ 를 크게 보기로 바로' },
     brief:  { nm:'오늘 브리핑', ic:'sun', ds:"홈 DAILY DESK 의 TODAY'S BRIEFING 으로" },
     macro:  { nm:'MACRO',       ic:'chart', ds:'시장 지표 · 금리 · 환율 · 뉴스' },

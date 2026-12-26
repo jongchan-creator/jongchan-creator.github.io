@@ -12,6 +12,7 @@
      #/notes/daily     NOTES 의 일기      (books · lexicon · media · economics · daily · stock)
      #/notes/stock     NOTES 의 종목 분석 (v4 · 2026-11-30 — ASSETS 에서 옮겨 옴. 옛 주소 #/assets/holdings 도 여기로)
      #/assets/stocks   ASSETS 의 주식      (asNav 의 data-sec 값 그대로)
+     #/mystock/TSLA    내 종목 — 그 종목의 한 장 (2026-12-27)
      #/macro  #/thesis  #/research  #/conviction  #/journal  #/flow  #/about
      #/research/follow  리서치의 팔로업 데스크 (v3 · 2026-11-30 — 발굴은 #/research)
      #/ct_xxxx         사용자가 만든 탭
@@ -34,7 +35,7 @@
   var SEC_KEY = 'nn_assets_sec_v1';                    /* ASSETS 에서 마지막으로 보던 섹션 (이 기기에만) */
   var LABEL = { home:'', notes:'NOTES', books:'책', lexicon:'용어', media:'미디어', economics:'경제', daily:'일기', stock:'종목 분석',
                 thesis:'THESIS', macro:'MACRO', research:'RESEARCH', assets:'ASSETS', conviction:'CONVICTION',
-                journal:'JOURNAL', flow:'FLOW', about:'ABOUT' };
+                journal:'매매 기록', mystock:'내 종목', flow:'FLOW', about:'ABOUT' };
   var baseTitle = document.title || 'NEWNORMAL';
   var applying = false, last = null, booted = false;
 
@@ -54,6 +55,7 @@
       var R = window.__nnResearch;
       return (R && R.mode && R.mode() === 'follow') ? 'research/follow' : 'research';
     }
+    if (n === 'mystock'){ var ms = window.__nnMine ? window.__nnMine.current() : ''; return 'mystock' + (ms ? '/' + ms : ''); }
     if (n === 'assets'){
       var b = document.querySelector('#asNav .as-navbtn.active'), sec = b ? (b.getAttribute('data-sec') || '') : '';
       return 'assets' + (sec ? '/' + sec : '');
@@ -61,7 +63,7 @@
     return n || 'home';
   }
   function parse(){
-    var m = /^#\/([A-Za-z0-9_\-\/]+)$/.exec(location.hash || '');
+    var m = /^#\/([A-Za-z0-9_\-\/.]+)$/.exec(location.hash || '');
     return m ? m[1].replace(/\/+$/, '') : '';
   }
   function urlOf(route){
@@ -78,6 +80,7 @@
         var t = b ? (b.textContent || '').replace(/\s+/g, ' ').trim() : '';
         lb = t ? 'ASSETS · ' + t.replace(/^[^\w가-힣]+/, '') : 'ASSETS';
       }
+      else if (p[0] === 'mystock') lb = p[1] ? p[1] + ' · 내 종목' : '내 종목';
       else if (LABEL[p[0]] !== undefined) lb = LABEL[p[0]];
       else {
         var nb = document.getElementById('nav-' + p[0]);
@@ -119,6 +122,7 @@
       else if (name === 'lookup'){ sw('lexicon'); whenNotesReady(function(){ if (window.__nnGo) window.__nnGo.lookup(''); }); }
       else if (name === 'notes') sw(sub && NOTES.indexOf(sub) >= 0 ? sub : 'notes');
       else if (name === 'assets') sw('assets');
+      else if (name === 'mystock'){ if (window.__nnMine && window.__nnMine.go) window.__nnMine.go(sub); else sw('mystock'); }
       else if (name === 'research'){
         sw('research');
         var want2 = sub === 'follow' ? 'follow' : 'discover', n2 = 0;

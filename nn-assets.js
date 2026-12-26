@@ -1305,6 +1305,8 @@
   '.as-tkgo{margin-left:5px;width:26px;height:26px;border-radius:7px;cursor:pointer;color:rgba(255,255,255,.6);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);font-size:12px;vertical-align:middle}',
   '.as-tkgo:hover{color:#fff;border-color:rgba(255,77,77,.55)}',
   '.as-table td:first-child{white-space:nowrap}',
+  /* 숫자 칸의 위아래 화살표가 평단 끝자리를 가렸다 */
+  '.as-table input[type=number]{-moz-appearance:textfield;appearance:textfield}.as-table input[type=number]::-webkit-inner-spin-button,.as-table input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}',
   '.as-trade{margin-left:auto}',
   '.as-sold{display:flex;flex-direction:column}',
   '.as-sold-r{display:grid;grid-template-columns:minmax(0,1fr) auto auto 24px;gap:16px;align-items:center;padding:11px 2px;border-top:1px solid rgba(255,255,255,.07);font-family:Pretendard,sans-serif;font-size:13px}',

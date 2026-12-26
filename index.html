@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="nn-tokens.css?v=1"/>
 <!-- 작은 글자 키우기(V-3) — 스타일시트가 다 읽힌 뒤, 첫 화면을 그리기 전에 돈다 -->
 <script src="nn-type.js?v=2"></script>
-<script src="nn-updown.js?v=2"></script>
+<script src="nn-updown.js?v=3"></script>
 <!-- 앱처럼 설치(M-3) — 저장소 맨 위의 manifest.webmanifest · icon-*.png 는 다른 앱 것이라 건드리지 않고 이름을 따로 쓴다 -->
 <link rel="manifest" href="nn-app.webmanifest?v=1"/>
 <meta name="theme-color" content="#050507"/>
@@ -94,7 +94,9 @@
     <div class="nav-group ng-portfolio">
       <button class="nbtn nav-trigger">PORTFOLIO<span class="ng-caret">▾</span></button>
       <div class="nav-dropdown">
+        <button class="nbtn mystock-btn" id="nav-mystock" onclick="switchPage('mystock')">MY STOCKS<div class="sh"></div></button>
         <button class="nbtn assets-btn" id="nav-assets" onclick="switchPage('assets')">ASSETS<div class="sh"></div></button>
+        <button class="nbtn journal-btn" id="nav-journal" onclick="switchPage('journal')">JOURNAL<div class="sh"></div></button>
         <button class="nbtn flow-btn" id="nav-flow" onclick="switchPage('flow')">FLOW<div class="sh"></div></button>
       </div>
     </div>
@@ -1192,14 +1194,27 @@
       </div>
     </div>
 
+    <div class="page" id="page-mystock">
+      <div class="as-page-wrap">
+        <div class="as-header">
+          <div class="as-eyebrow">MY STOCKS</div>
+          <h1 class="as-h1">내 종목</h1>
+          <p class="as-hsub">Holdings · Thesis · Trades</p>
+          <div class="cove-line ms-line" style="max-width:520px;margin-top:18px;margin-bottom:6px;"></div>
+          <p class="as-hdesc">가진 종목, 지켜보는 종목, 공부하는 종목을 한곳에 모았습니다.<br/>하나를 고르면 주가와 내 손익, 산 이유, 사고판 날, 공부한 것까지 한 장으로 봅니다.</p>
+        </div>
+        <div id="ms-body"></div>
+      </div>
+    </div>
+
     <div class="page" id="page-journal">
       <div class="as-page-wrap">
         <div class="as-header">
           <div class="as-eyebrow">JOURNAL</div>
-          <h1 class="as-h1">기록</h1>
-          <p class="as-hsub">Daily · Decision · Review</p>
+          <h1 class="as-h1">매매 기록</h1>
+          <p class="as-hsub">Decision · Position · Review</p>
           <div class="cove-line jn-line" style="max-width:520px;margin-top:18px;margin-bottom:6px;"></div>
-          <p class="as-hdesc"><b>일기</b>는 매일, <b>매매 기록</b>은 돈이 움직였을 때만 씁니다.<br/>가격은 증권사에 남지만, 그때의 생각은 여기에만 남습니다.</p>
+          <p class="as-hdesc">돈이 움직였을 때만 씁니다. 적으면 자산의 수량과 평균 단가도 같이 바뀝니다.<br/>가격은 증권사에 남지만, 그때의 생각은 여기에만 남습니다.</p>
         </div>
         <div id="jn-body" class="jn-body"></div>
         <div id="dy-body" class="dy-body" style="display:none"></div>
@@ -1509,7 +1524,7 @@
           </div></div>
           <div class="ag-step"><span class="ag-s-n">2</span><div>
             <b>그냥 씁니다.</b> 저장 버튼이 없습니다. 무언가 쓰거나 고치면 <b>약 1.5초 뒤 자동으로</b> 올라갑니다.
-            지식금고·자산·보유종목·논거·일지·일기·워치리스트·API 키까지 전부 함께 동기화됩니다.
+            지식금고·자산·보유종목·논거·매매 기록·일기·워치리스트·API 키까지 전부 함께 동기화됩니다.
           </div></div>
           <div class="ag-step"><span class="ag-s-n">3</span><div>
             <b>다른 기기에서 이어서 합니다.</b> 집·회사·휴대폰 어디서든 같은 계정으로 로그인하면 그대로 이어집니다.
@@ -1624,7 +1639,7 @@
 
     </div>
     </div></div> </div>
-<script src="nn-core.js?v=65"></script>
+<script src="nn-core.js?v=66"></script>
 
 <script src="nn-bill.js?v=3"></script>
 <div id="intelDrawer" class="intel-drawer" contenteditable="false">
@@ -3025,7 +3040,7 @@
 
 
 
-<script src="nn-assets.js?v=7"></script>
+<script src="nn-assets.js?v=8"></script>
 
 <script>
 
@@ -3252,7 +3267,7 @@
     var key=''; try{ key=($('csKey')&&$('csKey').value||localStorage.getItem(KEY)||'').trim(); }catch(e){}
     var a=wload();
     if(!a.length){ wst('추적 종목이 없습니다'); return; }
-    if(!key){ wst('⚠ 위 Tenbagger Lab에 FMP API 키를 먼저 입력하세요'); return; }
+    if(!key){ wst('⚠ 설정 › 연결에 FMP 키를 먼저 넣어 주세요'); return; }
     if(window.__nnGetFx) __nnGetFx(function(r){ FXR=r; });
     wst('지표 갱신 중… 0/'+a.length);
     pool(a,function(x){
@@ -3408,7 +3423,7 @@
     var slot=document.getElementById(slotId); if(!slot) return;
     ensureCss();
     var k=key();
-    if(!k){ slot.innerHTML='<div class="fmp-card" style="grid-column:1/-1"><div class="fmp-empty">하단 Tenbagger Lab에 FMP API 키를 입력해두면, 여기에 실적 발표·배당·뉴스·애널리스트·내부자 거래 데이터가 자동 표시됩니다.</div></div>'; return; }
+    if(!k){ slot.innerHTML='<div class="fmp-card" style="grid-column:1/-1"><div class="fmp-empty">설정 › 연결에 FMP 키를 넣어 두면, 여기에 실적 발표·배당·뉴스·애널리스트·내부자 거래 데이터가 자동 표시됩니다.</div></div>'; return; }
     tk=String(tk||'').toUpperCase().replace(/[^A-Z0-9.\-]/g,'');
     slot.innerHTML=card('fmpEarn','EARNINGS','실적 발표')+card('fmpDiv','DIVIDENDS','배당 이력')+card('fmpNews','NEWS','종목 뉴스')+card('fmpAn','ANALYSTS','목표가·등급')+card('fmpIns','INSIDERS','내부자 거래');
     var enc=encodeURIComponent, K=enc(k);
@@ -3781,6 +3796,6 @@
   else start();
 })();
 </script>
-<script src="nn-relations.js?v=33"></script><script src="nn-conviction.js?v=9"></script><script src="nn-journal.js?v=7"></script><script src="nn-flow.js?v=5"></script><script src="nn-modules.js?v=19"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=5"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=6"></script><script src="nn-stocks.js?v=4"></script><script src="nn-daily.js?v=10"></script><script src="nn-glance.js?v=4"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=15"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=7"></script><script src="nn-route.js?v=4"></script><script src="nn-settings.js?v=8"></script><script src="nn-srs.js?v=16"></script><script src="nn-wordlink.js?v=2"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=4"></script><script src="nn-ticker.js?v=5"></script><script src="nn-masters.js?v=10"></script><script src="nn-rx-data.js?v=3"></script><script src="nn-research.js?v=3"></script><script src="nn-follow.js?v=4"></script><script src="nn-calm.js?v=1"></script><script src="nn-notes.js?v=9"></script>
+<script src="nn-relations.js?v=34"></script><script src="nn-conviction.js?v=9"></script><script src="nn-journal.js?v=8"></script><script src="nn-position.js?v=1"></script><script src="nn-flow.js?v=6"></script><script src="nn-modules.js?v=20"></script><script src="nn-mobilenav.js?v=4"></script><script src="nn-review.js?v=6"></script><script src="nn-fonts.js?v=1"></script><script src="nn-backup.js?v=6"></script><script src="nn-stocks.js?v=5"></script><script src="nn-daily.js?v=10"></script><script src="nn-glance.js?v=4"></script><script src="nn-lookback.js?v=2"></script><script src="nn-weekly.js?v=1"></script><script src="nn-desk.js?v=1"></script><script src="nn-tradelog.js?v=2"></script><script src="nn-lookup.js?v=11"></script><script src="nn-polish.js?v=15"></script><script src="nn-macronav.js?v=3"></script><script src="nn-quick.js?v=8"></script><script src="nn-route.js?v=5"></script><script src="nn-settings.js?v=9"></script><script src="nn-srs.js?v=17"></script><script src="nn-wordlink.js?v=2"></script><script src="nn-say.js?v=1"></script><script src="nn-lexview.js?v=2"></script><script src="nn-lexmerge.js?v=1"></script><script src="nn-media.js?v=1"></script><script src="nn-capture.js?v=5"></script><script src="nn-ticker.js?v=6"></script><script src="nn-masters.js?v=10"></script><script src="nn-rx-data.js?v=3"></script><script src="nn-research.js?v=3"></script><script src="nn-follow.js?v=5"></script><script src="nn-mystock.js?v=1"></script><script src="nn-calm.js?v=1"></script><script src="nn-notes.js?v=9"></script>
 </body>
 </html>

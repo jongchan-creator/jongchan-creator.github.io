@@ -30,6 +30,9 @@ window.switchPage = function(name) {
   if(name === 'flow' && window.__nnFlowRender){
     setTimeout(function(){ try{ window.__nnFlowRender(); }catch(e){} }, 40);
   }
+  if(name === 'mystock' && window.__nnMine){          /* 내 종목 (2026-12-27 · nn-mystock.js) */
+    setTimeout(function(){ try{ window.__nnMine.render(); }catch(e){} }, 0);
+  }
   if(name === 'journal' && window.__nnJnRender){
     setTimeout(function(){ try{ window.__nnJnRender(); }catch(e){} }, 40);
   }
@@ -5706,7 +5709,8 @@ window.addEventListener('storage', function(e){
     {t:'종목 분석', sub:'NOTES · STOCKS · 종목 공부 노트 · 차트 · 재무 · 보유 종목', page:'stock'},
     {t:'논지', sub:'THESIS · 생각의 기록', page:'thesis'},
     {t:'투자 논거', sub:'FLOW · 종목마다 논거 · 점검할 때 된 논거 · CONVICTION', page:'conviction'},   /* 2026-12-01: 탭은 없어졌다 — nn-notes 가 FLOW 목록으로 보낸다 */
-    {t:'투자 일지', sub:'JOURNAL · 왜 그렇게 했는가', page:'journal'},
+    {t:'내 종목', sub:'MY STOCKS · 보유 · 관심 · 공부 · 논거를 한 장으로', page:'mystock'},
+    {t:'매매 기록', sub:'JOURNAL · 언제 얼마에, 왜 그렇게 했는가', page:'journal'},
     {t:'흐름', sub:'FLOW · 지식에서 자본까지', page:'flow'},
     {t:'어바웃', sub:'ABOUT', page:'about'}
   ];
@@ -5950,8 +5954,8 @@ window.addEventListener('storage', function(e){
             .filter(Boolean).join(' ');
           var subBits2=[x.date||''];
           if(x.why&&x.why[0]) subBits2.push(x.why[0]);
-          out.push({kind:'jn', lb:'일지', c:JN_C, t:head,
-            sub:subBits2.filter(Boolean).join(' · ')||'투자 일지',
+          out.push({kind:'jn', lb:'매매', c:JN_C, t:head,
+            sub:subBits2.filter(Boolean).join(' · ')||'매매 기록',
             mt:Date.parse(x.createdAt||'')||Date.parse((x.date||'')+'T00:00:00')||0, body:body,
             key:(head+' '+(x.date||'')+' '+body).toLowerCase(),
             run:function(){
@@ -6329,6 +6333,7 @@ window.addEventListener('storage', function(e){
             +dist(al.lo!=null?al.lo:null)+'</div>'
             +'</div>'
             +'<div class="wd-tg-n">\ud604\uc7ac\uac00\uac00 \uc0c1\ub2e8\uc744 \ub118\uac70\ub098 \ud558\ub2e8\uc744 \ub0b4\ub824\uac00\uba74 \uad00\uc2ec\uc885\ubaa9 \uc0c1\ub2e8\uc5d0 \ubc30\ub108\uac00 \ub73d\ub2c8\ub2e4. \ubc94\uc704 \uc548\uc73c\ub85c \ub3cc\uc544\uc624\uba74 \ub2e4\uc2dc \uac10\uc2dc\ud569\ub2c8\ub2e4.</div></div>'; })()
+      + (window.__nnMine ? '<div class="wd-sec"><button type="button" class="wd-sheet" id="wdSheet">종목 한 장 열기<span>내 손익 · 산 이유 · 사고판 날 · 공부한 것</span></button></div>' : '')
       + '<div class="wd-sec"><div class="wd-sec-t">빠른 이동</div><div class="wd-links">'+links(it.market,it.sym,name)+'</div></div>'
       + '<div class="wd-sec"><div class="wd-sec-t">투자 메모 <span class="wd-auto">자동 저장</span></div>'
       +   '<textarea class="wd-memo" id="wdMemo" placeholder="매수 근거, 목표가, 체크포인트를 기록해두세요.">'+esc(memos[key]||'')+'</textarea></div>'
@@ -6337,6 +6342,7 @@ window.addEventListener('storage', function(e){
 
     function close(){ ov.classList.remove('show'); setTimeout(function(){ if(ov.parentNode) ov.remove(); },260); }
     ov.querySelector('.wd-close').onclick=close;
+    (function(){ var b=ov.querySelector('#wdSheet'); if(b) b.onclick=function(){ close(); window.__nnMine.open(String(it.sym)); }; })();   /* 2026-12-27 · §0-CA */
     ov.addEventListener('click', function(e){ if(e.target===ov) close(); });
     document.addEventListener('keydown', function esc2(e){
       if(e.key==='Escape'){ close(); document.removeEventListener('keydown',esc2); }
