@@ -364,7 +364,7 @@
     if (!res) return '';
     var p = [];
     if (lane === 'theme'){ p.push('테마 ETF ' + D.THEMES.length + '개'); if (res.ranked) p.push('기준 통과 ' + res.passed.length); if (res.pxAt) p.push('주가 ' + md(res.pxAt) + ' 종가'); }
-    else if (lane === 'guru'){ p.push('구루 ' + (res.gurus || 0) + '명의 최신 13F'); if (res.periods){ var ks = Object.keys(res.periods).sort(); if (ks.length) p.push('분기 말 ' + ks[ks.length - 1]); } p.push('통과 ' + (res.passed || []).length); }
+    else if (lane === 'guru'){ p.push('구루 ' + (res.gurus || 0) + '명의 최신 13F' + (res.gone ? '(신고가 끊긴 ' + res.gone + '명 뺌)' : '')); if (res.periods){ var ks = Object.keys(res.periods).sort(); if (ks.length) p.push('분기 말 ' + ks[ks.length - 1]); } p.push('통과 ' + (res.passed || []).length); }
     else { p.push('후보군 ' + res.pool + '개'); if (res.priced != null) p.push('주가 자료 ' + res.priced); p.push('기준 통과 ' + res.passed.length); if (res.pxAt) p.push('주가 ' + md(res.pxAt)); if (res.F) p.push('재무 SEC 회사별 최근 10-K(대부분 FY' + res.F.fy + (res.F.next ? ' · ' + res.F.next + '개사는 FY' + (res.F.fy + 1) : '') + ') · 분기 ' + res.F.q.replace('CY', '')); if (res.niChk && res.niChk.n) p.push('순이익 10-K 대조 ' + (res.niChk.n - res.niChk.fail) + '/' + res.niChk.n); }
     p.push(ago(res.at) + ' 계산');
     return p.join(' · ');
@@ -513,7 +513,7 @@
       + '<div class="rx-who">' + r.by.map(function(b){ return '<span class="' + (b.chg === 'new' ? 'n' : '') + '" title="' + esc((b.kr || '') + ' ' + b.en) + '">' + esc(initials(b.en)) + '</span>'; }).join('') + '</div>'
       + '<div class="rx-m">' + rows.map(function(x){ return '<div><span class="l">' + esc(x[0]) + '</span><span class="v ' + x[2] + '">' + esc(x[1]) + '</span></div>'; }).join('') + '</div>'
       + '<div class="rx-why">' + esc(why) + '</div>'
-      + '<div class="rx-src">SEC 13F · 분기 말 ' + esc(r.by[0] && r.by[0].period || '') + ' · 비중 상위 20종목 기준</div>'
+      + '<div class="rx-src">SEC 13F · 분기 말 ' + esc(r.by.map(function(b){ return b.period; }).filter(function(p, i, a){ return p && a.indexOf(p) === i; }).sort().reverse().join(' · ')) + ' · 비중 상위 20종목 기준</div>'
       + '<div class="rx-btns">' + (tk ? '<button type="button" class="g" data-act="deep" data-tk="' + esc(tk) + '" data-nm="' + esc(r.nm) + '">깊이 보기</button><button type="button" class="p' + (fol ? ' on' : '') + '" data-act="follow" data-tk="' + esc(tk) + '">' + (fol ? '✓ 팔로업 중' : '＋ 팔로업') + '</button>' : '<button type="button" class="g" data-act="deep" data-tk="" data-nm="' + esc(r.nm) + '">기업 한 장</button>') + '</div>'
       + (S.menu === key ? menuHTML('guru', key) : '') + '</div>';
   }

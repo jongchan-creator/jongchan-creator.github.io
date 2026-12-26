@@ -1375,7 +1375,11 @@
     var on = function(id){ return cs[id] && cs[id].on; };
     var MS = root.__nnMasters, res = { lane: 'guru', at: Date.now(), rows: [], passed: [], tabs: {} };
     if (!MS || typeof MS.views !== 'function'){ res.err = 'no_masters'; return Promise.resolve(res); }
-    var V = MS.views().filter(function(v){ return v.mode === 'live' && v.rows && v.rows.length; });
+    /* 2026-12-27 (§0-BZ) — 신고가 두 분기 넘게 끊긴 사람은 빼고(버리의 2025년 자료가 '이번 분기 신규'로 잡혔다),
+       한 분기 늦은 사람은 '담은 수'에는 넣되 '신규 · 늘림'에는 넣지 않는다 */
+    var L = MS.views().filter(function(v){ return v.mode === 'live' && v.rows && v.rows.length; });
+    var V = L.filter(function(v){ return !(v.late > 1); });
+    res.gone = L.length - V.length;
     res.gurus = V.length; res.total = MS.views().length;
     if (!V.length){ res.err = 'no_13f'; return Promise.resolve(res); }
     var agg = {}, periods = {};
@@ -1387,7 +1391,7 @@
         var key = r.tk ? r.tk.toUpperCase() : ('N:' + String(r.nm || '').toUpperCase());
         if (seen[key]) return; seen[key] = 1;
         var a = agg[key] || (agg[key] = { tk: r.tk ? r.tk.toUpperCase() : '', nm: r.nm || '', key: key, by: [] });
-        a.by.push({ id: v.id, en: v.en, kr: v.kr, pct: r.pct, chg: r.chg, period: v.period });
+        a.by.push({ id: v.id, en: v.en, kr: v.kr, pct: r.pct, chg: r.chg, period: v.period, late: v.late || 0 });
       });
     });
     var addV = cs.add ? cs.add.v : 50;
@@ -1396,9 +1400,9 @@
       m.cnt = a.by.length;
       m.avgw = M.mean(a.by.map(function(b){ return b.pct || 0; }));
       m.cont = a.by.filter(function(b){ return b.chg !== 'new' && b.chg !== undefined && b.chg !== null; }).length;
-      a.newBy = a.by.filter(function(b){ return b.chg === 'new'; });
-      a.addBy = a.by.filter(function(b){ return isNum(b.chg) && b.chg >= addV; });
-      a.cutBy = a.by.filter(function(b){ return isNum(b.chg) && b.chg < 0; });
+      a.newBy = a.by.filter(function(b){ return b.chg === 'new' && !b.late; });
+      a.addBy = a.by.filter(function(b){ return isNum(b.chg) && b.chg >= addV && !b.late; });
+      a.cutBy = a.by.filter(function(b){ return isNum(b.chg) && b.chg < 0 && !b.late; });
       m.chg = a.newBy.length * 2 + a.addBy.length;
       a.m = m;
       a.fails = []; a.nas = [];

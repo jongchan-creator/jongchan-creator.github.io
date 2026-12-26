@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════
-   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v24
+   NEWNORMAL 데이터 프록시 (Cloudflare Worker) v25
    - /kr      : 코스피·코스닥 실시간 지수 (네이버)
    - /news    : 경제 뉴스 헤드라인 (매경·한경·연합 RSS)
    - /rates   : 미국 국채 수익률 (재무부 공식 API)
@@ -31,6 +31,10 @@
        SEC_UA        (꼭 필요) SEC 가 요구하는 '보내는 사람' 표시. 예) Hong Gildong hong@example.com
                      SEC 는 이름과 연락처가 없는 요청을 막는다(403). /sec13f 만 쓴다.
        OPENFIGI_KEY  (선택) OpenFIGI 무료 키. 없어도 되지만 넣으면 한 번에 100개씩 티커를 찾는다(없으면 10개).
+
+   v25 변경 (2026-12-27) — 새 분기 자동 반영 점검에서 나온 두 가지 (§0-BZ)
+   ① 나중에 '더 알린 종목'(13F-HR/A NEW HOLDINGS — 비공개로 두었던 종목을 뒤에 밝힘)을 그 분기 표에 더한다. 답의 adds = 더한 신고 수
+   ② SEC 가 잠시 막혀 지난 분기 비교 같은 일부를 못 읽었으면 답에 part:1 을 달고 6시간 기억을 시키지 않는다 — 사이트가 1시간 뒤 다시 묻는다
 
    v24 변경 (2026-12-26) — 13F 를 내는 회사가 바뀌어도 최신 분기를 찾아간다 (§0-BY)
               · /sec13f : 최신 분기에 '다른 회사가 대신 신고했다'는 알림(13F-NT)만 있으면, 그 알림에 적힌 회사의 13F 를 찾아 그 안에서
@@ -560,14 +564,23 @@ export default {
             list.push({ form: forms[i], acc: rec.accessionNumber[i], filed: rec.filingDate[i] || '', period: (rec.reportDate && rec.reportDate[i]) || '', file: (rec.fileNumber && rec.fileNumber[i]) || '' });
           return list.sort((a, b) => b.period.localeCompare(a.period) || b.filed.localeCompare(a.filed));
         };
-        /* 그 분기의 표 — 통째로 다시 낸 수정 신고가 있으면 그것, 없으면 처음 낸 13F-HR */
+        let part = false;   /* v25 — SEC 가 잠시 막혀 일부를 못 읽었다(답을 오래 기억하지 않게) */
+        /* 그 분기의 표 — 통째로 다시 낸 수정 신고가 있으면 그것, 없으면 처음 낸 13F-HR.
+           v25: 그 뒤에 종목을 더 알린 수정 신고(NEW HOLDINGS)는 f.adds 에 모아 readTable 이 더한다 */
         const pick = async (n, list, period) => {
           const f = list.find(x => x.form === '13F-HR' && x.period === period);
           if (!f) return null;
-          for (const a of list.filter(x => x.form === '13F-HR/A' && x.period === period && x.filed >= f.filed).slice(0, 3)) {
-            try { const r = await get(dirOf(n, a.acc) + 'primary_doc.xml'); if (r.ok && /amendmentType>\s*RESTATEMENT/i.test(await r.text())) return a; } catch (e) {}
+          const adds = [];
+          for (const a of list.filter(x => x.form === '13F-HR/A' && x.period === period && x.filed >= f.filed).slice(0, 4)) {
+            try {
+              const r = await get(dirOf(n, a.acc) + 'primary_doc.xml');
+              if (!r.ok) { if (r.status >= 500) part = true; continue; }
+              const doc = await r.text();
+              if (/amendmentType>\s*RESTATEMENT/i.test(doc)) return Object.assign({}, a, { adds });
+              if (/amendmentType>\s*NEW HOLDINGS/i.test(doc)) adds.push(a);
+            } catch (e) { part = true; }
           }
-          return f;
+          return Object.assign({}, f, { adds });
         };
         const readTable = async (n, f, seq) => {
           const dir = dirOf(n, f.acc), ix = await get(dir + 'index.json');
@@ -579,7 +592,20 @@ export default {
             const tr = await get(dir + it.name);
             if (!tr.ok) continue;
             const rows = parse13F(await tr.text(), f.filed, seq);
-            if (rows.size) return { dir, rows, f };
+            if (!rows.size) continue;
+            let adds = 0;
+            for (const a of f.adds || []) {   /* v25 — 뒤에 더 알린 종목. 원래 표에 똑같은 줄이 이미 있으면 두 번 더하지 않는다 */
+              try {
+                const t = await readTable(n, a, seq);
+                for (const [k, x] of t.rows) {
+                  const o = rows.get(k);
+                  if (!o) rows.set(k, x);
+                  else if (o.shares !== x.shares || o.value !== x.value) { o.value += x.value; o.shares += x.shares; }
+                }
+                adds++;
+              } catch (e) { if (e.message !== 'no_table') part = true; }
+            }
+            return { dir, rows, f, adds };
           }
           throw new Error('no_table');
         };
@@ -587,25 +613,27 @@ export default {
         let ntBy = [];
         const readVia = async nt => {
           const doc = await get(dirOf(cikN, nt.acc) + 'primary_doc.xml');
-          if (!doc.ok) return null;
+          if (!doc.ok) { if (doc.status >= 500) part = true; return null; }
           const by = mgrs13F(await doc.text(), 'otherManager');
           ntBy = by.map(m => m.name).filter(Boolean).slice(0, 4);
           for (const m of by.slice(0, 4)) {
             let c = m.cik;
             if (!c && m.file) {   /* 알림에는 보통 SEC 파일 번호(028-…)만 있다 → 회사 번호(CIK) */
               const a = await get('https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&filenum=' + encodeURIComponent(m.file) + '&type=13F-NT&owner=include&count=10&output=atom');
+              if (a.status >= 500) part = true;
               c = a.ok ? ((/<cik>\s*(\d+)/i.exec(await a.text()) || [])[1] || '') : '';
             }
             if (!c || parseInt(c, 10) === parseInt(cikN, 10)) continue;
             const sr = await get('https://data.sec.gov/submissions/CIK' + c.padStart(10, '0') + '.json');
-            if (!sr.ok) continue;
+            if (!sr.ok) { if (sr.status >= 500) part = true; continue; }
             const so = await sr.json(), f = await pick(c, list13F(so), nt.period);
             if (!f) continue;
             const pd = await get(dirOf(c, f.acc) + 'primary_doc.xml');
+            if (pd.status >= 500) part = true;
             const me = pd.ok && mgrs13F(await pd.text(), 'otherManager2').find(x => x.seq && ((nt.file && x.file === nt.file) || (x.cik && parseInt(x.cik, 10) === parseInt(cikN, 10))));
             if (!me) continue;    /* 그 회사 신고에 이 운용사가 없다(다른 관계로 적힌 회사) */
             try { const t = await readTable(c, f, me.seq); t.via = { cik: c.padStart(10, '0'), name: so.name || m.name }; return t; }
-            catch (e) { if (e.message === 'sec_forbidden') throw e; }
+            catch (e) { if (e.message === 'sec_forbidden') throw e; part = true; }
           }
           return null;
         };
@@ -628,7 +656,7 @@ export default {
           try { t = own ? await readTable(cikN, await pick(cikN, list, p)) : await readVia(list.find(x => x.form === '13F-NT' && x.period === p)); }
           catch (e) {
             const m = String((e && e.message) || e);
-            if (cur) break;
+            if (cur) { part = true; break; }
             if (own || m === 'sec_forbidden') return fail(m === 'sec_forbidden' ? m : 'table_error', { detail: m });
           }
           if (!cur) { if (t) cur = t; else miss = p; if (cur && !wantDiff) break; continue; }
@@ -651,11 +679,13 @@ export default {
           }
           return { name: x.name, cls: x.cls, cusip: x.cusip, pc: x.pc, value: Math.round(x.value), shares: x.shares, pct: total ? r1(x.value / total * 100) : 0, chg };
         });
-        const out = { ok: true, v: 24, cik: cik10, name: (sub && sub.name) || '', form: picks[0].form, acc: picks[0].acc,
+        const out = { ok: true, v: 25, cik: cik10, name: (sub && sub.name) || '', form: picks[0].form, acc: picks[0].acc,
           period: picks[0].period, filed: picks[0].filed, url: cur.dir, total: Math.round(total), count: all.length, holdings,
           sold: [], prev: null, newCount: 0, soldCount: 0 };
         if (cur.via) out.via = cur.via;
         if (miss) out.nt = { period: miss, by: ntBy };
+        if (cur.adds) out.adds = cur.adds;
+        if (part) out.part = 1;
         if (pm) {
           const ptotal = [...pm.values()].reduce((t, x) => t + x.value, 0);
           const gone = [...pm.entries()].filter(([k]) => !cur.rows.has(k)).map(([, x]) => x).sort((a, b) => b.value - a.value);
@@ -664,7 +694,7 @@ export default {
           out.newCount = all.filter(x => !pm.has(keyOf(x))).length;
           out.prev = { period: picks[1].period, filed: picks[1].filed, total: Math.round(ptotal), count: pm.size };
         }
-        return json(out, 21600);   /* 6시간 — 13F 는 분기에 한 번 바뀐다 */
+        return json(out, part ? 0 : 21600);   /* 6시간 — 13F 는 분기에 한 번 바뀐다. 일부만 읽었으면 기억시키지 않는다 */
       }
 
       /* ── 🆕 CUSIP → 티커 (OpenFIGI) ──

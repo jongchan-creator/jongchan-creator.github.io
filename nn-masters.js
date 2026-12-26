@@ -34,6 +34,13 @@
      ⑤ 2026-12-26 (§0-BY · v9) — 13F 를 내는 회사가 바뀌어 옛 분기에 멈춘 세 사람(애크먼 · 아인혼 · 막스)
         이름표의 번호를 새 회사로 바꾸고, 다른 회사가 대신 신고한 분기는 worker.js v24 가 따라간다(답의 via). 늦은 자료는 '2025년 3분기 자료'처럼 적는다
 
+     ⑥ 2026-12-27 (§0-BZ · v10) — 새 분기 자동 반영 점검에서 나온 것
+        · 켜 둔 화면도 스스로 다시 본다(10분마다 · 창으로 돌아올 때 — 12시간 지난 것만). 예전에는 사이트를 새로 열 때 한 번뿐이었다
+        · SEC 가 잠시 막거나 못 받은 사람은 잠시 뒤 스스로 다시 받는다 · 지난 분기 비교를 못 받은 답(part)은 1시간 뒤 다시
+        · 마감일은 주말 · 미국 휴일이면 다음 영업일(2027년 2월은 14일이 아니라 16일) · 한국 시각으로 다음 날 낮부터 '지난 분기'로 센다
+        · 신고를 그만둔 사람(버리)은 '아직 없음'과 따로 세고, 리서치의 '이번 분기 신규'에 옛 신고를 섞지 않는다(views 의 late)
+        · 못 찾은 티커는 2주 뒤, 찾은 티커는 분기가 바뀌면 다시 묻는다(새 상장 · 티커 바뀜)
+
    window.__nnMasters = { render, refresh(force), open(id), edit(section), list(), data(cik), views() }   ← views: v6 (리서치 구루 갈래)
    window.__nnCompany = { open(tk), close(), get(tk) → Promise, peek(tk) }
    로딩: … → nn-ticker.js → nn-masters.js → nn-notes.js
@@ -44,6 +51,10 @@
 
   var KEY = 'nn_masters_v2', OLD_KEY = 'nn_masters_v1', CACHE_KEY = 'nn_si_cache_v1', TK_KEY = 'nn_si_tk_v1';
   var STALE = 12 * 3600e3, FIGI_GAP = 2700;
+  /* v10 — 일부만 받은 답은 1시간 · 못 받은 사람은 10분 · SEC 가 막으면 모두 15분 쉬었다 다시 · 켜 둔 화면은 10분마다 본다 */
+  var PART_STALE = 3600e3, FAIL_WAIT = 10 * 60e3, BLOCK_WAIT = 15 * 60e3, TICK = 10 * 60e3, TK_MISS = 14 * 86400e3;
+  /* 신고하는 회사가 바뀐 번호 — 번호로 직접 넣은 카드도 새 회사로 이어 준다 */
+  var MOVED = { '0001336528':'0002026053', '0001079114':'0001489933' };
   var TAGS = ['가치', '성장', '매크로', '행동주의', '역발상', '기관'];
   var DEFAULT = ['druckenmiller', 'smith', 'coleman', 'buffett', 'ackman', 'wood', 'soros', 'burry', 'dalio'];
 
@@ -91,7 +102,7 @@
     ackman: '몇 안 되는 우량 기업에 크게 투자하고, 필요하면 경영에 목소리를 내는 행동주의 투자자입니다. 보통 10개 안팎의 종목만 들고 있습니다. 2026년부터는 상장한 회사(퍼싱스퀘어)가 신고해, 자기 회사 주식도 목록과 총액에 들어 있습니다.',
     wood: 'AI · 로봇 · 유전자 편집 · 핀테크 같은 ‘파괴적 혁신’ 기업에 집중하는 ARK 인베스트의 창업자입니다. 오르내림이 큰 성장주가 많습니다.',
     soros: '재귀성 이론(시장의 믿음이 현실을 바꾸고, 바뀐 현실이 다시 가격에 반영된다)으로 유명한 매크로 투자의 전설입니다. 지금은 소로스 가족과 재단의 자금을 굴립니다.',
-    burry: '2008년 금융위기 직전 미국 주택시장 붕괴에 베팅한 영화 ‘빅쇼트’의 주인공입니다. 남들이 외면한 종목을 사거나, 하락에 거는 옵션(풋)을 쓰는 역발상 투자자입니다.',
+    burry: '2008년 금융위기 직전 미국 주택시장 붕괴에 베팅한 영화 ‘빅쇼트’의 주인공입니다. 남들이 외면한 종목을 사거나, 하락에 거는 옵션(풋)을 쓰는 역발상 투자자입니다. 2025년 11월 운용사 등록을 거둬, 2025년 3분기가 마지막 신고입니다.',
     dalio: '세계 최대 헤지펀드 브리지워터를 세운 매크로 투자자로, 어떤 경기에도 버티게 나눠 담는 ‘올웨더’ 전략으로 유명합니다. 경영에서는 물러났고, 이 목록은 브리지워터 회사의 보유 내역입니다.',
     klarman: '가치투자 고전 『안전마진』의 저자입니다. 충분히 싸게 살 기회가 없으면 현금을 쥐고 오래 기다리는 것으로 유명합니다.',
     lilu: '찰리 멍거가 직접 돈을 맡긴 투자자입니다. 아주 적은 수의 종목에 오래 집중합니다.',
@@ -192,22 +203,31 @@
          : ['아주 넓게', '지수처럼 넓게 나눠 담았습니다'];
   }
   function initials(en){ var p = String(en || '?').replace(/[^A-Za-z가-힣 ]/g, ' ').trim().split(/\s+/); return ((p[0] || '?').charAt(0) + (p.length > 1 ? p[p.length - 1].charAt(0) : '')).toUpperCase(); }
-  /* 이번에 나와 있어야 할 분기 — 분기 말 + 45일(13F 마감)이 지난 가장 최근 분기 */
+  /* 13F 마감이 지나 한국에서 볼 수 있는 때 — 분기 말 + 45일, 주말 · 미국 휴일(2월 셋째 월요일)이면 다음 영업일.
+     미국 저녁까지 받으므로 한국은 다음 날 낮 12시로 본다 (v10 — 예전에는 45일만 세어 마감 전에 '지난 분기'라고 했다) */
+  function dueAt(end){
+    var d = new Date(end.getFullYear(), end.getMonth(), end.getDate() + 45);
+    while (d.getDay() === 0 || d.getDay() === 6 || (d.getMonth() === 1 && d.getDay() === 1 && d.getDate() >= 15 && d.getDate() <= 21)) d.setDate(d.getDate() + 1);
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12);
+  }
+  /* 이번에 나와 있어야 할 분기 — 마감이 지난 가장 최근 분기 */
   function expectedPeriod(){
     var now = new Date(), y = now.getFullYear();
     for (var yy = y; yy >= y - 1; yy--){
       var ends = [new Date(yy, 11, 31), new Date(yy, 8, 30), new Date(yy, 5, 30), new Date(yy, 2, 31)];
-      for (var i = 0; i < ends.length; i++) if (now - ends[i] >= 45 * 86400e3) return dstr(ends[i]);
+      for (var i = 0; i < ends.length; i++) if (now >= dueAt(ends[i])) return dstr(ends[i]);
     }
     return '';
   }
 
   /* 2026-12-26 (§0-BY) — 늦은 자료의 꼬리표. 한 분기 늦으면 '지난 분기', 더 옛것이면 몇 년 몇 분기 자료인지 그대로
      (예전에는 3년 전 자료도 '지난 분기'라고 적었다). 최신이면 빈 글 */
+  function qGap(p, e){ var a = qOf(p), b = qOf(e); return a && b ? (b.y - a.y) * 4 + (b.q - a.q) : 0; }
+  function lateQ(p){ return Math.max(0, qGap(p, expectedPeriod())); }   /* 나와 있어야 할 분기보다 몇 분기 늦나 (0 = 최신) */
   function oldTxt(p){
-    var e = expectedPeriod(), a = qOf(p), b = qOf(e);
-    if (!a || !b || p >= e) return '';
-    return (b.y - a.y) * 4 + (b.q - a.q) <= 1 ? '지난 분기' : a.y + '년 ' + a.q + '분기 자료';
+    var n = lateQ(p), a = qOf(p);
+    if (!n) return '';
+    return n <= 1 ? '지난 분기' : a.y + '년 ' + a.q + '분기 자료';
   }
   /* 다른 회사가 대신 신고한 자료면 그 회사 이름 — 'BROOKFIELD Corp /ON/' → 'Brookfield Corp' */
   function viaName(d){ return d && d.via && d.via.name ? nameCase(String(d.via.name).replace(/\s*\/[A-Z]{2,3}\/?\s*$/, '')) : ''; }
@@ -263,7 +283,7 @@
   function full(it){
     var d = DIRI[it.id], m;
     if (d) m = { id: d.id, cik: d.cik, en: d.en, kr: it.kr || d.kr, corp: d.corp, tag: d.tag, img: it.img || d.img || '', bio: d.bio, dir: true, manual: false };
-    else m = { id: it.id, cik: it.cik ? cik10(it.cik) : '', en: it.en || it.kr || '이름 없음', kr: it.kr || '', corp: it.corp || '', tag: it.tag || '', img: it.img || '', bio: it.bio || '', dir: false, manual: !!it.manual };
+    else m = { id: it.id, cik: it.cik ? (MOVED[cik10(it.cik)] || cik10(it.cik)) : '', en: it.en || it.kr || '이름 없음', kr: it.kr || '', corp: it.corp || '', tag: it.tag || '', img: it.img || '', bio: it.bio || '', dir: false, manual: !!it.manual };
     if (m.manual) m.cik = '';
     var port = d ? FB[d.id] : it.port;
     m.fb = port && port.length ? { p: d ? FB_PERIOD : '', h: port } : null;
@@ -283,8 +303,8 @@
     d.total *= 1000; if (d.prev) d.prev.total *= 1000;
     (d.holdings || []).concat(d.sold || []).forEach(function(h){ h.value *= 1000; });
   }
-  function cachePut(cik, d){
-    var c = cacheAll(); c[cik] = { at: Date.now(), d: d };
+  function cachePut(cik, d, again){
+    var c = cacheAll(); c[cik] = again ? { at: Date.now(), d: d, again: 1 } : { at: Date.now(), d: d };
     var keys = Object.keys(c);
     if (keys.length > 40){
       var keep = {}; getList().list.forEach(function(it){ var m = full(it); if (m.cik) keep[m.cik] = 1; });
@@ -296,19 +316,32 @@
   /* ── 티커 ── */
   var tkMap = null;
   function tkAll(){ if (!tkMap){ tkMap = jget(TK_KEY, {}); if (!tkMap || typeof tkMap !== 'object') tkMap = {}; } return tkMap; }
-  function tkOf(cusip){ cusip = String(cusip || '').toUpperCase(); if (SEED[cusip]) return SEED[cusip]; var v = tkAll()[cusip]; return typeof v === 'string' ? v : null; }
+  function tkOf(cusip){ cusip = String(cusip || '').toUpperCase(); if (SEED[cusip]) return SEED[cusip]; var v = tkAll()[cusip]; return typeof v === 'string' ? v.replace('~', '') : typeof v === 'number' ? '' : null; }
   function shortName(n){
     var s = String(n || '').replace(/\b(INC|CORP|CORPORATION|CO|LTD|PLC|N\.?V|S\.?A|HLDGS?|HOLDINGS?|GROUP|COM|NEW|DEL|CL [A-Z]|THE|LP|L\.P|AG|SE|ADR|SPONSORED|ETF|TR)\b\.?/gi, ' ').replace(/[^A-Za-z0-9&\- ]/g, ' ').replace(/\s+/g, ' ').trim();
     s = s.split(' ').slice(0, 2).join(' ') || String(n || '').slice(0, 10);
     return s.toLowerCase().replace(/\b[a-z]/g, function(c){ return c.toUpperCase(); }).slice(0, 14);
   }
   function holdLabel(h){ var t = tkOf(h.cusip); return t || shortName(h.name); }
+  /* v10 — 다시 물어볼 티커인가. 기억: 'AAPL' = 찾음 · 'AAPL~' = 찾았지만 분기가 바뀌어 다시 확인할 것 · 숫자 = 못 찾은 때 · '' = 못 찾음(예전 판) */
+  function tkAsk(cusip){
+    if (SEED[cusip]) return false;
+    var v = tkAll()[cusip];
+    if (typeof v === 'string') return !v || v.slice(-1) === '~';
+    return !(typeof v === 'number' && Date.now() - v < TK_MISS);
+  }
+  function tkQuarter(){   /* 새 분기로 넘어가면 아는 티커를 한 번씩 다시 확인한다(티커를 바꾼 회사) */
+    var m = tkAll(), e = expectedPeriod();
+    if (!e || m['@q'] === e) return;
+    if (m['@q']) Object.keys(m).forEach(function(c){ if (c !== '@q' && typeof m[c] === 'string' && m[c] && m[c].slice(-1) !== '~') m[c] += '~'; });
+    m['@q'] = e; lsSet(TK_KEY, JSON.stringify(m));
+  }
   var figiQ = [], figiBusy = false, figiNext = 0, figiOff = false;
   function needTk(d){
     if (!d || figiOff) return;
     (d.holdings || []).concat(d.sold || []).forEach(function(h){
       var c = String(h.cusip || '').toUpperCase();
-      if (c && tkOf(c) === null && figiQ.indexOf(c) < 0) figiQ.push(c);
+      if (c && tkAsk(c) && figiQ.indexOf(c) < 0) figiQ.push(c);
     });
     pumpFigi();
   }
@@ -323,7 +356,7 @@
         .then(function(j){
           if (j && j.ok && j.map){
             var m = tkAll();
-            batch.forEach(function(c){ var v = j.map[c]; m[c] = v && v.t ? String(v.t) : ''; });
+            batch.forEach(function(c){ var v = j.map[c], was = tkOf(c); m[c] = v && v.t ? String(v.t) : (was || Date.now()); });   /* 못 찾으면 알던 것을 두고, 없으면 물어본 때를 적는다 */
             lsSet(TK_KEY, JSON.stringify(m));
             figiNext = Date.now() + FIGI_GAP;
             renderSoon();
@@ -337,15 +370,20 @@
   }
 
   /* ── 받기 ── */
-  var runQ = [], running = false, forceAt = 0;
+  var runQ = [], running = false, forced = {}, failAt = {}, blockTill = 0;
   var st = { open: '', busy: {}, err: {}, ws: '', checkedAt: 0 };
   function refresh(force){
     if (!W()){ st.ws = 'none'; paintStatus(); return; }
-    if (force){ forceAt = Date.now(); figiOff = false; if (st.ws !== 'ok') st.ws = ''; }
+    if (force){ failAt = {}; blockTill = 0; figiOff = false; if (st.ws !== 'ok') st.ws = ''; }
+    tkQuarter();
     getList().list.forEach(function(it){
       var m = full(it); if (!m.cik) return;
       var c = cacheGet(m.cik);
-      if (force || !c || Date.now() - c.at > STALE){ if (runQ.indexOf(m.cik) < 0 && !st.busy[m.cik]) runQ.push(m.cik); }
+      if (force) forced[m.cik] = 1;
+      if (force || !c || Date.now() - c.at > (c.again || c.d.part ? PART_STALE : STALE)){
+        if (!force && (Date.now() < blockTill || Date.now() - (failAt[m.cik] || 0) < FAIL_WAIT)) return;   /* 방금 못 받았으면 조금 쉰다 */
+        if (runQ.indexOf(m.cik) < 0 && !st.busy[m.cik]) runQ.push(m.cik);
+      }
       else needTk(c.d);
     });
     paintStatus();
@@ -357,14 +395,20 @@
     running = true;
     var cik = runQ.shift();
     st.busy[cik] = 1; renderSoon();
-    fetchOne(cik, forceAt && Date.now() - forceAt < 120000).then(function(res){
+    var hard = !!forced[cik]; delete forced[cik];
+    fetchOne(cik, hard).then(function(res){
       delete st.busy[cik];
       st.checkedAt = Date.now();
-      if (res.ok){ cachePut(cik, res.d); delete st.err[cik]; st.ws = 'ok'; needTk(res.d); }
+      if (res.ok){
+        /* 일부만 읽힌 답(part)이나 대신 신고한 곳을 못 찾은 답(nt)이 더 나은 옛 답을 덮지 않게 — 옛 답을 두고 1시간 뒤 다시 */
+        var c = cacheGet(cik), keep = c && !c.d.part && (res.d.part ? c.d.period >= res.d.period : res.d.nt && c.d.period > res.d.period);
+        cachePut(cik, keep ? c.d : res.d, keep);
+        delete st.err[cik]; delete failAt[cik]; st.ws = 'ok'; needTk(res.d);
+      }
       else {
-        st.err[cik] = res.error;
+        st.err[cik] = res.error; failAt[cik] = Date.now();
         if (res.error === 'old'){ st.ws = 'old'; runQ = []; }
-        else if (res.error === 'sec_forbidden'){ st.ws = 'forbidden'; st.uaSet = !!res.uaSet; runQ = []; }
+        else if (res.error === 'sec_forbidden'){ st.ws = 'forbidden'; st.uaSet = !!res.uaSet; runQ = []; blockTill = Date.now() + BLOCK_WAIT; }
         else if (res.error === 'net' && st.ws !== 'ok') st.ws = 'error';
       }
       renderSoon();
@@ -463,6 +507,8 @@
   function tile(k, v, sub, tip){
     return '<div class="sid-tile"' + (tip ? ' title="' + esc(tip) + '"' : '') + '><span class="k">' + k + '</span><b class="v">' + v + '</b>' + (sub ? '<span class="s">' + sub + '</span>' : '') + '</div>';
   }
+  /* 견준 신고가 바로 앞 분기가 아니면(한동안 신고를 쉰 곳) '지난 분기'라고 하지 않는다 */
+  function gapWord(d){ return d.prev && qGap(d.prev.period, d.period) > 1 ? '직전 신고' : '지난 분기'; }
   function quarterLine(m, v, d){
     if (!d.prev) return '';
     var R = v.rows, items = [], lb = function(r){ return esc(r.lb); };
@@ -476,7 +522,7 @@
     if (d.sold && d.sold.length) items.push('<span class="sid-q sold"><b>✕ 모두 팖</b> ' + d.sold.slice(0, 3).map(function(x, k){ return '<button type="button" class="sid-sold" data-co-sold="' + k + '" title="' + esc(nameCase(x.name)) + ' — 기업 정보">' + esc(holdLabel(x)) + '</button>'; }).join(' · ')
       + (d.soldCount > 3 ? ' <i>등 ' + d.soldCount + '종목</i>' : '') + '</span>');
     return '<div class="sid-qs"><span class="sid-qs-h">이번 분기 한눈에</span>'
-      + (items.length ? items.join('') : '<span class="sid-q">상위 종목 구성은 지난 분기와 거의 같습니다.</span>') + '</div>';
+      + (items.length ? items.join('') : '<span class="sid-q">상위 종목 구성은 ' + gapWord(d) + '와 거의 같습니다.</span>') + '</div>';
   }
   function detailHTML(m, lim){
     var L = getList(), v = view(m), d = v.d, live = v.mode === 'live';
@@ -507,7 +553,7 @@
         + tile('보유 종목', d.count + '개', '미국 상장 주식 · 옵션', '13F 에 적힌 종목 수입니다(같은 종목은 하나로 셌습니다).')
         + tile('신고한 총액', money(d.total), krw(d.total) + '<span class="fx"> · 1달러 ' + Math.round(fxRate()).toLocaleString('ko-KR') + '원</span>', '13F 에 적힌 평가액의 합계입니다. 원화는 홈 · MACRO 와 같은 환율로 셈했습니다.')
         + tile('쏠림 정도', c[0] + ' <em>상위 10개 ' + pctTxt(t10) + '</em>', c[1], '상위 10종목이 신고 총액에서 차지하는 몫입니다.')
-        + (d.prev ? tile('지난 분기와 비교', '새로 ' + d.newCount + ' · 모두 매도 ' + d.soldCount, esc(qLabel(d.prev.period)) + '(' + md(d.prev.period) + ') 대비', '새로 산 종목 수와, 지난 분기에 있다가 이번에 하나도 남기지 않은 종목 수입니다.')
+        + (d.prev ? tile(gapWord(d) + '와 비교', '새로 ' + d.newCount + ' · 모두 매도 ' + d.soldCount, esc(qLabel(d.prev.period)) + '(' + md(d.prev.period) + ') 대비', '새로 산 종목 수와, ' + gapWord(d) + '에 있다가 이번에 하나도 남기지 않은 종목 수입니다.')
                   : tile('지난 분기와 비교', '—', '비교할 이전 신고가 없습니다'))
         + '</div>';
       h += quarterLine(m, v, d);
@@ -521,7 +567,7 @@
     if (rows.length){
       var cols = rowsCols(), per = Math.ceil(rows.length / cols);
       h += '<div class="sid-lbl">TOP HOLDINGS<span>' + (live
-            ? '상위 ' + all.length + '종목 · <b>비중</b> = 신고 총액 중 차지하는 몫 · <b>▲ ▼</b> = 지난 분기보다 <b>주식 수</b>를 늘렸나 줄였나(주가 변화 아님) · <b>티커를 누르면 기업 정보</b>'
+            ? '상위 ' + all.length + '종목 · <b>비중</b> = 신고 총액 중 차지하는 몫 · <b>▲ ▼</b> = ' + gapWord(d) + '보다 <b>주식 수</b>를 늘렸나 줄였나(주가 변화 아님) · <b>티커를 누르면 기업 정보</b>'
             : v.mode === 'demo' ? '예시 값' : '직접 적은 값') + '</span></div>';
       h += '<div class="sid-rows" role="table" aria-label="' + esc(m.en) + ' 보유 상위 종목" style="grid-template-columns:repeat(' + cols + ',minmax(0,1fr));grid-template-rows:repeat(' + per + ',auto)">'
         + rows.map(function(r, i){
@@ -1003,12 +1049,12 @@
   function paintStatus(){
     var el = $('siStatus'); if (!el) return;
     var L = getList(), w = W(), html = '', cls = '';
-    var periods = [], lastAt = 0, behind = 0, live = 0, exp = expectedPeriod();
+    var periods = [], lastAt = 0, behind = 0, gone = 0, live = 0, exp = expectedPeriod();
     var busy = Object.keys(st.busy).length + runQ.length;
     L.list.forEach(function(it){
       var m = full(it); if (!m.cik) return;
       var c = cacheGet(m.cik); if (!c) return;
-      live++; periods.push(c.d.period); if (c.at > lastAt) lastAt = c.at; if (c.d.period < exp) behind++;
+      live++; periods.push(c.d.period); if (c.at > lastAt) lastAt = c.at; var n = lateQ(c.d.period); if (n > 1) gone++; else if (n) behind++;
     });
     periods.sort();
     var top = periods[periods.length - 1] || '';
@@ -1021,7 +1067,8 @@
       html = (top ? '<b>' + esc(qLabel(top)) + '</b> 13F 까지 반영' : (busy ? '13F 를 받는 중' : 'SEC 13F 공시'))
         + (lastAt ? ' · ' + esc(ago(lastAt)) + ' 확인' : '')
         + (busy ? ' · <span class="si-spin"></span> ' + busy + '명 받는 중' : '')
-        + (!busy && behind && top ? ' · ' + behind + '명은 ' + esc(qLabel(exp)) + ' 공시가 아직 없음' : '');
+        + (!busy && behind && top ? ' · ' + behind + '명은 ' + esc(qLabel(exp)) + ' 공시가 아직 없음' : '')
+        + (!busy && gone ? ' · ' + gone + '명은 새 공시가 끊김' : '');
     }
     el.innerHTML = html; el.className = 'si-status' + (cls ? ' ' + cls : '');
     var rb = $('siRefresh'); if (rb) rb.classList.toggle('spin', !!busy);
@@ -1539,7 +1586,7 @@
         var same = (q.cusip && r.cusip) ? (r.cusip === q.cusip && (r.pc || '') === (q.pc || '')) : (q.tk && r.tk && coTk(r.tk) === q.tk && !r.pc && !q.pc);
         if (same) hit = r; return same;
       });
-      if (hit) out.push({ m: m, pct: hit.pct, mode: v.mode });
+      if (hit) out.push({ m: m, pct: hit.pct, mode: v.mode, old: v.mode === 'live' && lateQ(v.period) ? qLabel(v.period) : '' });
     });
     return out.sort(function(a, b){ return b.pct - a.pct; });
   }
@@ -1641,7 +1688,7 @@
     var list = coWith(c.q, c.me && c.me.m && c.me.m.id);
     if (!list.length) return '<div class="co-with"><span class="co-h">함께 담은 투자자</span><span class="co-dim">내 목록의 다른 투자자 상위 종목에는 없습니다</span></div>';
     return '<div class="co-with"><span class="co-h">함께 담은 투자자</span>' + list.slice(0, 5).map(function(x){
-      return '<button type="button" class="co-who" data-co-who="' + esc(x.m.id) + '" title="' + esc(x.m.en) + ' 상세 열기">' + esc(x.m.kr || x.m.en) + ' <b>' + pctTxt(x.pct) + '</b>' + (x.mode !== 'live' ? '<i>예시</i>' : '') + '</button>';
+      return '<button type="button" class="co-who" data-co-who="' + esc(x.m.id) + '" title="' + esc(x.m.en) + ' 상세 열기">' + esc(x.m.kr || x.m.en) + ' <b>' + pctTxt(x.pct) + '</b>' + (x.mode !== 'live' ? '<i>예시</i>' : x.old ? '<i>' + esc(x.old) + '</i>' : '') + '</button>';
     }).join('') + (list.length > 5 ? '<span class="co-dim">외 ' + (list.length - 5) + '명</span>' : '') + '</div>';
   }
   function coHTML(){
@@ -1874,7 +1921,9 @@
 
   /* 화면 근처에 오면 받기 시작 — 홈을 열자마자 다 부르지 않는다 */
   var started = false;
-  function start(){ if (started) return; started = true; refresh(false); }
+  function start(){ if (started) return; started = true; refresh(false); setInterval(tick, TICK); }
+  /* v10 — 켜 둔 화면도 스스로: 10분마다, 그리고 다른 창에 갔다 돌아올 때. 12시간이 안 지난 사람은 refresh 가 건너뛰므로 SEC 에 더 묻지 않는다 */
+  function tick(){ if (started && !document.hidden && W() && st.ws !== 'old') refresh(false); }
   function watchVisible(){
     var sec = document.querySelector('.masters-section');
     if (!sec) return;
@@ -1925,9 +1974,10 @@
     window.addEventListener('storage', function(e){
       if (!e) return;
       if (e.key === KEY){ LIST = null; render(); }
-      else if (e.key === 'nn_worker_url'){ st.ws = ''; refresh(false); }
+      else if (e.key === 'nn_worker_url'){ st.ws = ''; failAt = {}; blockTill = 0; refresh(false); }
     });
     window.addEventListener('nn:sync', function(){ var v = lsGet(KEY); if (v && LIST && v !== JSON.stringify(LIST)){ LIST = null; render(); } });
+    document.addEventListener('visibilitychange', tick);
     watchVisible();
   }
 
@@ -1938,7 +1988,7 @@
     data: function(cik){ var c = cacheGet(cik10(cik)); return c ? c.d : null; },
     dir: function(){ return DIR.slice(); },
     /* v6 — 리서치 '구루들의 선택'이 쓰는 내 목록의 보유 종목(13F 실제 값은 mode:'live' 만. 예시 값은 'demo') */
-    views: function(){ return getList().list.map(full).map(function(m){ var v = view(m); return { id: m.id, en: m.en, kr: m.kr, corp: m.corp, tag: m.tag, mode: v.mode, period: v.period, at: v.at, rows: v.rows }; }); },
+    views: function(){ return getList().list.map(full).map(function(m){ var v = view(m); return { id: m.id, en: m.en, kr: m.kr, corp: m.corp, tag: m.tag, mode: v.mode, period: v.period, late: v.mode === 'live' ? lateQ(v.period) : 0, at: v.at, rows: v.rows }; }); },
     _state: st
   };
   window.__siRender = function(){ LIST = null; render(); };
