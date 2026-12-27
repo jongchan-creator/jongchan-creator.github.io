@@ -239,7 +239,7 @@
       var more = document.createElement('button');
       more.type = 'button';
       more.className = 'ddrv-more';
-      more.textContent = '외 ' + rest + '건 더 — 종목 카드 · JOURNAL 에서 보기';
+      more.textContent = '외 ' + rest + '건 더 — 종목 카드 · 매매 기록 화면에서 보기';
       more.onclick = function(){ go(list[MAX].kind, list[MAX].id); };
       host.appendChild(more);
     }
