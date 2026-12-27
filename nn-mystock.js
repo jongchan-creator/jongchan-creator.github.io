@@ -21,7 +21,7 @@
      (검색창 · 매매 기록 카드의 티커 · ASSETS 의 ↗ · MACRO 종목 창 · 팔로업 · 종목 분석의 [종목 한 장] 이 모두 여기로 온다)
 
    로딩 순서: … → nn-ticker.js → … → nn-follow.js → nn-mystock.js → nn-calm.js → nn-notes.js
-   window.__nnMine = { open(tk), pop(tk), close(), current(), items(), refresh(), sheet(root, tk) }
+   window.__nnMine = { open(tk), go(tk), current(), items(), refresh(), sheet(root, tk) }
    ══════════════════════════════════════════════════════════════════════ */
 (function(){
   'use strict';
@@ -125,9 +125,8 @@
   var CH = {};                                                    /* 'us:TSLA|1y' → 시세 줄 · null(못 받음) */
   function Sheet(root, tk, opt){
     opt = opt || {};
-    var S = { tk:up(tk), tab:'now', rng:'1y' }, dead = false, it = itemOf(tk);
-    function alive(){ return !dead && document.documentElement.contains(root); }
-    function gone(fn){ if (opt.leave) opt.leave(fn); else fn(); }
+    var S = { tk:up(tk), tab:'now', rng:'1y' }, it = itemOf(tk);
+    function alive(){ return document.documentElement.contains(root); }
     function trades(){ return (window.__nnJournal ? window.__nnJournal.forAsset(S.tk) : []).slice().sort(function(a, b){ return String(b.date || '').localeCompare(String(a.date || '')) || String(b.createdAt || '').localeCompare(String(a.createdAt || '')); }); }
     function conv(){ var C = window.__nnConv; if (!C) return []; try { return (C.forAssetSorted || C.forAsset)(S.tk) || []; } catch(e) { return []; } }
 
@@ -145,7 +144,6 @@
         + '<div class="ms-px"><b>' + px(p, c) + '</b>' + (c !== 'KRW' && p && fx ? '<em>약 ' + won(p * fx) + '</em>' : '')
         +   '<span class="' + (q ? cls(q.chg) : '') + '">' + (q && q.chg != null ? pct(q.chg) + ' 오늘' : '') + '</span>'
         +   '<i>' + (q ? new Date(q.at).toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' }) + ' 시세' : p ? '자산에 적힌 가격' : '시세 받는 중') + '</i></div>'
-        + (opt.close ? '<button type="button" class="ms-x" data-m="close" aria-label="닫기">✕</button>' : '')
         + '</div>';
     }
     function acts(){
@@ -299,29 +297,27 @@
         case 'tab': S.tab = v; draw(); if (root.getBoundingClientRect().top < 0) root.scrollIntoView({ block:'start' }); break;
         case 'rng': S.rng = v; paintChart(); loadChart(); break;
         case 'back': if (opt.back) opt.back(); break;
-        case 'close': if (opt.close) opt.close(); break;
         case 'trade': if (window.__nnJnEditor) window.__nnJnEditor(null, { asset:S.tk, price:'' }); break;
-        case 'jn': gone(function(){ sw('journal'); setTimeout(function(){ if (window.__nnJnOpen) window.__nnJnOpen(id); }, 260); }); break;
+        case 'jn': sw('journal'); setTimeout(function(){ if (window.__nnJnOpen) window.__nnJnOpen(id); }, 260); break;
         case 'conv': if (window.__nnConvEditor) window.__nnConvEditor(null, { asset:S.tk }); break;
-        case 'convgo': gone(function(){ if (window.__nnConvOpen) window.__nnConvOpen(id); }); break;
+        case 'convgo': if (window.__nnConvOpen) window.__nnConvOpen(id); break;
         case 'day': case 'page':
           if (!ST) break;
-          if (!it.study){ gone(function(){ if (ST.addTicker) ST.addTicker(S.tk, it.nm || ''); }); break; }        /* 공부 목록에 없는 종목 — 추가 창이 채워져 열린다 */
+          if (!it.study){ if (ST.addTicker) ST.addTicker(S.tk, it.nm || ''); break; }        /* 공부 목록에 없는 종목 — 추가 창이 채워져 열린다 */
           var pg = ST.page(S.tk);
-          gone(function(){
-            if (pg) ST.openNote(pg.id); else ST.open(S.tk);                                       /* 목록에서 뺀 종목의 페이지도 openNote 가 되살린다 */
-            if (a === 'day') setTimeout(function(){ ST.today(S.tk); }, pg ? 900 : 420); else if (!pg) setTimeout(function(){ ST.openPage(S.tk); }, 420);
-          }); break;
-        case 'add': gone(function(){ if (ST && ST.addTicker) ST.addTicker(S.tk, it.nm || ''); }); break;
-        case 'note': gone(function(){ if (ST) ST.openNote(id); }); break;
-        case 'stock': gone(function(){ if (ST) ST.open(S.tk); }); break;
-        case 'follow': gone(function(){ sw('research'); setTimeout(function(){ var R = window.__nnResearch; if (R && R.setMode) R.setMode('follow'); if (window.__rxFollow) window.__rxFollow.select(it.market + ':' + symOf(it)); }, 260); }); break;
+          if (pg) ST.openNote(pg.id); else ST.open(S.tk);                                       /* 목록에서 뺀 종목의 페이지도 openNote 가 되살린다 */
+          if (a === 'day') setTimeout(function(){ ST.today(S.tk); }, pg ? 900 : 420); else if (!pg) setTimeout(function(){ ST.openPage(S.tk); }, 420);
+          break;
+        case 'add': if (ST && ST.addTicker) ST.addTicker(S.tk, it.nm || ''); break;
+        case 'note': if (ST) ST.openNote(id); break;
+        case 'stock': if (ST) ST.open(S.tk); break;
+        case 'follow': sw('research'); setTimeout(function(){ var R = window.__nnResearch; if (R && R.setMode) R.setMode('follow'); if (window.__rxFollow) window.__rxFollow.select(it.market + ':' + symOf(it)); }, 260); break;
         case 'co': if (window.__nnCompany) window.__nnCompany.open(S.tk, it.nm || ''); break;
-        case 'assets': gone(function(){ sw('assets'); setTimeout(function(){ var x = document.querySelector('#asNav .as-navbtn[data-sec="stocks"]'); if (x) x.click(); }, 260); }); break;
+        case 'assets': sw('assets'); setTimeout(function(){ var x = document.querySelector('#asNav .as-navbtn[data-sec="stocks"]'); if (x) x.click(); }, 260); break;
         case 'cap': if (window.__nnCapture){ window.__nnCapture.open(); setTimeout(function(){ var ta = document.querySelector('#capOv textarea'); if (ta && !ta.value){ ta.value = S.tk + ' '; try { ta.setSelectionRange(ta.value.length, ta.value.length); } catch(x) {} } }, 80); } break;
-        case 'diary': gone(function(){ sw('daily'); var dd = b.getAttribute('data-day'); setTimeout(function(){ try { if (dd && window.__nnDaily) window.__nnDaily.open(dd); else K.select('daily', id); } catch(x) {} }, 220); }); break;
-        case 'other': var ty = b.getAttribute('data-type'); gone(function(){ sw(ty); setTimeout(function(){ try { if (ty === 'thesis' && window.ThesisApp) window.ThesisApp.open(id); else K.select(ty, id); } catch(x) {} }, 280); }); break;
-        case 'rel': var r = data && data.rel[+b.getAttribute('data-i')]; if (r && r.target && r.target.open) gone(function(){ r.target.open(); }); break;
+        case 'diary': sw('daily'); var dd = b.getAttribute('data-day'); setTimeout(function(){ try { if (dd && window.__nnDaily) window.__nnDaily.open(dd); else K.select('daily', id); } catch(x) {} }, 220); break;
+        case 'other': var ty = b.getAttribute('data-type'); sw(ty); setTimeout(function(){ try { if (ty === 'thesis' && window.ThesisApp) window.ThesisApp.open(id); else K.select(ty, id); } catch(x) {} }, 280); break;
+        case 'rel': var r = data && data.rel[+b.getAttribute('data-i')]; if (r && r.target && r.target.open) r.target.open(); break;
         case 'watch':
           var F = window.__rxFollow; if (!F) break; var k = it.market + ':' + symOf(it);
           if (it.watch) F.remove(k); else { var q = qOf(it); F.add({ market:it.market, sym:symOf(it), name:it.nm, px:q ? q.p : undefined, src:'mine' }); }
@@ -346,8 +342,7 @@
     return {
       tk:function(){ return S.tk; },
       set:function(tk){ var t = root.querySelector('.ms-memo'); if (t){ clearTimeout(tm); save(t); } S.tk = up(tk); it = itemOf(tk); S.tab = S.tab === 'all' ? 'now' : S.tab; draw(); loadQ([it]).then(function(){ if (alive() && S.tk === up(tk)) { paintHead(); if (S.tab === 'now') paintChart(); } }); },
-      draw:draw, head:paintHead,
-      off:function(){ dead = true; root.removeEventListener('click', click); root.removeEventListener('input', input); root.removeEventListener('focusout', blur); }
+      draw:draw, head:paintHead
     };
   }
 
@@ -440,41 +435,20 @@
   setInterval(refreshQ, 60e3);
   function open(tk){
     tk = up(tk); if (!tk) return;
-    popClose();
     if (active()) { select(tk, true); return; }
     G.want = tk; if (typeof window.switchPage === 'function') window.switchPage('mystock');
   }
 
   /* 주소로 들어오거나 뒤로 가기 — tk 가 없으면 목록 */
   function go(tk){
-    popClose(); tk = up(tk); G.mob = tk ? 'det' : 'list';
+    tk = up(tk); G.mob = tk ? 'det' : 'list';
     if (active()){ if (tk) select(tk, false); else mobCls(); return; }
     G.want = tk; if (typeof window.switchPage === 'function') window.switchPage('mystock');
   }
 
-  /* ══════════ 다른 화면 위에 뜨는 창 (다른 안) ══════════ */
-  var ov = null, ps = null, lastF = null;
-  function pop(tk){
-    tk = up(tk); if (!tk) return;
-    if (ov){ ps.set(tk); ov.scrollTop = 0; return; }
-    lastF = document.activeElement;
-    ov = document.createElement('div'); ov.id = 'msOv'; ov.innerHTML = '<div class="ms-pop" role="dialog" aria-modal="true" aria-label="종목 한 장"></div>';
-    document.body.appendChild(ov);
-    ov.addEventListener('mousedown', function(e){ if (e.target === ov) popClose(); });
-    ps = Sheet(ov.firstChild, tk, { close:popClose, leave:function(fn){ popClose(); setTimeout(fn, 200); } });
-    requestAnimationFrame(function(){ if (ov) ov.classList.add('show'); });
-    setTimeout(function(){ var x = ov && ov.querySelector('.ms-x'); if (x) x.focus({ preventScroll:true }); }, 60);
-  }
-  function popClose(){
-    if (!ov) return; var o = ov; ov = null; ps.off(); ps = null; o.classList.remove('show');
-    setTimeout(function(){ if (o.parentNode) o.parentNode.removeChild(o); }, 220);
-    try { if (lastF && lastF.focus) lastF.focus({ preventScroll:true }); } catch(e) {}
-  }
-  document.addEventListener('keydown', function(e){ if (ov && e.key === 'Escape' && !document.querySelector('.hub-modal-ov')){ e.preventDefault(); popClose(); } });
-
   /* ── 바뀌면 다시 ── */
   var t0 = 0;
-  function again(){ clearTimeout(t0); t0 = setTimeout(function(){ if (T() && T().refresh) T().refresh(); if (active() && document.getElementById('msList')){ paintList(); if (G.sheet) G.sheet.draw(); } if (ps) ps.draw(); }, 120); }
+  function again(){ clearTimeout(t0); t0 = setTimeout(function(){ if (T() && T().refresh) T().refresh(); if (active() && document.getElementById('msList')){ paintList(); if (G.sheet) G.sheet.draw(); } }, 120); }
   ['nn:journal','nn:assets','nn:thesis','nn:sync'].forEach(function(k){ window.addEventListener(k, again); });
   window.addEventListener('storage', function(e){ if (!e || /^nn_(assets|journal|conviction|watchlist|hold|wl_memo)/.test(e.key || '')) again(); });
   document.addEventListener('visibilitychange', function(){ if (!document.hidden) refreshQ(); });
@@ -491,7 +465,7 @@
   '#nav-journal:hover,#nav-journal.active{color:#d8c3a2!important;text-shadow:0 0 3px rgba(0,0,0,.85),0 1px 4px rgba(0,0,0,.6),0 0 9px rgba(206,188,161,.8)!important}',
   '#nav-journal .sh{background:linear-gradient(90deg,transparent,#c8a87e,transparent)!important}',
   '#ms-body{margin-top:34px;font-family:var(--nn-font);color:var(--nn-ink)}',
-  '#ms-body button,.ms-pop button{font-family:inherit;cursor:pointer}',
+  '#ms-body button{font-family:inherit;cursor:pointer}',
   '.ms-sum{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin-bottom:22px;border-radius:18px;background:rgba(10,12,12,.86);border:1px solid rgba(255,255,255,.08)}',
   '.ms-sum[hidden]{display:none}',
   '.ms-sum>div{padding:20px 22px;border-left:1px solid rgba(255,255,255,.07);min-width:0}.ms-sum>div:first-child{border-left:0}',
@@ -520,7 +494,6 @@
   '.ms-id{min-width:0;flex:1}.ms-tk{font:700 32px/1.1 Orbitron,var(--nn-font);letter-spacing:.02em}.ms-nm{margin-top:8px;font-size:15px;color:var(--nn-ink-2)}',
   '.ms-tags{display:flex;gap:6px;margin-top:12px}.ms-tags span{padding:4px 11px;border-radius:999px;font-size:12px;font-weight:600;color:var(--nn-ink-2);border:1px solid rgba(255,255,255,.14)}.ms-tags .on{color:#06201e;background:#7fded6;border-color:#7fded6}',
   '.ms-px{text-align:right;font-variant-numeric:tabular-nums}.ms-px b{display:block;font-size:30px;line-height:1.1;font-weight:700;letter-spacing:-.01em}.ms-px em{display:block;margin-top:6px;font-style:normal;font-size:13px;color:var(--nn-ink-3)}.ms-px span{display:inline-block;margin-top:8px;font-size:14px;font-weight:700}.ms-px i{font-style:normal;margin-left:10px;font-size:12px;color:var(--nn-ink-4)}',
-  '.ms-x{flex:none;width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.16);background:transparent;color:var(--nn-ink-2);font-size:15px}.ms-x:hover{color:#fff;border-color:rgba(255,255,255,.4)}',
   '.ms-back{display:none}','#msDet{scroll-margin-top:76px}',
   '.ms-ac{display:flex;flex-wrap:wrap;gap:9px;margin-top:24px}',
   '.ms-ac button,.ms-ct button{padding:11px 17px;border-radius:11px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.04);color:var(--nn-ink);font-size:13.5px;font-weight:600;white-space:nowrap}',
@@ -554,17 +527,14 @@
   '.ms-hide .ms-sum b,.ms-hide .ms-mny b,.ms-hide .ms-mny em,.ms-hide .ms-i .t,.ms-hide .ms-tr .q,.ms-hide .ms-tr .g,.ms-hide .ms-avg{filter:blur(8px)}',
   /* 끼워 온 팔로업 자료 — 형광 연두 대신 이 화면의 옥빛 */
   '.fu-emb .fu-kpi{grid-template-columns:repeat(auto-fill,minmax(190px,1fr));margin-top:0}.fu-emb .fu-fin tr.grp td{color:#7fded6}.fu-emb .fu-er{border-color:rgba(127,222,214,.24);background:rgba(127,222,214,.04)}.fu-emb .fu-qb .c i{background:linear-gradient(180deg,#7fded6,rgba(127,222,214,.35))}.fu-emb .fu-qb .c i.last{background:linear-gradient(180deg,#fff,#7fded6)}.fu-emb .fu-flg a.e b{color:#7fded6}.fu-emb .fu-flg{margin-top:14px}',
-  '#msOv{position:fixed;inset:0;z-index:var(--nn-z-sheet,2900000);overflow-y:auto;overscroll-behavior:contain;padding:5vh 18px 40px;background:rgba(4,4,6,.66);-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);opacity:0;transition:opacity .2s ease}#msOv.show{opacity:1}',
-  '.ms-pop{width:min(980px,100%);margin:0 auto}.ms-pop .ms-s{background:#0d1010;box-shadow:var(--nn-shadow-lg)}',
   '@media (max-width:1180px){.ms-w{grid-template-columns:280px minmax(0,1fr)}.ms-mny{grid-template-columns:repeat(3,minmax(0,1fr))}.ms-sum{grid-template-columns:repeat(3,minmax(0,1fr))}.ms-sum>div:nth-child(4){border-left:0}.ms-two{grid-template-columns:1fr}}',
   '@media (max-width:899px){#ms-body.det .ms-sum{display:none}.ms-w{grid-template-columns:minmax(0,1fr)}.ms-l{position:static}.ms-list{max-height:none}.ms-w.mob-list .ms-d{display:none}.ms-w.mob-det .ms-l{display:none}.ms-w.mob-det .ms-back{display:block}.ms-w:not(.mob-det) .ms-d{display:none}',
   '  .ms-back{position:absolute;left:0;top:-2px;padding:6px 0;border:0;background:transparent;color:var(--nn-ink-2);font-size:14px}.ms-w.mob-det .ms-h{padding-top:42px}}',
   '@media (max-width:640px){.ms-s{padding:22px 18px 20px;border-radius:16px}.ms-tk{font-size:25px}.ms-px b{font-size:23px}.ms-px i{display:block;margin:5px 0 0}.ms-sum{grid-template-columns:repeat(2,minmax(0,1fr))}.ms-sum>div{padding:15px 16px;border-left:0}.ms-sum b{font-size:16.5px}.ms-sum>div:last-child{grid-column:1/-1}.ms-mny{grid-template-columns:repeat(2,minmax(0,1fr))}',
-  '  .ms-c{padding:18px 16px}.ms-ch .ms-ct{flex-wrap:wrap}.ms-rng{margin-left:0}.ms-plot{height:230px;padding-right:0}.ms-ax{width:auto}.ms-ax span{background:rgba(10,12,12,.6);padding:0 4px;border-radius:4px}.ms-xa{right:0}.ms-msg{padding-left:0}.ms-ac button{flex:1 1 40%;padding:13px 10px}.ms-tr{grid-template-columns:62px minmax(0,1fr) auto;gap:4px 10px}.ms-tr .d{grid-row:1/3;align-self:start;padding-top:1px}.ms-tr .q{grid-column:2;grid-row:2;color:var(--nn-ink-2)}.ms-tr .g{grid-column:3;grid-row:1/3}.ms-ax span:nth-child(2){display:none}.ms-sum em{min-height:0}#msOv{padding:0}}',
-  '@media (prefers-reduced-motion:reduce){#msOv{transition:none}}'
+  '  .ms-c{padding:18px 16px}.ms-ch .ms-ct{flex-wrap:wrap}.ms-rng{margin-left:0}.ms-plot{height:230px;padding-right:0}.ms-ax{width:auto}.ms-ax span{background:rgba(10,12,12,.6);padding:0 4px;border-radius:4px}.ms-xa{right:0}.ms-msg{padding-left:0}.ms-ac button{flex:1 1 40%;padding:13px 10px}.ms-tr{grid-template-columns:62px minmax(0,1fr) auto;gap:4px 10px}.ms-tr .d{grid-row:1/3;align-self:start;padding-top:1px}.ms-tr .q{grid-column:2;grid-row:2;color:var(--nn-ink-2)}.ms-tr .g{grid-column:3;grid-row:1/3}.ms-ax span:nth-child(2){display:none}.ms-sum em{min-height:0}}'
   ].join('\n');
   var st = document.createElement('style'); st.id = 'nnMineCss'; st.textContent = CSS; (document.head || document.documentElement).appendChild(st);
 
-  window.__nnMine = { open:open, go:go, pop:pop, close:popClose, current:current, items:items, refresh:again, sheet:Sheet, render:function(){ var w = G.want; G.want = ''; render(w); },
+  window.__nnMine = { open:open, go:go, current:current, items:items, refresh:again, sheet:Sheet, render:function(){ var w = G.want; G.want = ''; render(w); },
                       list:function(){ G.mob = 'list'; } };
 })();

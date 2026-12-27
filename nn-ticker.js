@@ -308,7 +308,6 @@
 
   /* 한 장은 '내 종목'(nn-mystock.js)이 그린다 (2026-12-27 · §0-CA — 예전의 뜨는 창 #tkOv 는 없앴다) */
   function open(tk){ tk = up(tk); if (tk && window.__nnMine) window.__nnMine.open(tk); }
-  function close(){ if (window.__nnMine) window.__nnMine.close(); }
 
   /* 논거 · 매매 기록 카드의 티커 → 종목 한 장 (카드를 여는 클릭보다 먼저 받는다) */
   document.addEventListener('click', function(e){
@@ -533,6 +532,6 @@
   document.addEventListener('focusin', function(e){ var t = e.target; if (t && MINE_FOR[t.id]) { try { minePaint(t); } catch(x) {} } }, true);
   document.addEventListener('input', function(e){ var t = e.target; if (t && MINE_FOR[t.id]) { try { minePaint(t); } catch(x) {} } }, true);
 
-  window.__nnTicker = { list:list, get:get, resolve:resolve, mentions:mentions, open:open, close:close, refresh:function(){ cache = null; },
+  window.__nnTicker = { list:list, get:get, resolve:resolve, mentions:mentions, open:open, refresh:function(){ cache = null; },
                         diaries:diaryHits, diaryBlock:diaryBlock, gather:gather };
 })();
