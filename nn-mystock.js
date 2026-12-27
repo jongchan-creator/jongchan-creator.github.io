@@ -99,9 +99,11 @@
     var need = list.filter(function(it){ var q = qOf(it); return force || !q || Date.now() - q.at > 55e3; });
     if (!need.length) return Promise.resolve();
     return D.quotes(need.map(function(it){ return { market:it.market, sym:symOf(it) }; })).then(function(j){
-      need.forEach(function(it){ var o = j && j[it.market] && j[it.market][symOf(it)]; if (o && isNum(+o.price) && +o.price > 0) Q[it.market + ':' + symOf(it)] = { p:+o.price, chg:o.chg == null ? null : +o.chg, cur:o.cur || (it.market === 'kr' ? 'KRW' : 'USD'), nm:o.name || '', at:Date.now() }; });
+      need.forEach(function(it){ var o = j && j[it.market] && j[it.market][symOf(it)]; if (o && isNum(+o.price) && +o.price > 0) Q[it.market + ':' + symOf(it)] = { p:+o.price, chg:o.chg == null ? null : +o.chg, cur:o.cur || (it.market === 'kr' ? 'KRW' : 'USD'), nm:o.name || '', at:Date.now(), w:window.__nnMk ? window.__nnMk.when(o, it.market === 'crypto') : null }; });
     }, function(){});
   }
+  /* 장이 닫혀 있으면 '오늘'이라고 하지 않는다 — '12/24 종가' (v2) */
+  function shut(q){ return !!(q && q.w && q.w.k === 'close'); }
   /* 내 돈 — 자산의 수량 · 평단에 지금 시세를 얹는다. 시세를 못 받으면 자산에 적힌 현재가 */
   function mineOf(it){
     if (!P()) return null;
@@ -142,8 +144,8 @@
         + '<div class="ms-id"><div class="ms-tk">' + esc(isCode && it.nm ? it.nm : it.tk) + '</div><div class="ms-nm">' + esc(isCode && it.nm ? it.tk : (it.nm || (q && q.nm) || '')) + '</div>'
         +   (tags.length ? '<div class="ms-tags">' + tags.map(function(t){ return '<span class="' + (t[1] ? 'on' : '') + '">' + esc(t[0]) + '</span>'; }).join('') + '</div>' : '') + '</div>'
         + '<div class="ms-px"><b>' + px(p, c) + '</b>' + (c !== 'KRW' && p && fx ? '<em>약 ' + won(p * fx) + '</em>' : '')
-        +   '<span class="' + (q ? cls(q.chg) : '') + '">' + (q && q.chg != null ? pct(q.chg) + ' 오늘' : '') + '</span>'
-        +   '<i>' + (q ? new Date(q.at).toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' }) + ' 시세' : p ? '자산에 적힌 가격' : '시세 받는 중') + '</i></div>'
+        +   '<span class="' + (q ? cls(q.chg) : '') + '">' + (q && q.chg != null ? pct(q.chg) + (shut(q) ? ' · ' + q.w.txt : ' 오늘') : '') + '</span>'
+        +   '<i>' + (q ? new Date(q.at).toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' }) + (shut(q) ? ' 받음' : ' 시세') : p ? '자산에 적힌 가격' : '시세 받는 중') + '</i></div>'
         + '</div>';
     }
     function acts(){
@@ -358,12 +360,12 @@
     return L.sort(function(a, b){ return GO.indexOf(a.grp) - GO.indexOf(b.grp) || ((b.m && b.m.valWon) || 0) - ((a.m && a.m.valWon) || 0) || a.tk.localeCompare(b.tk); });
   }
   function sumHtml(){
-    var L = items().filter(function(e){ return e.held; }), val = 0, pl = 0, day = 0, kn = true, kd = 0;
-    L.forEach(function(e){ var m = mineOf(e); if (!m) return; val += m.valWon || 0; if (isNum(m.plWon)) pl += m.plWon; else kn = false; if (isNum(m.day)){ day += m.day; kd++; } });
+    var L = items().filter(function(e){ return e.held; }), val = 0, pl = 0, day = 0, kn = true, kd = 0, op = 0;
+    L.forEach(function(e){ var m = mineOf(e); if (!m) return; val += m.valWon || 0; if (isNum(m.plWon)) pl += m.plWon; else kn = false; if (isNum(m.day)){ day += m.day; kd++; if (!shut(qOf(e))) op++; } });
     var y = today().slice(0, 4), R = P() ? P().sum(P().realized().filter(function(s){ return String(s.date).slice(0, 4) === y; })) : { n:0, won:0 };
     if (!L.length && !R.n) return '';
     var c = function(k, v, s, z){ return '<div><span>' + k + '</span><b class="' + (z || '') + '">' + v + '</b><em>' + (s || '') + '</em></div>'; };
-    return c('가진 종목', L.length + '개', '') + c('지금 가치', won(val), '') + c('오늘', kd ? wonS(day) : '—', kd && val - day > 0 ? pct(day / (val - day) * 100) : '시세 받는 중', kd ? cls(day) : '')
+    return c('가진 종목', L.length + '개', '') + c('지금 가치', won(val), '') + c(kd && !op ? '마지막 거래일' : '오늘', kd ? wonS(day) : '—', kd && val - day > 0 ? pct(day / (val - day) * 100) : '시세 받는 중', kd ? cls(day) : '')
       + c('손익', wonS(pl), kn ? (val - pl > 0 ? pct(pl / (val - pl) * 100) : '') : '평균 단가를 적은 종목만', cls(pl)) + c(y + '년에 팔아서 남긴 돈', R.n ? wonS(R.won) : '—', R.n ? R.n + '번' : '아직 없어요', R.n ? cls(R.won) : '');
   }
   function rowHtml(e){
