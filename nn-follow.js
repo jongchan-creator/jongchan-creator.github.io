@@ -280,7 +280,7 @@
   function quoteOf(it){ var o = (F.q[it.market] || {})[it.sym]; return o || null; }
   function cikFor(sym){
     if (F.cik[sym] !== undefined) return Promise.resolve(F.cik[sym]);
-    return D.cikOf(sym).then(function(x){ F.cik[sym] = x; return x; }, function(){ F.cik[sym] = null; return null; });
+    return D.cikOf(sym).then(function(x){ F.cik[sym] = x; return x; }, function(){ return null; });   /* 못 받은 것은 기억하지 않는다 — 다음에 다시 묻게 (2026-12-27) */
   }
   function subFor(sym){
     return cikFor(sym).then(function(x){ if (!x) return null; return D.submissions(x.cik).then(function(s){ F.sub[sym] = { s: s, fl: D.filingsOf(s), at: Date.now() }; return F.sub[sym]; }); }).catch(function(e){ F.err['sub:' + sym] = (e && e.message) || 'error'; return null; });
@@ -810,7 +810,10 @@
     list: list, has: has, add: add, remove: remove, stageOf: stageOf, setStage: setStage,
     count: function(){ return list().length; },
     select: function(k){ F.sel = k; F.mob = 'det'; F.tab = 'price'; if (F.shown) render(); },
-    show: show, hide: hide, migrate: migrate, embed: embed, _F: F
+    show: show, hide: hide, migrate: migrate, embed: embed, _F: F,
+    /* 홈의 '내 종목 소식'이 쓰는 것 (2026-12-27 · nn-morning.js) — 여기서 받아 둔 것을 함께 쓴다 */
+    peek: { sub: subFor, earn: earnInfo, filings: newFilings, earnLoad: function(us){ return D.yq(us).then(function(d){ if (d) Object.keys(d).forEach(function(k){ F.yq[k] = d[k]; }); return !!d; }); },
+      query: function(it, nm){ var ko = it.market === 'us' ? koName(it.sym) : ''; return it.market === 'kr' ? (nm || it.sym) : it.market === 'crypto' ? (nm || it.sym.toUpperCase()) + ' 코인' : (ko || nm || it.sym) + ' 주가'; }, ko: koName, daysTo: daysTo, ago: agoTxt }
   };
   function boot(){ migrate(); updateCount(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function(){ setTimeout(boot, 50); });

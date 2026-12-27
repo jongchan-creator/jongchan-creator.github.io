@@ -596,18 +596,18 @@
       + '<div class="jn-form">'
       +   '<div class="jn-acts" id="jnActs"></div>'
       +   '<div class="jn-row2">'
-      +     '<div><label class="hm-lb" for="jnA">종목</label><input class="hm-in" id="jnA" maxlength="12" placeholder="TSLA · 005930" value="' + v0('asset') + '"></div>'
+      +     '<div><label class="hm-lb" for="jnA">종목</label><input class="hm-in" id="jnA" maxlength="12" placeholder="TSLA · 005930" value="' + v0('asset') + '"><div class="jn-bad" id="jnAE" role="alert" hidden></div></div>'
       +     '<div><label class="hm-lb" for="jnD">날짜</label><input class="hm-in" id="jnD" type="date" value="' + esc(x ? x.date : (seed.date || J.ymd())) + '"></div>'
       +   '</div>'
       +   '<div class="jn-row2 jn-trade">'
-      +     '<div><label class="hm-lb" for="jnP">가격 <span class="hm-hint" id="jnPu"></span></label><input class="hm-in" id="jnP" inputmode="decimal" maxlength="16" placeholder="394.02" value="' + v0('price') + '"><button type="button" class="jn-fill" id="jnPnow" hidden></button></div>'
-      +     '<div><label class="hm-lb" for="jnQ">수량</label><input class="hm-in" id="jnQ" inputmode="decimal" maxlength="16" placeholder="10" value="' + v0('qty') + '"><button type="button" class="jn-fill" id="jnQall" hidden></button></div>'
+      +     '<div><label class="hm-lb" for="jnP">가격 <span class="hm-hint" id="jnPu"></span></label><input class="hm-in" id="jnP" inputmode="decimal" maxlength="16" placeholder="394.02" value="' + v0('price') + '"><div class="jn-bad" id="jnPE" role="alert" hidden></div><button type="button" class="jn-fill" id="jnPnow" hidden></button></div>'
+      +     '<div><label class="hm-lb" for="jnQ">수량</label><input class="hm-in" id="jnQ" inputmode="decimal" maxlength="16" placeholder="10" value="' + v0('qty') + '"><div class="jn-bad" id="jnQE" role="alert" hidden></div><button type="button" class="jn-fill" id="jnQall" hidden></button></div>'
       +   '</div>'
       +   '<div class="jn-row2 jn-trade">'
-      +     '<div id="jnFxBox"><label class="hm-lb" for="jnFx">그날 환율 <span class="hm-hint" id="jnFxH">(원화 손익용)</span></label><input class="hm-in" id="jnFx" inputmode="decimal" maxlength="10" placeholder="모르면 비워 두세요" value="' + v0('fx') + '"></div>'
-      +     '<div><label class="hm-lb" for="jnFee">수수료 · 세금 <span class="hm-hint">(선택)</span></label><input class="hm-in" id="jnFee" inputmode="decimal" maxlength="12" placeholder="0" value="' + v0('fee') + '"></div>'
+      +     '<div id="jnFxBox"><label class="hm-lb" for="jnFx">그날 환율 <span class="hm-hint" id="jnFxH">(원화 손익용)</span></label><input class="hm-in" id="jnFx" inputmode="decimal" maxlength="10" placeholder="모르면 비워 두세요" value="' + v0('fx') + '"><div class="jn-bad" id="jnFxE" role="alert" hidden></div></div>'
+      +     '<div><label class="hm-lb" for="jnFee">수수료 · 세금 <span class="hm-hint">(선택)</span></label><input class="hm-in" id="jnFee" inputmode="decimal" maxlength="12" placeholder="0" value="' + v0('fee') + '"><div class="jn-bad" id="jnFeeE" role="alert" hidden></div></div>'
       +   '</div>'
-      +   '<div class="jn-split" style="display:none"><label class="hm-lb" for="jnRt">1주가 몇 주가 됐나 <span class="hm-hint">(3주로 나뉘면 3 · 10주가 1주로 합쳐지면 0.1)</span></label><input class="hm-in" id="jnRt" inputmode="decimal" maxlength="8" placeholder="3" value="' + v0('ratio') + '"></div>'
+      +   '<div class="jn-split" style="display:none"><label class="hm-lb" for="jnRt">1주가 몇 주가 됐나 <span class="hm-hint">(3주로 나뉘면 3 · 10주가 1주로 합쳐지면 0.1)</span></label><input class="hm-in" id="jnRt" inputmode="decimal" maxlength="8" placeholder="3" value="' + v0('ratio') + '"><div class="jn-bad" id="jnRtE" role="alert" hidden></div></div>'
       +   '<div class="jn-pos" id="jnPos"></div>'
       +   '<div class="jn-sellwhy" id="jnSW" style="display:none">'
       +     '<label class="hm-lb">판 이유 <span class="hm-hint">(가장 큰 것 하나)</span></label>'
@@ -641,7 +641,7 @@
           + (a.k===act ? ' style="border-color:' + a.c + ';color:' + a.c + '"' : '') + '>' + a.lb + '</button>';
       }).join('');
       actBox.querySelectorAll('.jn-a').forEach(function(b){
-        b.onclick = function(){ act = b.getAttribute('data-k'); paintActs(); toggleSW(); paintPos(); if(act === 'sell' && !val('#jnQ') && !$('#jnQall').hidden) $('#jnQall').click(); };   /* 전량매도 — 가진 수량을 채워 준다 */
+        b.onclick = function(){ act = b.getAttribute('data-k'); paintActs(); toggleSW(); FLD.forEach(function(f){ mark(f.s, wrong(f)); }); paintPos(); if(act === 'sell' && !val('#jnQ') && !$('#jnQall').hidden) $('#jnQall').click(); };   /* 전량매도 — 가진 수량을 채워 준다 */
       });
       var tr = act === 'hold' || act === 'split' ? 'none' : '';
       ov.querySelectorAll('.jn-trade').forEach(function(el){ el.style.display = tr; });
@@ -661,6 +661,53 @@
       });
     }
 
+    /* ── 숫자 칸 살피기 (2026-12-27 · §0-CB) ──
+       '262.10.5' 처럼 숫자로 읽히지 않는 값을 적으면 알림 없이 기록만 남고 자산은 그대로였다. 환율 · 수수료 칸은 그 값만 조용히 버려졌다.
+       이제 칸 아래에 바로 알려 주고, 고치기 전에는 저장하지 않는다. '1,000' · '$394.02' · '10주' 는 예전처럼 받는다.
+       '262,10' 이나 '262 10' 은 쉼표 · 빈칸을 빼면 26210 이 되어 버리므로 되묻는다.
+       옛 기록에 적혀 있던 글자('—' 같은 것)는 손대지 않았으면 그냥 둔다. */
+    var FLD = [
+      { s:'#jnP',   k:'price', lb:'가격',   ex:'262.10', tr:1 },
+      { s:'#jnQ',   k:'qty',   lb:'수량',   ex:'10',     tr:1, pos:1 },
+      { s:'#jnFx',  k:'fx',    lb:'환율',   ex:'1398.5', tr:1, pos:1, usd:1 },
+      { s:'#jnFee', k:'fee',   lb:'수수료', ex:'2.5',    tr:1 },
+      { s:'#jnRt',  k:'ratio', lb:'비율',   ex:'3',      sp:1, pos:1 }
+    ];
+    function readNum(v){                              /* 숫자 · null = 못 읽음 */
+      var t = String(v).trim().replace(/^([+\-]?)\s*[$₩￦]\s*/, '$1').replace(/\s*(주|원|달러|개|USD|KRW)$/i, '');
+      if(/[\d.,]\s+[\d.,]/.test(t)) return null;
+      if(t.indexOf(',') >= 0 && !/^[+\-]?\d{1,3}(,\d{3})+(\.\d*)?$/.test(t)) return null;
+      return P() ? P().num(v) : (isFinite(+t.replace(/,/g, '')) ? +t.replace(/,/g, '') : null);
+    }
+    function used(f){ return f.sp ? act === 'split' : (act !== 'hold' && act !== 'split' && !(f.usd && curCcy() === 'KRW')); }
+    function wrong(f){                                /* 이 칸의 잘못 한 줄 · 없으면 '' */
+      if(!used(f)) return '';
+      var v = val(f.s); if(!v || (x && v === String(x[f.k] == null ? '' : x[f.k]).trim() && (x.action === 'split') === (act === 'split'))) return '';
+      var n = readNum(v);
+      if(n == null) return '숫자로 읽을 수 없어요. 예: ' + f.ex;
+      if(n < 0) return '0보다 작을 수 없어요';
+      if(f.pos && n === 0) return '0보다 커야 해요';
+      return '';
+    }
+    function mark(sel, msg){
+      var i = $(sel), e = $(sel + 'E');
+      i.classList.toggle('jn-badin', !!msg); if(msg){ i.setAttribute('aria-invalid', 'true'); i.setAttribute('aria-describedby', e.id); } else { i.removeAttribute('aria-invalid'); i.removeAttribute('aria-describedby'); }
+      e.hidden = !msg; e.textContent = msg || '';
+    }
+    /* 저장하기 전 — 잘못된 칸을 모두 표시하고 첫 칸을 돌려준다 */
+    function firstBad(){
+      var hit = null, trade = act !== 'hold' && act !== 'split';
+      var a = !tk() && ((trade && (val('#jnP') || val('#jnQ'))) || (act === 'split' && val('#jnRt'))) ? '종목을 적어 주세요' : '';
+      mark('#jnA', a); if(a) hit = { s:'#jnA', lb:'종목' };
+      FLD.forEach(function(f){ var m = wrong(f); if(!m && f.sp && used(f) && tk() && !val(f.s)) m = '1주가 몇 주가 됐는지 적어 주세요'; mark(f.s, m); if(m && !hit) hit = f; });
+      return hit;
+    }
+    FLD.forEach(function(f){
+      $(f.s).addEventListener('blur', function(){ mark(f.s, wrong(f)); });
+      $(f.s).addEventListener('input', function(){ if(!$(f.s + 'E').hidden) mark(f.s, wrong(f)); });
+    });
+    $('#jnA').addEventListener('input', function(){ mark('#jnA', ''); });
+
     /* ── 자산에도 반영 ── */
     var on = x ? !!x.pos : null;              /* null = 아직 사람이 안 고름(알아서 정함) */
     var pick = x ? (x.pos || '') : '', ccy = x && x.ccy ? x.ccy : '', last = null;
@@ -679,7 +726,9 @@
       if(!q.hidden){ q.textContent = '가진 ' + shTxt(hv) + ' 모두'; q.onclick = function(){ $('#jnQ').value = hv; paintPos(); }; }
       if(!p || p.why === 'none' || !tk()){ box.innerHTML = ''; box.className = 'jn-pos'; return; }
       var use = on == null ? autoOn(p) : on, can = !p.why && !p.old;
-      if(p.old) h = '<div class="jp-m">이 기록은 자산 수량을 직접 맞추시기 전 것이라, 고쳐도 지금 수량은 그대로예요.</div>';
+      var bw = FLD.filter(function(f){ return (f.k === 'price' || f.k === 'qty' || f.k === 'ratio') && wrong(f); });
+      if(bw.length){ can = false; h = '<div class="jp-w">' + bw.map(function(f){ return f.lb + ' 칸(‘' + esc(val(f.s)) + '’)'; }).join('과 ') + '을 고치면 자산이 어떻게 바뀌는지 보여 드려요.</div>'; }
+      else if(p.old) h = '<div class="jp-m">이 기록은 자산 수량을 직접 맞추시기 전 것이라, 고쳐도 지금 수량은 그대로예요.</div>';
       else if(p.why === 'nohold') h = '<div class="jp-m">ASSETS 에 가진 ' + esc(tk()) + '이(가) 없어서 자산은 바뀌지 않고, 기록만 남아요.</div>';
       else if(p.why) h = '<div class="jp-m">' + (act === 'split' ? '비율을' : '가격과 수량을') + ' 적으면 자산이 어떻게 바뀌는지 여기에 보여 드려요.</div>';
       else {
@@ -753,8 +802,16 @@
     ov.onclick = function(e){ if(e.target === ov) close(); };
     ov.addEventListener('keydown', function(e){ if(e.key === 'Escape'){ e.preventDefault(); close(); } });
 
-    ov.querySelector('#jnOk').onclick = function(){
+    ov.querySelector('#jnOk').onclick = function(){ save(false); };
+    function save(sure){
       var trade = act !== 'hold' && act !== 'split', c = curCcy();
+      var bad = firstBad();
+      if(bad){
+        var bi = $(bad.s); try{ bi.focus(); bi.select(); }catch(e){}
+        if(window.__nnToast) window.__nnToast('아직 저장하지 않았어요 · ' + bad.lb + ' 칸을 봐 주세요', {kind:'del'});
+        return;
+      }
+      if($('#jnD').validity && $('#jnD').validity.badInput){ $('#jnD').focus(); if(window.__nnToast) window.__nnToast('아직 저장하지 않았어요 · 날짜를 끝까지 적어 주세요', {kind:'del'}); return; }
       var payload = {
         date: ov.querySelector('#jnD').value || J.ymd(),
         action: act,
@@ -774,6 +831,12 @@
       };
       if(!payload.asset && !payload.why.length){
         if(window.__nnToast) window.__nnToast('종목이나 생각 중 하나는 적어 주세요', {kind:'del'});
+        return;
+      }
+      /* 가격이나 수량을 비워 두면 자산이 안 바뀐다 — 모르고 지나가지 않게 한 번 묻는다(생각만 남기실 수도 있으니 막지는 않는다) */
+      var hole = trade && payload.asset ? [!payload.price && '가격', !payload.qty && '수량'].filter(Boolean) : [];
+      if(hole.length && !sure && window.__nnConfirm && !(x && !x.pos && x.price === payload.price && x.qty === payload.qty)){
+        window.__nnConfirm({ icon:'✎', danger:false, title:hole.join('과 ') + '이 비어 있어요', msg:'이대로 저장하면 기록만 남고, 자산의 수량과 평균 단가는 ' + (x && x.pos ? '이 매매가 없던 것으로 돌아가요.' : '바뀌지 않아요.'), ok:'기록만 남기기', onOk:function(){ save(true); } });
         return;
       }
       paintPos();
@@ -796,9 +859,9 @@
           if(window.__nnJnRender) window.__nnJnRender();
           window.__nnToast('↩ 자산도 함께 되돌렸습니다');
         } } : undefined);
-    };
+    }
     requestAnimationFrame(function(){ ov.classList.add('show');
-      setTimeout(function(){ try{ ov.querySelector(tk() ? '#jnP' : '#jnA').focus(); }catch(e){} }, 120); });
+      setTimeout(function(){ try{ var ae = document.activeElement; if(ae && ov.contains(ae)) return; ov.querySelector(tk() ? '#jnP' : '#jnA').focus(); }catch(e){} }, 120); });   /* 이미 다른 칸에 적기 시작했으면 커서를 옮기지 않는다 — 수량이 가격 칸에 섞이던 것 (2026-12-27) */
   }
   function nameOf(t){ try{ var e = window.__nnTicker && window.__nnTicker.get(t); return e && e.name || ''; }catch(e){ return ''; } }
 
@@ -857,6 +920,8 @@
   '.jp-g{margin-top:8px;font-size:13px;color:rgba(240,237,230,.7);font-variant-numeric:tabular-nums}.jp-g b{font-size:14.5px}',
   '.jp-g.up b,.jn-gain b.up,.jn-gn.up,.jn-d-gn.up b{color:var(--nn-up,#ff6b6b)!important}.jp-g.dn b,.jn-gain b.dn,.jn-gn.dn,.jn-d-gn.dn b{color:var(--nn-dn,#5b9dff)!important}',
   '.jp-m{margin-top:8px;font-size:12px;line-height:1.6;color:rgba(240,237,230,.52)}.jn-pos>.jp-m:first-child{margin-top:0}',
+  '.jn-bad{margin-top:6px;font:500 12px/1.5 Pretendard,sans-serif;color:#ffb37a}.jn-bad[hidden]{display:none}.hm-in.jn-badin,.hm-in.jn-badin:focus{border-color:#ffb37a;box-shadow:0 0 0 3px rgba(255,179,122,.12)}',
+  '.jn-pos>.jp-w:first-child{margin-top:0}',
   '.jp-w{margin-top:8px;font-size:12.5px;color:#ffb37a}',
   '.jn-gain{display:flex;flex-wrap:wrap;gap:8px 26px;margin:0 0 18px;padding:15px 20px;border-radius:12px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.09);font:500 13px Pretendard,sans-serif;color:rgba(240,237,230,.66)}',
   '.jn-gain b{margin-left:6px;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}.jn-gain i{font-style:normal;margin-left:7px;font-size:11.5px;color:rgba(240,237,230,.42)}',

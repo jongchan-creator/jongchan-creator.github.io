@@ -20,8 +20,8 @@
   if (window.__nnDesk) return;
 
   var ORDER_KEY = 'nn_desk_order_v1', FOLD_KEY = 'nn_desk_fold_v1';
-  var DEF = ['weekly', 'brief', 'review', 'glance', 'lookback', 'grid'];
-  var NAME = { weekly:'WEEK IN REVIEW', brief:"TODAY'S BRIEFING", review:'REVIEW DUE', glance:'QUICK GLANCE', lookback:'LOOK BACK',
+  var DEF = ['mine', 'weekly', 'brief', 'review', 'glance', 'lookback', 'grid'];
+  var NAME = { mine:'MY STOCKS', weekly:'WEEK IN REVIEW', brief:"TODAY'S BRIEFING", review:'REVIEW DUE', glance:'QUICK GLANCE', lookback:'LOOK BACK',
                grid:'D-DAY · RECENT NOTES', dday:'D-DAY', recent:'RECENT NOTES' };
 
   function lsGet(k, d){ try { var v = localStorage.getItem(k); return v == null ? d : v; } catch(e) { return d; } }
@@ -34,6 +34,7 @@
   function blockKey(el){
     if (!el || el.nodeType !== 1) return '';
     switch (el.id){
+      case 'ddMine': return 'mine';
       case 'ddWeekly': return 'weekly';
       case 'ddBrief': return 'brief';
       case 'ddReview': return 'review';
@@ -199,13 +200,13 @@
   'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk .dk-b:hover{border-color:rgba(138,106,36,.6);background:rgba(138,106,36,.08);color:#8a6a24}',
   /* 접은 칸 — 머리 한 줄만. QUICK GLANCE 의 '바로 가기' 줄처럼 #아이디로 보이게 해 둔 것도 이기도록 아이디를 붙인 줄을 함께 */
   '.daily-desk .dk-folded > :not(.dd-head),',
-  '.daily-desk > #ddWeekly.dk-folded > :not(.dd-head),.daily-desk > #ddBrief.dk-folded > :not(.dd-head),.daily-desk > #ddReview.dk-folded > :not(.dd-head),',
+  '.daily-desk > #ddMine.dk-folded > :not(.dd-head),.daily-desk > #ddWeekly.dk-folded > :not(.dd-head),.daily-desk > #ddBrief.dk-folded > :not(.dd-head),.daily-desk > #ddReview.dk-folded > :not(.dd-head),',
   '.daily-desk > #ddMacroCard.dk-folded > :not(.dd-head),.daily-desk > #ddLookback.dk-folded > :not(.dd-head){display:none!important}',
   '.daily-desk .dk-folded > .dd-head{margin-bottom:0!important}',
   '.daily-desk .dk-folded{min-height:0!important}',
   /* 종이 바탕 — 칸 아래의 큰 여백 · 끝 괘선은 펼친 칸의 몫. 접은 칸은 머리 밑줄이 곧 끝선이므로 여백만 조금 남긴다 */
   'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk > .dk-folded.dk-folded,',
-  'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk > #ddWeekly.dk-folded,html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk > #ddBrief.dk-folded,',
+  'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk > #ddMine.dk-folded,html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk > #ddWeekly.dk-folded,html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk > #ddBrief.dk-folded,',
   'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk > #ddReview.dk-folded,html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk > #ddMacroCard.dk-folded,',
   'html.nn-bgmode-hero:not(.nn-bgscroll-dark) .daily-desk > #ddLookback.dk-folded{padding-bottom:0!important;border-bottom:0!important;margin-bottom:clamp(20px,2.4vw,32px)!important}',
   '.daily-desk .dk-folded .dk-f{border-color:rgba(232,196,126,.6);color:#f3dca6}',

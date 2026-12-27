@@ -36,6 +36,8 @@
   window.__nnMacroNav = true;
 
   var FOLD_KEY = 'nn_macro_fold_v1', ORDER_KEY = 'nn_macro_order_v1';
+  /* 처음 순서에서 맨 앞에 두는 카드 — 내 관심종목이 7화면을 내려가야 나왔다 (2026-12-27 · §0-CB). 카드는 옮기지 않고 order 로만 */
+  var FIRST = ['wlAlertBar'];
   var CHIPS = [
     ['wlAlertBar', '내 관심'], ['indexRows', '지수'], ['fxRows', '환율'], ['ratesRows', '금리'],
     ['commRows', '원자재'], ['tvTopStories', '뉴스'], ['tvEconCalendar', '캘린더'],
@@ -142,10 +144,10 @@
       var k = keyOf(c);
       c.classList.toggle('mc-folded', !!fold[k]);
       var i = order.indexOf(k);
-      c.style.order = i >= 0 ? String(i - 1000) : '';
+      c.style.order = i >= 0 ? String(i - 1000) : FIRST.indexOf(k) >= 0 ? '-1' : '';       /* '원래 순서'의 맨 앞 = 내 관심종목 */
       var b = c.querySelector('.mc-ctl .mc-fold');
       if (b){ b.firstChild.nodeValue = fold[k] ? '펼치기' : '접기'; b.setAttribute('aria-expanded', fold[k] ? 'false' : 'true'); }
-      var tp = c.querySelector('.mc-ctl .mc-top'); if (tp) tp.hidden = (i === 0);
+      var tp = c.querySelector('.mc-ctl .mc-top'); if (tp) tp.hidden = (i === 0) || (i < 0 && !order.length && FIRST[0] === k);
       var bk = c.querySelector('.mc-ctl .mc-back'); if (bk) bk.hidden = (i < 0);   /* 올린 카드에만 — 늘 보인다 */
     });
   }

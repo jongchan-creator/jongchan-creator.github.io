@@ -93,15 +93,19 @@
 
   /* ── 시세 — 목록과 한 장이 같은 값을 쓴다(1분) ── */
   var Q = {}, qBusy = false, qAt = 0;
-  function qOf(it){ return Q[it.market + ':' + symOf(it)] || null; }
+  function qOf(it){ var q = Q[it.market + ':' + symOf(it)] || null; if (q) q.w = window.__nnMk ? window.__nnMk.when(q.r, it.market === 'crypto') : null; return q; }   /* '장중'인지는 볼 때마다 다시 따진다 — 받아 둔 값을 장이 끝난 뒤에 보여도 '장중'이라고 하지 않게 (v3) */
+  /* → { need: 물어본 종목 수, got: 받은 종목 수 } */
   function loadQ(list, force){
-    var D = window.__rxData; if (!D || !D.quotes) return Promise.resolve();
+    var D = window.__rxData; if (!D || !D.quotes) return Promise.resolve({ need:list.length, got:0 });
     var need = list.filter(function(it){ var q = qOf(it); return force || !q || Date.now() - q.at > 55e3; });
-    if (!need.length) return Promise.resolve();
+    var got = 0;
+    if (!need.length) return Promise.resolve({ need:0, got:0 });
     return D.quotes(need.map(function(it){ return { market:it.market, sym:symOf(it) }; })).then(function(j){
-      need.forEach(function(it){ var o = j && j[it.market] && j[it.market][symOf(it)]; if (o && isNum(+o.price) && +o.price > 0) Q[it.market + ':' + symOf(it)] = { p:+o.price, chg:o.chg == null ? null : +o.chg, cur:o.cur || (it.market === 'kr' ? 'KRW' : 'USD'), nm:o.name || '', at:Date.now(), w:window.__nnMk ? window.__nnMk.when(o, it.market === 'crypto') : null }; });
-    }, function(){});
+      need.forEach(function(it){ var o = j && j[it.market] && j[it.market][symOf(it)]; if (o && isNum(+o.price) && +o.price > 0){ got++; Q[it.market + ':' + symOf(it)] = { p:+o.price, chg:o.chg == null ? null : +o.chg, cur:o.cur || (it.market === 'kr' ? 'KRW' : 'USD'), nm:o.name || '', at:Date.now(), r:{ t:o.t, gz:o.gz, ss:o.ss, op:o.op } }; } });
+      return { need:need.length, got:got };
+    }, function(){ return { need:need.length, got:0 }; });
   }
+  function clock(ms){ var d = new Date(ms), n = new Date(); return (d.toDateString() === n.toDateString() ? '' : (d.getMonth() + 1) + '/' + d.getDate() + ' ') + d.toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' }); }
   /* 장이 닫혀 있으면 '오늘'이라고 하지 않는다 — '12/24 종가' (v2) */
   function shut(q){ return !!(q && q.w && q.w.k === 'close'); }
   /* 내 돈 — 자산의 수량 · 평단에 지금 시세를 얹는다. 시세를 못 받으면 자산에 적힌 현재가 */
@@ -145,7 +149,7 @@
         +   (tags.length ? '<div class="ms-tags">' + tags.map(function(t){ return '<span class="' + (t[1] ? 'on' : '') + '">' + esc(t[0]) + '</span>'; }).join('') + '</div>' : '') + '</div>'
         + '<div class="ms-px"><b>' + px(p, c) + '</b>' + (c !== 'KRW' && p && fx ? '<em>약 ' + won(p * fx) + '</em>' : '')
         +   '<span class="' + (q ? cls(q.chg) : '') + '">' + (q && q.chg != null ? pct(q.chg) + (shut(q) ? ' · ' + q.w.txt : ' 오늘') : '') + '</span>'
-        +   '<i>' + (q ? new Date(q.at).toLocaleTimeString('ko-KR', { hour:'2-digit', minute:'2-digit' }) + (shut(q) ? ' 받음' : ' 시세') : p ? '자산에 적힌 가격' : '시세 받는 중') + '</i></div>'
+        +   '<i>' + (q ? clock(q.at) + (shut(q) ? ' 받음' : ' 시세') : p ? '자산에 적힌 가격' : '시세 받는 중') + '</i></div>'
         + '</div>';
     }
     function acts(){
@@ -359,13 +363,27 @@
     L.forEach(function(e){ e.m = e.held ? mineOf(e) : null; });
     return L.sort(function(a, b){ return GO.indexOf(a.grp) - GO.indexOf(b.grp) || ((b.m && b.m.valWon) || 0) - ((a.m && a.m.valWon) || 0) || a.tk.localeCompare(b.tk); });
   }
+  /* 가진 종목 합계 — 이 화면의 요약줄과 홈의 '내 종목' 칸(nn-morning.js)이 같은 답을 쓴다 (v3)
+     base = 시세를 받은 종목만의 어제 값(못 받은 종목이 등락률을 흐리지 않게) · mk = 나라별(미국 장과 한국 장은 날짜가 다르다) */
+  function totals(){
+    var o = { n:0, val:0, pl:0, kn:true, day:0, base:0, kd:0, op:0, miss:[], by:[], mk:{} };
+    items().forEach(function(e){
+      if (!e.held) return; o.n++;
+      var m = mineOf(e), q = qOf(e); if (!m) return;
+      o.val += m.valWon || 0; if (isNum(m.plWon)) o.pl += m.plWon; else o.kn = false;
+      o.by.push({ tk:e.tk, nm:e.nm, market:e.market, val:m.valWon || 0, day:isNum(m.day) ? m.day : null, chg:q && isNum(q.chg) ? q.chg : null, w:q ? q.w : null });
+      if (!isNum(m.day)){ if (!q && m.sh > 0) o.miss.push(e.nm && /^\d{6}$/.test(e.tk) ? e.nm : e.tk); return; }
+      o.day += m.day; o.base += m.valWon - m.day; o.kd++; if (!shut(q)) o.op++;
+      var g = o.mk[e.market] || (o.mk[e.market] = { day:0, base:0, n:0, w:null }); g.day += m.day; g.base += m.valWon - m.day; g.n++; if (!g.w || (q.w && q.w.k === 'open')) g.w = q.w;
+    });
+    return o;
+  }
   function sumHtml(){
-    var L = items().filter(function(e){ return e.held; }), val = 0, pl = 0, day = 0, kn = true, kd = 0, op = 0;
-    L.forEach(function(e){ var m = mineOf(e); if (!m) return; val += m.valWon || 0; if (isNum(m.plWon)) pl += m.plWon; else kn = false; if (isNum(m.day)){ day += m.day; kd++; if (!shut(qOf(e))) op++; } });
+    var z = totals(), L = { length:z.n }, val = z.val, pl = z.pl, day = z.day, kn = z.kn, kd = z.kd, op = z.op;
     var y = today().slice(0, 4), R = P() ? P().sum(P().realized().filter(function(s){ return String(s.date).slice(0, 4) === y; })) : { n:0, won:0 };
     if (!L.length && !R.n) return '';
     var c = function(k, v, s, z){ return '<div><span>' + k + '</span><b class="' + (z || '') + '">' + v + '</b><em>' + (s || '') + '</em></div>'; };
-    return c('가진 종목', L.length + '개', '') + c('지금 가치', won(val), '') + c(kd && !op ? '마지막 거래일' : '오늘', kd ? wonS(day) : '—', kd && val - day > 0 ? pct(day / (val - day) * 100) : '시세 받는 중', kd ? cls(day) : '')
+    return c('가진 종목', L.length + '개', '') + c('지금 가치', won(val), '') + c(kd && !op ? '마지막 거래일' : '오늘', kd ? wonS(day) : '—', kd && z.base > 0 ? pct(day / z.base * 100) : '시세 받는 중', kd ? cls(day) : '')
       + c('손익', wonS(pl), kn ? (val - pl > 0 ? pct(pl / (val - pl) * 100) : '') : '평균 단가를 적은 종목만', cls(pl)) + c(y + '년에 팔아서 남긴 돈', R.n ? wonS(R.won) : '—', R.n ? R.n + '번' : '아직 없어요', R.n ? cls(R.won) : '');
   }
   function rowHtml(e){
@@ -538,5 +556,7 @@
   var st = document.createElement('style'); st.id = 'nnMineCss'; st.textContent = CSS; (document.head || document.documentElement).appendChild(st);
 
   window.__nnMine = { open:open, go:go, current:current, items:items, refresh:again, sheet:Sheet, render:function(){ var w = G.want; G.want = ''; render(w); },
-                      list:function(){ G.mob = 'list'; } };
+                      list:function(){ G.mob = 'list'; },
+                      totals:totals, load:loadQ, q:qOf, sym:symOf,
+                      quotes:function(){ return Q; }, prime:function(o){ Object.keys(o || {}).forEach(function(k){ if (!Q[k] && o[k] && isNum(o[k].p) && o[k].at) Q[k] = o[k]; }); } };   /* 홈의 '내 종목' 칸 (v3) */
 })();
