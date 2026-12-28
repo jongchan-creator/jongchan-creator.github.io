@@ -1449,7 +1449,12 @@
   }
   function news(q, hl){
     q = String(q || '').trim(); if (!q) return Promise.resolve([]);
-    return cached('n1:' + (hl || 'ko') + ':' + q, 15 * 60e3, function(){ return getJSON(W() + '/gnews?q=' + encodeURIComponent(q) + '&hl=' + (hl === 'en' ? 'en' : 'ko'), 20000).then(function(j){ return (j && j.items) || []; }); });
+    /* 구글 뉴스가 가끔 거절하면(503) Worker 는 빈 목록을 준다 — 한 번 더 묻고, 그래도 비면 '없음'이 아니라 '못 받음'으로 알린다(빈 답은 기억하지 않는다) */
+    function ask(more){ return getJSON(W() + '/gnews?q=' + encodeURIComponent(q) + '&hl=' + (hl === 'en' ? 'en' : 'ko') + more, 20000).then(function(j){ return (j && j.items) || []; }); }
+    return cached('n2:' + (hl || 'ko') + ':' + q, 15 * 60e3, function(){
+      return ask('').then(function(a){ return a.length ? a : new Promise(function(ok){ setTimeout(ok, 1500); }).then(function(){ return ask('&t=' + Date.now()); }); })
+        .then(function(a){ if (!a.length) throw new Error('news_empty'); return a; });
+    });
   }
   function yh(sym, mods){ return probe().then(function(pb){ if (!pb.eps['/yh'] || offGet('yh')) return null; return cached('yh:' + mods + ':' + sym, 6 * HOUR, function(){ return getJSON(W() + '/yh?s=' + encodeURIComponent(sym) + '&m=' + mods, 20000).then(function(j){ if (!j || !j.ok) throw new Error('yh_off'); return j; }); }).then(function(v){ return v; }, function(){ return null; }); }); }
 
