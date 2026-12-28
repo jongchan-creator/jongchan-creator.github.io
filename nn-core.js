@@ -65,7 +65,13 @@ window.switchPage = function(name) {
   if(window.__bgScrollUpdate){ window.__bgScrollUpdate(); setTimeout(window.__bgScrollUpdate, 260); }
 };
 
-/* ── 🔒 데이터 내보내기/가져오기 PIN 잠금 (최초 1회 PIN 설정 → 이후 입력 요구) ── */
+/* ── 🔒 데이터 내보내기/가져오기 — 보호 PIN 은 고르는 것 (2026-12-28 · §0-CF) ──
+   예전에는 백업을 처음 받을 때 PIN 부터 만들어야 했다. 까닭은 파일에 연결 키(FMP · Finnhub …)가 글자 그대로 들어가서였는데,
+   PIN 은 누르는 사람만 막을 뿐 파일은 잠그지 않아 파일이 새면 키도 그대로 샜다.
+     PIN 을 안 정했으면 → 묻지 않고 바로. 대신 파일에서 연결 키를 뺀다(exportData).
+     PIN 을 정했으면   → 예전 그대로 묻고, 키까지 담는다.
+   아래 목록이 '연결 키'다. 새 키를 만들면 여기에도 적을 것 — 안 적으면 파일에 그대로 담긴다. */
+window.__nnSecretKeys = { nn_worker_url:1, nn_fmp_key:1, nn_finnhub:1, nn_ecos_key:1, nn_stdict_key:1, nn_opendict_key:1, nn_apt_key:1 };
 /* 사이트 창으로 묻기 — 사이트 창이 없을 때만 브라우저 기본 창 (2026-11 · 개선제안 V-8) */
 window.__nnAskSecret = function(o, cb){
   if(window.__nnPrompt){
@@ -86,14 +92,7 @@ window.dbLock = function(action){
   };
   var label = (action==='export' ? '내보내기' : '가져오기');
   var stored = localStorage.getItem('nn_db_pin');
-  if(!stored){
-    window.__nnAskSecret({ title:'데이터 보호 PIN 정하기', sub:'처음 한 번만 정합니다. 이후 백업 내보내기 · 가져오기 때 이 PIN을 묻습니다.', label:'새 PIN (숫자나 문자)', ok:'정하기' }, function(np){
-      try{ localStorage.setItem('nn_db_pin', np); }catch(e){}
-      __nnTell('🔒 보호 PIN을 정했습니다');
-      run();
-    });
-    return;
-  }
+  if(!stored){ run(); return; }
   window.__nnAskSecret({ title:'데이터 '+label, sub:'보호 PIN을 입력하세요.', label:'PIN', ok:label }, function(pin){
     if(pin !== stored){ __nnTell('PIN이 올바르지 않습니다', true); return; }
     run();
@@ -112,6 +111,18 @@ window.dbChangePin = function(){
   window.__nnAskSecret({ title:'PIN 바꾸기', sub:'먼저 지금 PIN을 입력하세요.', label:'지금 PIN', ok:'다음' }, function(pin){
     if(pin !== stored){ __nnTell('PIN이 올바르지 않습니다', true); return; }
     setTimeout(setNew, 260);
+  });
+};
+
+/* PIN 없애기 — 지금 PIN 을 맞혀야 한다. 기기마다 두는 값이라(동기화 밖) 지우기만 하면 된다 */
+window.dbDropPin = function(done){
+  var stored = localStorage.getItem('nn_db_pin');
+  if(!stored){ if(done) done(); return; }
+  window.__nnAskSecret({ title:'보호 PIN 없애기', sub:'앞으로 묻지 않고 바로 백업을 받아요. 대신 파일에는 연결 키를 넣지 않아요.', label:'지금 PIN', ok:'없애기' }, function(pin){
+    if(pin !== stored){ __nnTell('PIN이 올바르지 않습니다', true); return; }
+    try{ localStorage.removeItem('nn_db_pin'); }catch(e){}
+    __nnTell('✓ 보호 PIN을 없앴습니다');
+    if(done) done();
   });
 };
 
@@ -2832,7 +2843,8 @@ window.__nnLocalOnlyKeys = {
   nn_last_sync:1, nn_auto_snap_v1:1, nn_export_hide_v1:1, nn_last_export_v1:1, nn_vault_rescue_v1:1,
   nn_restore_mark_v1:1, nn_sync_uid_v1:1, nn_sync_nomerge_v1:1, nn_gone_floor_v1:1,
   nn_item_base_v1:1, nn_item_time_v1:1,
-  nn_mk_cache_v1:1   /* 마지막으로 받은 시세 (§0-BX) */
+  nn_mk_cache_v1:1,  /* 마지막으로 받은 시세 (§0-BX) */
+  nn_one_snap_v1:1   /* 글 하나 되살리기 직전 모습의 목록 — 알맹이는 IndexedDB (nn-records · §0-CF) */
 };
 
 /* ── 되돌렸다는 표시 ──
@@ -5127,6 +5139,13 @@ window.KnowledgeNotes = {
     var shareBtn = document.createElement('button'); shareBtn.className = 'editor-share-btn'; shareBtn.innerHTML = '🔗 공유';
     shareBtn.title = '읽기 전용 링크를 만들어 다른 사람과 공유합니다';
     topRow.appendChild(shareBtn);
+    /* 이 글의 예전 모습 — 백업에서 이 글만 되살린다 (nn-records.js · 2026-12-28) */
+    if (window.__nnRecords && this.activeIds[type]) {
+      var pastBtn = document.createElement('button'); pastBtn.className = 'editor-share-btn editor-past-btn'; pastBtn.textContent = '🕘 예전 모습';
+      pastBtn.title = '백업에 남은 이 글의 예전 모습을 보고, 이 글만 되살립니다';
+      pastBtn.onclick = function(){ window.__nnRecords.openNote(type, KnowledgeNotes.activeIds[type]); };
+      topRow.appendChild(pastBtn);
+    }
     mainContainer.appendChild(topRow);
     var activeId = this.activeIds[type]; var note = this.data[type].find(function(n) { return n.id === activeId; });
     if(type==='books' && note){ if(this._syncBookFields(note, note.groupId)) this.save(); }
@@ -5347,12 +5366,13 @@ window.KnowledgeNotes = {
   exportData: function() {
     /* 전체 백업 — nn_ 로 시작하는 모든 키를 담는다.
        (예전에는 4종만 담아 관심종목·보유·자산·설정이 전부 유실됐다) */
-    var data = {};
+    var data = {}, bare = !localStorage.getItem('nn_db_pin'), sec = window.__nnSecretKeys || {}, cut = 0;
     try{
       for(var i=0;i<localStorage.length;i++){
         var k = localStorage.key(i);
         if(!k || k.indexOf('nn_') !== 0) continue;
         if(k === 'nn_db_pin') continue;            /* 보호 PIN은 백업에서 제외 */
+        if(bare && (sec[k] || k === 'nn_sync_uid_v1')){ if(sec[k] && localStorage.getItem(k)) cut++; continue; }   /* PIN 없이 받는 파일에는 연결 키 · 계정 번호를 넣지 않는다 (§0-CF) */
         data[k] = localStorage.getItem(k);
       }
     }catch(e){}
@@ -5361,6 +5381,7 @@ window.KnowledgeNotes = {
       schemaVersion: 2,
       appVersion: 'v10',
       createdAt: new Date().toISOString(),
+      noKeys: bare,                               /* 연결 키를 뺀 파일 — 불러올 때 알려 준다 */
       keyCount: Object.keys(data).length,
       data: data,
       /* 구버전 복원기와의 호환 — 예전 형식 필드도 함께 넣어 둔다 */
@@ -5386,7 +5407,8 @@ window.KnowledgeNotes = {
       a2.download = 'newnormal_backup_' + dateStr + '.json';
       document.body.appendChild(a2); a2.click(); a2.remove();
     }
-    if(window.__nnToast) window.__nnToast('✓ 백업 완료 — ' + backup.keyCount + '개 항목 · ' + Math.round(json.length/1024) + 'KB');
+    if(window.__nnToast) window.__nnToast('✓ 백업 완료 — ' + backup.keyCount + '개 항목 · ' + Math.round(json.length/1024) + 'KB' + (cut ? ' · 연결 키는 뺐어요' : ''));
+    return { cut:cut };
   },
 
   importData: function() {
@@ -5425,7 +5447,7 @@ window.KnowledgeNotes = {
         /* 2026-12-16 (§0-AZ 3단계): 기본은 '합치기' — 고르는 창 · 합치기 · 직전 스냅샷은 nn-backup.js 가 한다.
            nn-backup 이 없을 때만 아래의 예전 방식(통째로 덮어쓰기)으로 */
         if(window.__nnBackup && window.__nnBackup.askImport){
-          window.__nnBackup.askImport(map, { when: when, ver: ver });
+          window.__nnBackup.askImport(map, { when: when, ver: ver, noKeys: !!backup.noKeys });
           return;
         }
         var run = function(){
@@ -5784,9 +5806,11 @@ window.addEventListener('storage', function(e){
     /* 데이터 */
     {t:'설정 열기', sub:'SETTINGS · 연결 키 · 화면 · 백업 · 단축키', run:function(){ if(window.__nnSettingsOpen) window.__nnSettingsOpen(); }},
     {t:'백업 · 되돌리기', sub:'SETTINGS · 날짜별 자동 백업에서 이 날로 되돌리기', run:function(){ if(window.__nnSettingsOpen) window.__nnSettingsOpen('data'); }},
+    {t:'지운 글 · 잘못 고친 글 되살리기', sub:'백업에서 글 하나만 예전으로 · 다른 글은 그대로', run:function(){ if(window.__nnRecords) window.__nnRecords.open(); }},
+    {t:'매매 날짜 살펴보기', sub:'하루 이르게 들어갔을 수 있는 날짜를 골라 고치기', run:function(){ if(window.__nnRecords) window.__nnRecords.openDates(); }},
     {t:'연결 키 설정', sub:'SETTINGS · Worker · FMP · Finnhub · ECOS · 국어사전 · 공공데이터', run:function(){ if(window.__nnSettingsOpen) window.__nnSettingsOpen('keys'); }},
     {t:'날아다니는 지폐 끄기 · 켜기', sub:'SETTINGS · 화면', run:function(){ if(window.__nnSettingsOpen) window.__nnSettingsOpen('look'); }},
-    {t:'보호 PIN 바꾸기', sub:'백업 파일 내려받기 · 불러오기 때 묻는 번호', run:function(){ if(window.dbChangePin) window.dbChangePin(); }},
+    {t:'보호 PIN 정하기 · 바꾸기', sub:'백업 파일 내려받기 · 불러오기 때 묻는 번호 (안 정해도 됩니다)', run:function(){ if(window.dbChangePin) window.dbChangePin(); }},
     {t:'데이터 백업 내려받기', sub:'전체 내보내기', run:function(){ if(window.dbLock) window.dbLock('export'); }},
     {t:'데이터 백업 가져오기', sub:'백업 파일 불러오기', run:function(){ if(window.dbLock) window.dbLock('import'); }},
     {t:'부동산 계산기 열기', sub:'대출 · DSR · 취득세 · 양도세', run:function(){ if(typeof switchPage==='function') switchPage('assets'); setTimeout(function(){ var b=document.querySelector('.as-navbtn[data-sec="realty"]'); if(b) b.click(); },300); }},

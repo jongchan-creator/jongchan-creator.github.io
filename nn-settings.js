@@ -746,6 +746,15 @@
       + '<div class="st-row"><div class="st-l"><div class="st-n">저장 공간</div><div class="st-d" id="nnSetStore">재는 중…</div><div class="st-meter"><i id="nnSetMeter" style="width:0"></i></div></div></div>'
       + '</div>';
 
+    /* 글 하나만 되살리기 · 매매 날짜 (nn-records.js · 2026-12-28 · §0-CF) */
+    if (window.__nnRecords){
+      var ed = 0; try { ed = window.__nnRecords.early().length; } catch(e) {}
+      h += '<div class="st-sec">되살리기</div><div class="st-card">'
+        + '<div class="st-row"><div class="st-l"><div class="st-n">글 하나만 되살리기</div><div class="st-d">지우거나 잘못 고친 글을 찾아 그 글만 예전으로 돌립니다. 다른 글은 그대로 둡니다.</div></div><button type="button" class="st-b pri" data-act="one">글 찾기</button></div>'
+        + (ed ? '<div class="st-row"><div class="st-l"><div class="st-n">매매 날짜 살펴보기</div><div class="st-d">날짜가 하루 이르게 들어갔을 수 있는 매매 기록이 <b>' + ed + '건</b> 있습니다. 고르신 것만 바꿉니다.</div></div><button type="button" class="st-b" data-act="dates">골라 보기</button></div>' : '')
+        + '</div>';
+    }
+
     h += '<div class="st-sec">날짜별 자동 백업</div>'
       + '<div class="st-note">하루 한 번 이 브라우저 안에 통째로 한 장씩 떠서 <b>30일치</b>를 보관합니다. 되돌리기 직전의 상태도 자동으로 한 장 더 남기므로, 되돌린 뒤 마음이 바뀌어도 다시 돌아올 수 있습니다.</div>'
       + '<div class="st-card" id="nnSetBk"><div class="st-empty">목록을 불러오는 중…</div></div>'
@@ -756,12 +765,14 @@
       + '<div class="st-card" id="nnSetSnap"><div class="st-empty">목록을 불러오는 중…</div></div>';
 
     var d = null; try { d = window.__nnBackup && window.__nnBackup.daysSinceExport ? window.__nnBackup.daysSinceExport() : null; } catch(e) {}
+    var pin = !!lsGet('nn_db_pin');
     h += '<div class="st-sec">파일 백업 · 보호 PIN</div><div class="st-card">'
       + '<div class="st-row"><div class="st-l"><div class="st-n">백업 파일</div><div class="st-d">위 두 가지는 브라우저 안에 있어 \'사이트 데이터 삭제\'를 하면 함께 지워집니다. 브라우저 밖에 남는 것은 파일뿐입니다.<br>'
-      + (d === null ? '아직 파일로 받은 적이 없습니다.' : '마지막 파일 백업: <b>' + (d === 0 ? '오늘' : d + '일 전') + '</b>') + '</div></div></div>'
+      + (d === null ? '아직 파일로 받은 적이 없습니다.' : '마지막 파일 백업: <b>' + (d === 0 ? '오늘' : d + '일 전') + '</b>') + '<br>' + (pin ? '받을 때 보호 PIN을 묻습니다. 파일에 <b>연결 키도 들어 있으니</b> 남에게 주지 마세요.' : '번호 없이 바로 받습니다. 연결 키는 파일에 넣지 않습니다. 불러올 때는 무엇이 바뀌는지 먼저 보여 드립니다.') + '</div></div></div>'
       + '<div class="st-row" style="border-top:0;padding-top:0"><button type="button" class="st-b pri" data-act="export">백업 파일 내려받기</button><button type="button" class="st-b" data-act="import">파일에서 불러오기</button></div>'
-      + '<div class="st-row"><div class="st-l"><div class="st-n">보호 PIN</div><div class="st-d">백업 파일을 내려받거나 불러올 때 묻는 번호입니다' + (lsGet('nn_db_pin') ? '.' : ' — 아직 정하지 않았습니다.') + '</div></div>'
-      + '<button type="button" class="st-b" data-act="pin">' + (lsGet('nn_db_pin') ? 'PIN 바꾸기' : 'PIN 정하기') + '</button></div>'
+      + '<div class="st-row"><div class="st-l"><div class="st-n">보호 PIN</div><div class="st-d">' + (pin ? '백업 파일을 내려받거나 불러올 때 묻는 번호입니다. 없애면 바로 받는 대신 파일에서 연결 키를 뺍니다.' : '안 정해도 됩니다. 정하면 백업 파일을 받거나 불러올 때 묻고, 연결 키까지 파일에 담습니다.') + '</div></div>'
+      + (pin ? '<button type="button" class="st-b" data-act="pin-off">없애기</button>' : '')
+      + '<button type="button" class="st-b" data-act="pin">' + (pin ? 'PIN 바꾸기' : 'PIN 정하기') + '</button></div>'
       + '</div>';
     h += srsSection();
     return h;
@@ -946,6 +957,9 @@
     else if (a === 'export'){ close(); setTimeout(function(){ if (window.dbLock) window.dbLock('export'); }, 200); }
     else if (a === 'import'){ close(); setTimeout(function(){ if (window.dbLock) window.dbLock('import'); }, 200); }
     else if (a === 'pin'){ if (window.dbChangePin) window.dbChangePin(); }
+    else if (a === 'pin-off'){ if (window.dbDropPin) window.dbDropPin(function(){ if (isOpen() && tab === 'data') render(); }); }
+    else if (a === 'one'){ close(); setTimeout(function(){ if (window.__nnRecords) window.__nnRecords.open(); }, 200); }
+    else if (a === 'dates'){ close(); setTimeout(function(){ if (window.__nnRecords) window.__nnRecords.openDates(); }, 200); }
     else if (a === 'srs-csv'){ if (window.__nnSrs && window.__nnSrs.downloadCsv()) toast('✓ 복습 기록을 CSV 로 내려받았습니다'); }
     else if (a === 'srs-ret'){
       var rv = +t.getAttribute('data-v') || 90;
