@@ -25,6 +25,15 @@
      · 스타일은 이 파일이 직접 주입한다. 586KB 짜리 nn-style.css 의
        규칙 순서를 건드리지 않기 위해서다(같은 셀렉터 113군데 중복).
 
+   2026-12-28 v5 (예시 사진으로 고르신 모양)
+     ① 휴대폰 맨 아래 메뉴 줄 — html[data-nn-bar]
+          a = 떠 있는 알약(홈 · 노트 · ＋ · 내 종목 · 자산). ＋ 는 떠 있던 '한 줄 담기'를 가운데로 옮긴 것
+          b = 화면 폭 띠(홈 · 노트 · 매크로 · 내 종목 · 자산). ＋ 는 그 위에 그대로
+        전체 메뉴는 지금처럼 오른쪽 위. 고른 칸은 그 탭의 상징색. 글을 쓰거나 창이 열려 있으면 숨는다.
+     ② 메뉴의 한글 이름 — html[data-nn-ko]
+          a = 영문 옆에 작은 한글 · b = 한글을 앞에 크게, 영문은 작게
+        단추의 글자는 그대로 두고(다른 파일이 읽는다) data-ko 를 그림으로만 붙인다.
+
    로딩 순서: … → nn-modules.js → nn-mobilenav.js   (맨 마지막)
    ══════════════════════════════════════════════════════════════════════ */
 (function(){
@@ -36,6 +45,22 @@
 
   function esc(x){ return String(x==null?'':x)
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  /* ── 고른 모양 · 한글 이름 · 아래 메뉴 줄 (v5) ── */
+  var LOOK = { bar:'a', ko:'a' }, root = document.documentElement;
+  ['bar','ko'].forEach(function(k){ if(!root.hasAttribute('data-nn-' + k)) root.setAttribute('data-nn-' + k, LOOK[k]); });
+  var KO = { 'nav-home':'홈', 'nav-notes':'책 · 단어 · 일기', 'nav-thesis':'생각의 기록', 'nav-macro':'시장 지표', 'nav-research':'종목 찾기',
+             'nav-mystock':'내 종목', 'nav-assets':'자산 관리', 'nav-flow':'지식에서 자본까지', 'nav-about':'소개' };
+  var KO_G = { KNOWLEDGE:'지식', MARKETS:'시장', PORTFOLIO:'투자' };
+  function ic(d){ return '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>'; }
+  var BAR = [
+    { p:'home',    t:'홈',      c:'#f2d8a2', i:ic('<path d="M4 11.2 12 4.5l8 6.7V19a1 1 0 0 1-1 1h-4.6v-5.4H9.6V20H5a1 1 0 0 1-1-1z"/>') },
+    { p:'notes',   t:'노트',    c:'#dcae84', i:ic('<path d="M6 4h10.5A1.5 1.5 0 0 1 18 5.5V20H7.5A1.5 1.5 0 0 1 6 18.5zM6 17.4h12M9.4 8.2h5.2M9.4 11.4h3.4"/>') },
+    { p:'macro',   t:'매크로',  c:'#ff8a3d', only:'b', i:ic('<path d="M4 19.5h16M5 15.4l4.4-4.6 3.4 2.9L19 7M15.2 7H19v3.8"/>') },
+    { p:'+',       t:'한 줄 담기', only:'a' },
+    { p:'mystock', t:'내 종목', c:'#7fded6', i:ic('<path d="M7 4.5v3M7 14.5v5M17 4.5v5M17 16.5v3M12 6.5v2M12 13.5v3"/><rect x="5.2" y="7.5" width="3.6" height="7" rx="1"/><rect x="10.2" y="8.5" width="3.6" height="5" rx="1"/><rect x="15.2" y="9.5" width="3.6" height="7" rx="1"/>') },
+    { p:'assets',  t:'자산',    c:'#ff6b6b', i:ic('<path d="M12 3.8a8.2 8.2 0 1 0 8.2 8.2H12z"/><path d="M15.4 3.9a8.2 8.2 0 0 1 4.7 4.7h-4.7z"/>') }
+  ];
 
   function isMobile(){ return window.innerWidth <= BP; }
 
@@ -123,6 +148,51 @@
 
   '.nnmn-foot{flex:none;padding:11px 20px 16px;border-top:.5px solid rgba(255,255,255,.07);',
   '  font-size:10.5px;color:rgba(255,255,255,.3);letter-spacing:.05em}',
+
+  /* ── ② 한글 이름 ── */
+  '.nav-dropdown .nbtn[data-ko]{display:flex!important;align-items:baseline;gap:12px;width:100%;white-space:nowrap}',
+  '.nav-dropdown .nbtn[data-ko]::before{content:attr(data-ko);font-family:\'Pretendard\',sans-serif;letter-spacing:.01em;text-shadow:none}',
+  'html[data-nn-ko="a"] .nav-dropdown .nbtn[data-ko]::before{order:2;margin-left:auto;font-size:11.5px;font-weight:500;color:rgba(255,255,255,.62)}',
+  'html[data-nn-ko="a"] .nav-dropdown{min-width:236px}',
+  'html[data-nn-ko="b"] .nav-dropdown .nbtn[data-ko]{font-size:9.5px!important;opacity:1}',
+  'html[data-nn-ko="b"] .nav-dropdown .nbtn[data-ko]::before{font-size:14px;font-weight:600;min-width:112px}',
+  'html[data-nn-ko="b"] .nav-dropdown{min-width:230px}',
+  '.nnmn-cnt{order:4}',
+  'html.nn-menu-open #capFab{display:none!important}',
+  '.nnmn-ko{flex:none;font-size:12px;letter-spacing:.01em;color:rgba(255,255,255,.5)}',
+  '.nnmn-i.on .nnmn-ko{color:rgba(240,217,168,.75)}',
+  'html[data-nn-ko="b"] .nnmn-i.hasko .nnmn-t{order:3;flex:1;font-size:10px;letter-spacing:.14em;color:rgba(255,255,255,.42)}',
+  'html[data-nn-ko="b"] .nnmn-i.hasko .nnmn-ko{order:2;font-size:15px;font-weight:600;color:rgba(255,255,255,.88)}',
+  'html[data-nn-ko="b"] .nnmn-i.on .nnmn-ko{color:#f0d9a8}',
+  '.nnmn-grp i{font-style:normal;font-family:\'Pretendard\',sans-serif;font-size:10.5px;letter-spacing:.04em;color:rgba(255,255,255,.42);margin-left:8px}',
+
+  /* ── ① 아래 메뉴 줄 ── */
+  '#nnBar{display:none}',
+  '@media (max-width:' + BP + 'px){',
+  '  html[data-nn-bar] #nnBar{position:fixed;z-index:2700000;display:flex;align-items:stretch;transition:transform .3s cubic-bezier(.22,1,.36,1),opacity .2s ease;-webkit-tap-highlight-color:transparent}',
+  '  #nnBar.hide{transform:translateY(130%);opacity:0;pointer-events:none}',
+  '  #nnBar button{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:0;background:none;border:0;cursor:pointer;color:rgba(255,255,255,.66);font:500 10.5px/1.2 \'Pretendard\',sans-serif;letter-spacing:.01em;transition:color .2s}',
+  '  #nnBar button svg{display:block;transition:transform .2s}',
+  '  #nnBar button:active svg{transform:scale(.9)}',
+  '  #nnBar button.on{color:var(--bc);font-weight:700}',
+  '  html[data-nn-bar="a"] #nnBar [data-only="b"],html[data-nn-bar="b"] #nnBar [data-only="a"]{display:none}',
+  /* a — 떠 있는 알약 */
+  '  html[data-nn-bar="a"] #nnBar{left:14px;right:14px;bottom:calc(10px + env(safe-area-inset-bottom,0px));height:64px!important;padding:0 8px;border-radius:32px;background:rgba(16,16,19,.9);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);box-shadow:0 18px 38px -14px rgba(0,0,0,.62),0 2px 8px rgba(0,0,0,.18),inset 0 0 0 .5px rgba(242,216,162,.26),inset 0 1px 0 rgba(255,255,255,.07)}',
+  '  html[data-nn-bar="a"] #capFab{display:none!important}',
+  '  #nnBar .nb-plus{flex:0 0 64px}',
+  '  #nnBar .nb-plus span{width:48px;height:48px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#14120f;background:linear-gradient(160deg,#f2d8a2,#c9a96e);box-shadow:0 8px 18px -8px rgba(201,169,110,.9),inset 0 0 0 1px rgba(255,255,255,.28);font:500 27px/1 \'Pretendard\',sans-serif;padding-bottom:3px;box-sizing:border-box}',
+  '  #nnBar .nb-plus:active span{transform:scale(.93)}',
+  /* b — 화면 폭 띠 */
+  '  html[data-nn-bar="b"] #nnBar{left:0;right:0;bottom:0;height:calc(58px + env(safe-area-inset-bottom,0px))!important;padding:0 6px env(safe-area-inset-bottom,0px);background:rgba(13,13,16,.94);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-top:.5px solid rgba(242,216,162,.24)}',
+  '  html[data-nn-bar="b"] body #capFab{bottom:calc(74px + env(safe-area-inset-bottom,0px))}',
+  '  html[data-nn-bar] .nn-toast{bottom:calc(90px + env(safe-area-inset-bottom,0px))!important}',
+  '  html[data-nn-bar] .site-footer{padding-bottom:104px!important}',
+  /* 첫 화면 아래로 '내 종목' 첫 줄이 살짝 보이던 것(nn-polish v14)을 메뉴 줄 위에서 지킨다 */
+  '  html[data-nn-bar="a"] body #page-home .hero,html[data-nn-bar="a"] body #page-home .final{height:calc(100vh - 156px)!important;height:calc(100svh - 156px)!important}',
+  '  html[data-nn-bar="b"] body #page-home .hero,html[data-nn-bar="b"] body #page-home .final{height:calc(100vh - 142px)!important;height:calc(100svh - 142px)!important}',
+  '  html[data-nn-bar="b"].nn-peek-top body #capFab{bottom:calc(160px + env(safe-area-inset-bottom,0px))}',
+  '}',
+  '@media print{#nnBar{display:none!important}}',
 
   /* ── 모바일 전환 ── */
   '@media (max-width:' + BP + 'px){',
@@ -219,6 +289,8 @@
     var t  = document.createElement('span'); t.className = 'nnmn-t'; t.textContent = label;
     row.appendChild(mk); row.appendChild(t);
 
+    if(KO[btn.id]){ var ko = document.createElement('span'); ko.className = 'nnmn-ko'; ko.textContent = KO[btn.id]; row.appendChild(ko); row.classList.add('hasko'); }
+
     /* 색이 지정된 사용자 탭이면 그 색을 따른다 */
     if(btn.style && btn.style.color) t.style.color = btn.style.color;
 
@@ -246,6 +318,7 @@
     var d = document.createElement('div');
     d.className = 'nnmn-grp';
     d.textContent = text;
+    if(KO_G[text]){ var i = document.createElement('i'); i.textContent = KO_G[text]; d.appendChild(i); }
     return d;
   }
   function rule(){
@@ -391,7 +464,7 @@
     buildBody(document.getElementById('nnMnavBody'));
 
     lastFocus = document.activeElement;
-    open = true;
+    open = true; root.classList.add('nn-menu-open'); paintBar();
     document.body.style.overflow = 'hidden';
 
     var hb = document.getElementById('nnMnavBtn');
@@ -408,7 +481,7 @@
 
   function closePanel(){
     if(!open) return;
-    open = false;
+    open = false; root.classList.remove('nn-menu-open');
     document.body.style.overflow = '';
     if(panel) panel.classList.remove('show');
     if(scrim) scrim.classList.remove('show');
@@ -418,7 +491,7 @@
 
     try{ if(lastFocus && lastFocus.focus) lastFocus.focus(); }catch(e){}
     lastFocus = null;
-    setTimeout(paintDot, 400);
+    setTimeout(paintDot, 400); setTimeout(paintBar, 60);
   }
 
   /* Esc 로 닫기 · 안에서 Tab 이 빠져나가지 않게 */
@@ -444,9 +517,56 @@
   /* ══════════════════════════════════════════════════════
      시작
      ══════════════════════════════════════════════════════ */
+  /* ── 한글 이름 붙이기 ── */
+  function koNames(){ Object.keys(KO).forEach(function(id){ var b = document.getElementById(id); if(b && b.closest('.nav-dropdown')) b.setAttribute('data-ko', KO[id]); }); }
+
+  /* ── 아래 메뉴 줄 ── */
+  var bar = null;
+  function pageNow(){ var a = document.querySelector('.page.active'); return a ? a.id.replace(/^page-/, '') : 'home'; }
+  function typing(el){ return !!(el && (el.isContentEditable || /^(TEXTAREA|SELECT)$/.test(el.tagName) || (el.tagName === 'INPUT' && !/^(button|checkbox|radio|range|submit|file|color)$/i.test(el.type)))); }
+  function busy(){
+    if(typing(document.activeElement) || open) return true;
+    if(document.querySelector('.hub-modal-ov, .wd-ov, .nn-lightbox, .bga-ov, .cover-modal-ov, .lex-confirm, .ks-ov, .lm-ov, #capOv, #nnSetOv, #siEdOv')) return true;
+    var c = document.getElementById('cmdkOv'); return !!(c && c.classList.contains('show'));
+  }
+  function paintBar(){
+    if(!bar) return;
+    var n = pageNow();
+    Array.prototype.forEach.call(bar.children, function(b){
+      var p = b.getAttribute('data-p'), nb = document.getElementById('nav-' + p), on = p === n;
+      if(b.classList.contains('on') !== on){ b.classList.toggle('on', on); if(on) b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current'); }
+      if(p !== '+') b.style.display = nb && nb.style.display === 'none' ? 'none' : '';     /* 숨긴 탭은 여기서도 숨긴다 */
+    });
+    var h = busy(); if(bar.classList.contains('hide') !== h) bar.classList.toggle('hide', h);
+  }
+  function makeBar(){
+    if(bar || !document.body) return;
+    bar = document.createElement('nav'); bar.id = 'nnBar'; bar.setAttribute('aria-label', '자주 쓰는 메뉴');
+    BAR.forEach(function(x){
+      var b = document.createElement('button'); b.type = 'button'; b.setAttribute('data-p', x.p);
+      if(x.only) b.setAttribute('data-only', x.only);
+      if(x.p === '+'){ b.className = 'nb-plus'; b.setAttribute('aria-label', '한 줄 담기 — 오늘 일기 끝에 붙입니다'); b.innerHTML = '<span aria-hidden="true">＋</span>'; b.onclick = function(){ if(window.__nnCapture) window.__nnCapture.open(); }; }
+      else {
+        b.style.setProperty('--bc', x.c); b.innerHTML = x.i + '<span>' + esc(x.t) + '</span>';
+        b.onclick = function(){ if(pageNow() === x.p){ window.scrollTo({ top:0, behavior:'smooth' }); return; } if(typeof window.switchPage === 'function') window.switchPage(x.p); };
+      }
+      bar.appendChild(b);
+    });
+    document.body.appendChild(bar);
+    document.addEventListener('focusin', paintBar);
+    document.addEventListener('focusout', function(){ setTimeout(paintBar, 60); });
+    try{
+      new MutationObserver(paintBar).observe(document.body, { childList:true });
+      Array.prototype.forEach.call(document.querySelectorAll('.page, #cmdkOv'), function(p){ new MutationObserver(paintBar).observe(p, { attributes:true, attributeFilter:['class'] }); });
+    }catch(e){}
+    paintBar();
+  }
+
   function boot(){
     injectCss();
     buildBar();
+    koNames();
+    makeBar();
     /* 논거·일지 모듈이 늦게 뜨므로 잠시 뒤 한 번 더 확인 */
     setTimeout(paintDot, 1200);
     setTimeout(paintDot, 3200);
