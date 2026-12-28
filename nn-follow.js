@@ -8,6 +8,8 @@
    단계: 관찰 → 공부 중 → 논거 → 보유. 그 종목의 투자 논거가 있으면 '논거', ASSETS 에 수량이 있으면 '보유'로 저절로 올라간다(공부 목록 HOLDINGS 는 보지 않는다 · 2026-12-27).
    예전 '텐베거 추적 목록'(nn_tb_watch)은 처음 한 번 '관찰'로 옮긴다(메모 · 등록가 유지 · 원본은 지우지 않음).
    미국 종목은 탭 6개(주가 · 재무제표 · 실적 발표 · 공시 · 뉴스 · 메모 · 논거), 한국 · 코인은 주가 · 뉴스 · 메모.
+   2026-12-28 — 뉴스를 못 받으면 쉬운 말로 알리고 [다시 받기]로 그 자리에서 다시 묻는다(§0-CE).
+     중계 서버는 '구글이 거절함'과 '기사가 정말 없음'을 똑같이 빈 목록으로 준다 → 문구도 둘 다일 수 있다고 적는다.
    window.__rxFollow = { list, has, add, remove, select, show, hide, count, stageOf, embed(root, {market, sym}, 'num'|'feed') }
    ══════════════════════════════════════════════════════════════════ */
 (function(){
@@ -19,7 +21,7 @@
   var STAGES = [['watch', '관찰', '#7cc4ff'], ['study', '공부 중', '#e3c07a'], ['thesis', '논거', '#f5a0c2'], ['hold', '보유', '#c79bf2']];
   var STI = { watch: 0, study: 1, thesis: 2, hold: 3 };
   var MINUS = '−';
-  var F = { host: null, shown: false, sel: null, tab: 'price', rng: '1y', finMode: 'A', flt: 'all', fl: 'all', newsHl: 'ko', mob: 'list', q: {}, qAt: 0, sub: {}, fin: {}, chart: {}, yq: {}, spy: null, cik: {}, news: {}, timer: 0, sig: '', err: {} };
+  var F = { host: null, shown: false, sel: null, tab: 'price', rng: '1y', finMode: 'A', flt: 'all', fl: 'all', newsHl: 'ko', mob: 'list', q: {}, qAt: 0, sub: {}, fin: {}, chart: {}, yq: {}, spy: null, cik: {}, newsRe: {}, news: {}, timer: 0, sig: '', err: {} };
 
   function esc(s){ return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
   function isNum(v){ return typeof v === 'number' && isFinite(v); }
@@ -253,6 +255,8 @@
     '.fu-empty{padding:40px 22px;border-radius:18px;border:1px dashed rgba(255,255,255,.14);text-align:center;font-size:13.5px;line-height:1.7;color:rgba(240,237,230,.62)}',
     '.fu-note{padding:16px 18px;border-radius:12px;border:1px dashed rgba(255,255,255,.12);font-size:12.5px;line-height:1.6;color:rgba(240,237,230,.6)}',
     '.fu-ld{padding:26px;text-align:center;font-size:12.5px;color:rgba(240,237,230,.5)}',
+    '.fu-nofeed b{color:rgba(240,237,230,.92)}.fu-re{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:12px}.fu-re span{font-size:11.5px;color:rgba(240,237,230,.5)}',
+    '.fu-re button{min-height:40px;padding:0 18px;border-radius:10px;border:1px solid rgba(255,255,255,.22);background:rgba(255,255,255,.07);color:#f5f2ec;font:600 13px Pretendard,sans-serif;cursor:pointer}.fu-re button:hover{background:rgba(255,255,255,.14)}',
     '.fu-tog{display:inline-flex;gap:3px;padding:3px;border-radius:10px;background:rgba(255,255,255,.05);margin:0 0 12px}',
     '.fu-tog button{padding:5px 12px;border-radius:8px;font-size:12px;color:rgba(240,237,230,.6);border:0;background:transparent}.fu-tog button.on{background:rgba(255,255,255,.1);color:#fff;font-weight:700}',
     '@media (max-width:1100px){.fu-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}',
@@ -659,10 +663,18 @@
     var key = F.newsHl + ':' + newsQuery(it), items = F.news[key];
     var tog = '<div class="fu-tog"><button type="button" data-fu="hl" data-v="ko" class="' + (F.newsHl === 'ko' ? 'on' : '') + '">한국어</button><button type="button" data-fu="hl" data-v="en" class="' + (F.newsHl === 'en' ? 'on' : '') + '">English</button></div>';
     if (items === undefined) return tog + '<div class="fu-ld">뉴스 받는 중…</div>';
-    if (!items || !items.length) return tog + '<div class="fu-note">뉴스를 찾지 못했어요. (Worker v17 의 /gnews 필요 · 검색어: ' + esc(newsQuery(it)) + ')</div>';
+    if (!items || !items.length){
+      if (!hasWorker()) return tog + '<div class="fu-note"><b>아직 뉴스를 받아 올 수 없어요.</b> 먼저 MACRO › 연결 설정을 마쳐 주세요.</div>';
+      return tog + '<div class="fu-note fu-nofeed" role="status"><b>뉴스를 받지 못했어요.</b> '
+        + (F.newsRe[key] ? '방금 다시 받아 봤지만 이번에도 오지 않았어요. 조금 뒤에 한 번 더 눌러 주세요.' : '구글 뉴스가 잠깐 답하지 않았거나, 이 종목의 새 기사가 없을 때 이렇게 나와요.')
+        + '<div class="fu-re"><button type="button" data-fu="renews">다시 받기</button><span>찾은 말: ' + esc(newsQuery(it)) + '</span></div></div>';
+    }
     return tog + '<div class="fu-news">' + items.slice(0, 15).map(function(n){ return '<a href="' + esc(n.link) + '" target="_blank" rel="noopener">' + esc(n.title) + '<small>' + esc(n.src || '') + (n.pub ? ' · ' + esc(agoTxt(n.pub)) : '') + '</small></a>'; }).join('') + '</div>'
       + '<div class="fu-src">구글 뉴스 검색 결과(검색어: ' + esc(newsQuery(it)) + ') · 제목을 누르면 기사 원문 · 기사 내용은 이 사이트가 확인하지 않아요</div>';
   }
+  function hasWorker(){ try { return !!(localStorage.getItem('nn_worker_url') || '').trim(); } catch(e){ return false; } }
+  /* [다시 받기] — 지금 말(한국어 · English)의 '못 받음' 표시만 지운다. 그다음 그리기 · 받기는 부른 쪽이 늘 하던 대로 */
+  function newsAgain(it){ var key = F.newsHl + ':' + newsQuery(it); F.newsRe[key] = 1; delete F.news[key]; }
   /* 메모 · 논거 탭 */
   function memoHTML(it){
     var k = keyOf(it), memo = (ls(MEMO, {}) || {})[k] || '';
@@ -734,7 +746,7 @@
       var b = e.target.closest ? e.target.closest('[data-fe],[data-fu]') : null; if (!b || !root.contains(b)) return;
       var v = b.getAttribute('data-v');
       if (b.hasAttribute('data-fe')) E.tab = b.getAttribute('data-fe');
-      else { var a = b.getAttribute('data-fu'); if (a === 'finm') F.finMode = v; else if (a === 'fl') F.fl = v; else if (a === 'hl') F.newsHl = v; else return; }
+      else { var a = b.getAttribute('data-fu'); if (a === 'finm') F.finMode = v; else if (a === 'fl') F.fl = v; else if (a === 'hl') F.newsHl = v; else if (a === 'renews') newsAgain(it); else return; }
       paint(); load();
     };
     paint(); load();
@@ -762,6 +774,7 @@
       case 'finm': F.finMode = b.getAttribute('data-v'); redrawDetail(); break;
       case 'fl': F.fl = b.getAttribute('data-v'); redrawDetail(); break;
       case 'hl': F.newsHl = b.getAttribute('data-v'); redrawDetail(); break;
+      case 'renews': if (sel){ newsAgain(sel); redrawDetail(); } break;
       case 'addq': quickAdd(); break;
       case 'addm': if (window.__wlAdd) window.__wlAdd(); break;
       case 'rm': if (sel) remove(keyOf(sel)); break;

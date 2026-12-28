@@ -14,6 +14,11 @@
      · 매매를 '자산에도 반영'으로 적으면 수량 · 평단 · 매입환율이 여기서 저절로 바뀐다. 줄에 '매매 n건 반영' 표시.
      · 그 줄의 수량을 손으로 고치면 그 값이 새 출발점이 된다(증권사 숫자와 맞추기) — 되돌리기 있음.
      · 다 판 종목은 아래 '다 판 종목'으로 내려가고 실현 손익이 남는다. 평가 · 비중 · 종목 수에는 가진 것만.
+
+   2026-12-28 v9 — 휴대폰(768px 이하)에서 긴 금액이 칸 밖으로 나가지 않게(§0-CE)
+     · 작은 칸(.as-kpi)은 두 칸씩 그대로 두고 그 묶음의 숫자 크기를 함께 조금 줄인다(16 → 12px 까지).
+       그래도 안 들어가는 열 자리 넘는 금액은 줄이지 않고 한 줄을 통째로 쓴다. 금액을 줄여 적거나 자르지 않는다.
+     · 큰 숫자(.as-big) · 도넛 가운데 합계는 넘칠 때만 글자를 그만큼 줄인다(fitNums). 컴퓨터는 아무 규칙도 안 걸린다.
    ══════════════════════════════════════════════════════════════════════ */
 
 
@@ -999,6 +1004,35 @@
       + '<div id="rcBody" class="rc-body"></div>';
   }
 
+  /* ───────── 휴대폰: 긴 금액을 칸에 맞추기 (2026-12-28) ─────────
+     모두 되돌린 뒤 → 모두 재고 → 넘친 것만 고친다(재기와 쓰기를 섞지 않는다). 감춰져 있으면 폭이 0 이라 건너뛴다. */
+  function fitNums(){
+    var el=document.getElementById('asContent'); if(!el) return;
+    var L=[].slice.call(el.querySelectorAll('.as-big,.as-kpi .v,.dc-val')), G=[].slice.call(el.querySelectorAll('.as-kpis')), job=[], grp=[];
+    G.forEach(function(g){ g.style.removeProperty('--kf'); g.classList.remove('as-kf'); });
+    L.forEach(function(n){ if(n.__fit){ n.style.fontSize=n.__fit.was; n.__fit=null; } });
+    if(!window.matchMedia || !matchMedia('(max-width:768px)').matches) return;
+    var rg=document.createRange();
+    G.forEach(function(g){
+      var half=(g.clientWidth-10)/2-24, mw=0;      /* 24 = 칸 안쪽 여백 11 × 2 + 테두리 1 × 2 */
+      if(half<=0) return;
+      [].slice.call(g.querySelectorAll('.v')).forEach(function(v){ rg.selectNodeContents(v); mw=Math.max(mw, rg.getBoundingClientRect().width); });
+      var f=mw>half ? Math.floor(16*(half-3)/mw*10)/10 : 16;
+      if(f<16 && f>=12) grp.push([g,f]);
+    });
+    L.forEach(function(n){
+      var hub=n.classList.contains('dc-val'), box=n.closest(hub?'.as-donut':'.as-kpi,.as-card'); if(!box) return;
+      rg.selectNodeContents(n); var w=rg.getBoundingClientRect().width; if(!w) return;
+      var c=getComputedStyle(box), room=hub ? box.clientWidth*.58 : box.clientWidth-parseFloat(c.paddingLeft)-parseFloat(c.paddingRight);
+      if(w>room) job.push([n, Math.floor(parseFloat(getComputedStyle(n).fontSize)*(room-1)/w*10)/10]);
+    });
+    grp.forEach(function(j){ j[0].style.setProperty('--kf', j[1]+'px'); j[0].classList.add('as-kf'); });
+    job.forEach(function(j){ j[0].__fit={was:j[0].style.fontSize}; j[0].style.fontSize=j[1]+'px'; });
+  }
+  var fitT=0;
+  window.addEventListener('resize', function(){ clearTimeout(fitT); fitT=setTimeout(fitNums,120); });
+  if(document.fonts && document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', function(){ clearTimeout(fitT); fitT=setTimeout(fitNums,60); });
+
   /* ───────── 라우터/이벤트 ───────── */
   function render(){
     var el=document.getElementById('asContent'); if(!el) return;
@@ -1006,6 +1040,7 @@
     var fx=document.getElementById('asFx'); if(fx && document.activeElement!==fx) fx.value=S.fx;
     var bt=document.getElementById('asBlurToggle'); if(bt){ bt.classList.toggle('on', !!S.blur); bt.textContent=S.blur?'\uD83D\uDE48 \uAC00\uB9BC \uD574\uC81C':'\uD83D\uDC41 \uAE08\uC561 \uAC00\uB9AC\uAE30'; }
     el.innerHTML = sec==='networth'?viewNet() : sec==='stocks'?viewStocks() : sec==='simulator'?viewSim() : sec==='dividends'?viewDiv() : sec==='trend'?viewTrend() : sec==='goal'?viewGoal() : sec==='scenario'?viewScenario() : sec==='paper'?viewPaper() : sec==='income'?viewIncome() : sec==='realty'?viewRealty() : sec==='apt'?viewApt() : sec==='subscribe'?viewSub() : sec==='guide'?viewGuide() : viewNet();
+    fitNums();
     if(sec==='realty' && window.__rcInit) window.__rcInit();
     if(sec==='apt' && window.__aptInit) window.__aptInit();
     if(sec==='subscribe'){
@@ -1314,6 +1349,8 @@
   '.as-sold-r button{min-width:0;display:flex;gap:10px;align-items:baseline;padding:0;border:0;background:none;cursor:pointer;color:#f0ede6;text-align:left;font:inherit}',
   '.as-sold-r button b{font-weight:700}.as-sold-r button span{color:rgba(240,237,230,.55);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
   '.as-sold-r i{font-style:normal;font-size:11.5px;color:rgba(240,237,230,.42)}.as-sold-r em{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}',
+  /* 2026-12-28 — 휴대폰: 칸 폭 = 글자 폭(적어도 반 칸) → 반 칸에 안 들어가면 저절로 한 줄을 통째로. --kf 는 fitNums 가 넣는다 */
+  '@media (max-width:768px){.as-kpis>.as-kpi{flex:1 1 auto;min-width:calc(50% - 5px);max-width:100%;padding:12px 11px;box-sizing:border-box}.as-kpis.as-kf>.as-kpi{flex:1 1 calc(50% - 5px)}.as-kpis>.as-kpi .v{font-size:var(--kf,16px)}.as-kpi .v,.as-big,.dc-val{white-space:nowrap}.as-leg{flex-wrap:wrap}.as-leg .lv{margin-left:auto}}',
   '@media (max-width:620px){.as-sold-r{grid-template-columns:minmax(0,1fr) auto 24px}.as-sold-r i{display:none}}'
   ].join('');
   document.head.appendChild(st);
