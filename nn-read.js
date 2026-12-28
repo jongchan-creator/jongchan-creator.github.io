@@ -1,10 +1,10 @@
 /* ══════════════════════════════════════════════════════════════════
-   NEWNORMAL — 읽히는 화면 (nn-read.js)   2026-12-28 신설 · 회장님 "예시 사진 만들어 줘"
+   NEWNORMAL — 읽히는 화면 (nn-read.js)   2026-12-28 신설 · 예시 사진을 보고 고르신 모양
 
    왜 만들었나 (12-24 에 써 보며 찾은 것)
      ① 밝은 배경화면에서 배경 위에 바로 놓인 글과 단추(리서치 팔로업의 설명 · '담기', '새 글 쓰기',
         '종목 추가', 자산의 칸 이름 …)가 아예 안 보였다. 큰 머리글만 먹색으로 바뀌고(nn-modules) 나머지는 흰 글자 그대로였다.
-     ② 머리글이 화면의 36~57%를 차지해, 들어가도 내용이 바로 안 보였다.
+     ② 휴대폰에서 머리글이 화면의 39~57%를 차지해, 들어가도 내용이 바로 안 보였다.
      ③ 설정이나 매매 적기 창을 연 채 화면이 바뀌면(뒤로 가기) 창이 그대로 남았다.
 
    ① 글자 — 칸마다 색을 새로 정하지 않고 '재어서' 고친다
@@ -17,7 +17,8 @@
      · 저장하는 것 없음. 글(노트) 안쪽과 편집 칸은 보지 않는다 — 표시가 글에 섞여 저장되면 안 된다.
      · 사진 밝기는 nn-polish.js 의 축소본(nn_bg_tone_v1 · 16×12)을 읽기만 한다. 직접 고른 밝기(__nnBgTone)가 먼저.
 
-   ② 머리글 — html[data-nn-hd] 로 모양을 고른다.  a = 제목과 한 줄 소개 · b = 제목 한 줄
+   ② 머리글 — 휴대폰에서만 제목과 한 줄 소개로 줄인다(회장님이 고르신 '가').
+      ⚠ 컴퓨터의 큰 머리글은 회장님이 일부러 만드신 디자인이다. 줄이지 말 것 · 줄이자고 다시 제안하지 말 것.
       머리글 표시(.nn-ph-*)는 nn-modules.js 가 붙인다.
 
    ③ 창 — 화면이 바뀌면 열린 창을 닫는다. 적던 것이 있으면 닫지 않고 알려 준다(적은 것을 잃지 않게).
@@ -30,9 +31,6 @@
   if (/[?&]share=/.test(location.search)) return;
 
   var root = document.documentElement;
-  var LOOK = { hd:'a' };                                     /* 고른 모양 */
-  if (!root.hasAttribute('data-nn-hd')) root.setAttribute('data-nn-hd', LOOK.hd);
-
   var READ_MIN = 3, GOAL = 4.6, LIGHT = 0.30;
   var X = ':not(#nnRdX):not(#nnRdY):not(#nnRdZ)';            /* 탭마다 붙은 #page-… !important 규칙을 이기려는 무게 */
 
@@ -51,32 +49,20 @@
   'html.nn-rd-on .th-empty' + X + '{background:rgba(255,253,248,.34)!important;border-color:rgba(29,26,21,.16)!important}',
   'html.nn-rd-on .site-footer' + X + '{background:none!important;border-color:rgba(29,26,21,.12)!important}',
 
-  /* ── ② 머리글 ── */
-  'html[data-nn-hd] .nn-ph-eb' + X + '{margin-bottom:5px!important;line-height:1.2!important}',
-  'html[data-nn-hd] .nn-ph-h1' + X + '{display:inline-block!important;font-size:31px!important;line-height:1.2!important;margin:0 14px 0 0!important}',
-  'html[data-nn-hd] .nn-ph-sub' + X + '{display:inline-block!important;margin:0!important;font-size:11px!important;vertical-align:baseline}',
-  'html[data-nn-hd] .nn-ph-h1 ~ .cove-line,html[data-nn-hd] .nn-ph-h1 ~ .research-cove-line{margin-top:9px!important;margin-bottom:0!important}',
-  'html[data-nn-hd="a"] .nn-ph-desc' + X + '{margin:9px 0 0!important;line-height:1.6!important;max-height:1.6em;max-width:none!important;overflow:hidden}',
-  'html[data-nn-hd] .nn-ph-more{display:none}',
-  'html[data-nn-hd="b"] .nn-ph-desc' + X + '{display:none!important}',
-  'html[data-nn-hd="b"] .nn-ph-eb' + X + '{display:none!important}',
-  'html[data-nn-hd="b"] .nn-ph-h1' + X + '{font-size:26px!important}',
-  /* 위 여백 — 메뉴 띠(53px) 바로 아래에서 시작 */
-  'html[data-nn-hd] .as-page-wrap{padding-top:78px!important}',
-  'html[data-nn-hd] .as-header{margin-bottom:16px!important}',
-  'html[data-nn-hd] #page-thesis > div:first-child,html[data-nn-hd] #page-about > div:first-child{padding-top:78px!important}',
-  'html[data-nn-hd] .macro-page{padding-top:78px!important}',
-  'html[data-nn-hd] .macro-header' + X + '{padding-top:0!important}',
-  'html[data-nn-hd] .kn-tabs{padding-top:70px!important}',
-  'html[data-nn-hd] #page-notes .kn-pane > div:first-child' + X + '{padding-top:24px!important}',
-  'html[data-nn-hd] .th-wrap,html[data-nn-hd] #dlCal{margin-top:18px!important}',
+  /* ── ② 머리글 — 휴대폰(메뉴가 접히는 768px 이하)에서만. 컴퓨터의 큰 머리글은 회장님이 일부러 만드신 디자인이라 그대로 둔다 ── */
   '@media (max-width:768px){',
-  '  html[data-nn-hd] .nn-ph-h1' + X + '{font-size:24px!important;margin-right:10px!important}',
-  '  html[data-nn-hd] .nn-ph-sub' + X + '{font-size:9.5px!important;letter-spacing:.1em!important}',
-  '  html[data-nn-hd="a"] .nn-ph-desc' + X + '{display:-webkit-box!important;-webkit-line-clamp:1;-webkit-box-orient:vertical;font-size:12.5px!important}',
-  '  html[data-nn-hd] .as-page-wrap,html[data-nn-hd] .macro-page,html[data-nn-hd] #page-thesis > div:first-child,html[data-nn-hd] #page-about > div:first-child{padding-top:66px!important}',
-  '  html[data-nn-hd] .kn-tabs{padding-top:60px!important}',
-  '  html[data-nn-hd] #page-notes .kn-pane > div:first-child' + X + '{padding-top:18px!important}',
+  '  .nn-ph-eb' + X + '{margin-bottom:5px!important;line-height:1.2!important}',
+  '  .nn-ph-h1' + X + '{display:inline-block!important;font-size:24px!important;line-height:1.2!important;margin:0 10px 0 0!important}',
+  '  .nn-ph-sub' + X + '{display:inline-block!important;margin:0!important;font-size:9.5px!important;letter-spacing:.1em!important;vertical-align:baseline}',
+  '  html .nn-ph-h1 ~ .cove-line,html .nn-ph-h1 ~ .research-cove-line{margin-top:9px!important;margin-bottom:0!important}',
+  '  .nn-ph-desc' + X + '{display:-webkit-box!important;-webkit-line-clamp:1;-webkit-box-orient:vertical;margin:9px 0 0!important;line-height:1.6!important;max-height:1.6em;max-width:none!important;overflow:hidden;font-size:12.5px!important}',
+  '  .nn-ph-more{display:none}',                            /* 소개 글 둘째 문장부터 */
+  '  html .as-page-wrap,html .macro-page,html #page-thesis > div:first-child,html #page-about > div:first-child{padding-top:66px!important}',
+  '  html .as-header{margin-bottom:16px!important}',
+  '  .macro-header' + X + '{padding-top:0!important}',
+  '  html .kn-tabs{padding-top:60px!important}',
+  '  #page-notes .kn-pane > div:first-child' + X + '{padding-top:18px!important}',
+  '  html .th-wrap,html #dlCal{margin-top:18px!important}',
   '}'
   ].join('\n');
   (function(){ var s = document.createElement('style'); s.id = 'nnReadCss'; s.textContent = CSS; document.head.appendChild(s); })();
@@ -261,13 +247,13 @@
     var f = window.switchPage; if (typeof f !== 'function' || f.__readWrapped) return;
     var w = function(){
       var open = document.querySelector(OV) || (window.__nnSettingsIsOpen && window.__nnSettingsIsOpen()), r = f.apply(this, arguments), h = here();
-      if (h !== was){ was = h; if (open) closeAll(); now(); }
+      if (h !== was){ was = h; if (open) closeAll(); now(); setTimeout(now, 140); }   /* 공부 쪽 화면은 한 박자 늦게 펼쳐진다 — 그때 한 번 더 */
       return r;
     };
     Object.keys(f).forEach(function(k){ w[k] = f[k]; }); w.__readWrapped = true; window.switchPage = w;
   }
 
-  /* 소개 글의 둘째 줄부터를 한 덩이로 — 줄인 머리글에서는 첫 문장만 보인다 */
+  /* 소개 글의 둘째 줄부터를 한 덩이로 — 휴대폰의 줄인 머리글에서는 첫 문장만 보인다(컴퓨터에서는 전과 똑같이 두 줄) */
   function firstLine(){
     [].forEach.call(document.querySelectorAll('.nn-ph-desc'), function(d){
       var br = d.querySelector('br'); if (!br || br.parentNode !== d) return;
